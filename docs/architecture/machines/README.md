@@ -15,10 +15,10 @@
 
 | Область | Состояние | Каноническое описание |
 |---|---|---|
-| Общая FE-инфраструктура | Хранилище, политики, топология, независимые INPUT/OUTPUT-контроллеры, диспетчер, фабрика, Push реализованы | [energy-system.md](energy-system.md), [energy-port-system.md](energy-port-system.md), [energy-output-system.md](energy-output-system.md) |
-| Базовый генератор | Этап 9 завершён (20/20); топливная Strategy, lifecycle, NBT, опциональный редстоун реализованы | [generator-system.md](generator-system.md), [redstone-system.md](redstone-system.md) |
-| Конкретные Coal/Lava | Работают на прежнем FE-контуре; миграция на новую базу предстоит | [energy-system.md](energy-system.md), [persistence-and-networking.md](persistence-and-networking.md) |
-| Fluid и визуализация Lava | Базовое хранилище, режимы, маршруты, handlers и динамическая модель реализованы | [fluid-system.md](fluid-system.md), [visual-system.md](visual-system.md) |
+| Общая FE-инфраструктура | Хранилище, политики, топология, независимые INPUT/OUTPUT-контроллеры, диспетчер, фабрика, Push реализованы | [resources/energy/energy-system.md](resources/energy/energy-system.md), [resources/energy/energy-port-system.md](resources/energy/energy-port-system.md), [resources/energy/energy-output-system.md](resources/energy/energy-output-system.md) |
+| Базовый генератор | Этап 9 завершён (20/20); топливная Strategy, lifecycle, NBT, опциональный редстоун реализованы | [generators/generator-system.md](generators/generator-system.md), [core/redstone-system.md](core/redstone-system.md) |
+| Конкретные Coal/Lava | Работают на прежнем FE-контуре; миграция на новую базу предстоит | [resources/energy/energy-system.md](resources/energy/energy-system.md), [core/persistence-and-networking.md](core/persistence-and-networking.md) |
+| Fluid и визуализация Lava | Базовое хранилище, режимы, маршруты, handlers и динамическая модель реализованы | [resources/fluid-system.md](resources/fluid-system.md), [core/visual-system.md](core/visual-system.md) |
 | Item, Gas, Consumer/Storage, производство, многокамерность, мультиблоки, транспорт | Согласованные принципы; конкретная общая реализация предстоит либо частична | [содержание](#содержание), [план](implementation-plan.md) |
 
 Подтверждённый итог этапа 9: 80/80 JUnit базового генератора и 88/88 новых GameTest; полный игровой прогон 126/126. Отдельная редстоун-подсистема — 106/106 исполнений. Результаты не суммировать с историческими наборами. Происхождение, область и ограничения — [test-matrix.md](test-matrix.md). Нового запуска при реорганизации нет. Миграция конкретных генераторов и следующий этап проектирования — [implementation-plan.md](implementation-plan.md), нерешённые контракты — [open-questions.md](open-questions.md).
@@ -61,22 +61,22 @@
 
 | Документ | Каноническое содержание |
 |---|---|
-| [machine-architecture.md](machine-architecture.md) | Общая композиция, функциональные роли, целевая иерархия |
-| [resource-connections.md](resource-connections.md) | Общие грани, логические каналы, маршруты, доступ и SERVICE |
-| [energy-system.md](energy-system.md) | Обзор FE, общая FE-база, INPUT, диспетчер, целевые Consumer/Storage |
-| [energy-port-system.md](energy-port-system.md) | FE-идентичность, правила, политики, конфигурация, топология, физическая привязка и инвалидация |
-| [energy-output-system.md](energy-output-system.md) | OUTPUT-контроллер, бюджет, распределение, фабрика, Push/Pull |
-| [generator-system.md](generator-system.md) | Сборка, lifecycle, Strategy, топливный цикл, производственный тик, статистика и активный Push |
-| [redstone-system.md](redstone-system.md) | Опциональный редстоун, API, интеграция, сериализация |
-| [item-system.md](item-system.md) | Предметные слоты, маршруты, загрузка, сервисное извлечение и топливо |
-| [fluid-system.md](fluid-system.md) | Баки, роли, реализованные Fluid-хранилища/маршруты/handlers и Lava |
-| [gas-system.md](gas-system.md) | Самостоятельная газовая подсистема, целевые правила и границы |
-| [recipes-and-processing.md](recipes-and-processing.md) | Рецепты, атомарные операции, состояния и камеры |
-| [automation-and-scheduling.md](automation-and-scheduling.md) | АвтоВход/АвтоВыход, Round Robin, бюджеты и резервирование |
-| [multiblock-system.md](multiblock-system.md) | Целевые структура, идентичность, переходы, хэтчи и безопасная активация |
-| [visual-system.md](visual-system.md) | Реализованная динамическая модель Lava, VisualPort, PortLayout, ModelData и DynamicBlockStateModel |
-| [conduit-system.md](conduit-system.md) | Целевые составные коммуникации, геометрия, стыки, направления и сети |
-| [persistence-and-networking.md](persistence-and-networking.md) | NBT, lifecycle сохранения, действующий сетевой контур и клиентские проекции |
+| [core/machine-architecture.md](core/machine-architecture.md) | Общая композиция, функциональные роли, целевая иерархия |
+| [connections/resource-connections.md](connections/resource-connections.md) | Общие грани, логические каналы, маршруты, доступ и SERVICE |
+| [resources/energy/energy-system.md](resources/energy/energy-system.md) | Обзор FE, общая FE-база, INPUT, диспетчер, целевые Consumer/Storage |
+| [resources/energy/energy-port-system.md](resources/energy/energy-port-system.md) | FE-идентичность, правила, политики, конфигурация, топология, физическая привязка и инвалидация |
+| [resources/energy/energy-output-system.md](resources/energy/energy-output-system.md) | OUTPUT-контроллер, бюджет, распределение, фабрика, Push/Pull |
+| [generators/generator-system.md](generators/generator-system.md) | Сборка, lifecycle, Strategy, топливный цикл, производственный тик, статистика и активный Push |
+| [core/redstone-system.md](core/redstone-system.md) | Опциональный редстоун, API, интеграция, сериализация |
+| [resources/item/item-system.md](resources/item/item-system.md) | Предметные слоты, маршруты, загрузка, сервисное извлечение и топливо |
+| [resources/fluid-system.md](resources/fluid-system.md) | Баки, роли, реализованные Fluid-хранилища/маршруты/handlers и Lava |
+| [resources/gas-system.md](resources/gas-system.md) | Самостоятельная газовая подсистема, целевые правила и границы |
+| [processing/recipes-and-processing.md](processing/recipes-and-processing.md) | Рецепты, атомарные операции, состояния и камеры |
+| [processing/automation-and-scheduling.md](processing/automation-and-scheduling.md) | АвтоВход/АвтоВыход, Round Robin, бюджеты и резервирование |
+| [core/multiblock-system.md](core/multiblock-system.md) | Целевые структура, идентичность, переходы, хэтчи и безопасная активация |
+| [core/visual-system.md](core/visual-system.md) | Реализованная динамическая модель Lava, VisualPort, PortLayout, ModelData и DynamicBlockStateModel |
+| [connections/conduit-system.md](connections/conduit-system.md) | Целевые составные коммуникации, геометрия, стыки, направления и сети |
+| [core/persistence-and-networking.md](core/persistence-and-networking.md) | NBT, lifecycle сохранения, действующий сетевой контур и клиентские проекции |
 | [machine-examples.md](machine-examples.md) | Иллюстративные сценарии машин, не новые обязательные характеристики |
 | [implementation-plan.md](implementation-plan.md) | Завершённые этапы, дальнейшие работы и зависимости |
 | [test-matrix.md](test-matrix.md) | Устойчивые ID требований, результаты, соответствие тестам, ограничения |
@@ -89,7 +89,7 @@
 
 ## Энергетические ADR
 
-[ADR-ENERGY-001/002 и TECH-DEBT-ENERGY-001](../energy/AstralSpace_Energy_Architecture_Decisions.md) остаются каноническими решениями в соседнем каталоге. TECH-DEBT-ENERGY-001 закрыт в части миграции EnergyDistributionManager на EnergyPortId. Интеграция физических хэтчей с одинаковым Direction ещё не проверена. Технические контракты и состояние интеграции — [energy-system.md](energy-system.md); не создавать дублирующие AS-MACHINE.
+[ADR-ENERGY-001/002 и TECH-DEBT-ENERGY-001](../energy/AstralSpace_Energy_Architecture_Decisions.md) остаются каноническими решениями в соседнем каталоге. TECH-DEBT-ENERGY-001 закрыт в части миграции EnergyDistributionManager на EnergyPortId. Интеграция физических хэтчей с одинаковым Direction ещё не проверена. Технические контракты и состояние интеграции — [resources/energy/energy-system.md](resources/energy/energy-system.md); не создавать дублирующие AS-MACHINE.
 
 ## Реестр решений
 
@@ -118,11 +118,11 @@
 | [AS-MACHINE-021](decisions/AS-MACHINE-021.md) | Независимые визуальные разъёмы и необязательная 3D-анимация | **Утверждено; динамическая модель реализована в Lava** |
 | [AS-MACHINE-022](decisions/AS-MACHINE-022.md) | Составные коммуникации, автоматическая обёртка, стандартная совместимость | **Утверждены требования; транспорт ещё не реализован** |
 | [AS-MACHINE-023](decisions/AS-MACHINE-023.md) | Общая FE-база и генераторный производственный контур | **Базовый генератор реализован и проверен; миграция впереди** |
-| [AS-MACHINE-024](decisions/AS-MACHINE-024.md) | FE-конфигурация, топология и runtime-политика | **Утверждено**; [реализованные контракты](energy-port-system.md) |
-| [AS-MACHINE-025](decisions/AS-MACHINE-025.md) | `GenerationProcess`, `FuelCycleComponent`, транзакционный топливный цикл, NBT | **Утверждено**; [реализованные контракты](generator-system.md#производственная-strategy-и-топливный-цикл) |
-| [AS-MACHINE-026](decisions/AS-MACHINE-026.md) | Мультиблочные хэтчи, `assemblyId`, lifecycle и инвалидация | **Утверждено**; [целевая спецификация](multiblock-system.md), реализация впереди |
-| [AS-MACHINE-027](decisions/AS-MACHINE-027.md) | FE Consumer и Energy Storage: входящий/исходящий контуры и один буфер | **Утверждено**; [целевые схемы](energy-system.md#fe-потребители-и-энергохранилища), API будущих баз открыты |
-| [AS-MACHINE-028](decisions/AS-MACHINE-028.md) | Необязательное управление редстоуном через композицию | **Утверждено**; [реализованные контракты](redstone-system.md) |
+| [AS-MACHINE-024](decisions/AS-MACHINE-024.md) | FE-конфигурация, топология и runtime-политика | **Утверждено**; [реализованные контракты](resources/energy/energy-port-system.md) |
+| [AS-MACHINE-025](decisions/AS-MACHINE-025.md) | `GenerationProcess`, `FuelCycleComponent`, транзакционный топливный цикл, NBT | **Утверждено**; [реализованные контракты](generators/generator-system.md#производственная-strategy-и-топливный-цикл) |
+| [AS-MACHINE-026](decisions/AS-MACHINE-026.md) | Мультиблочные хэтчи, `assemblyId`, lifecycle и инвалидация | **Утверждено**; [целевая спецификация](core/multiblock-system.md), реализация впереди |
+| [AS-MACHINE-027](decisions/AS-MACHINE-027.md) | FE Consumer и Energy Storage: входящий/исходящий контуры и один буфер | **Утверждено**; [целевые схемы](resources/energy/energy-system.md#fe-потребители-и-энергохранилища), API будущих баз открыты |
+| [AS-MACHINE-028](decisions/AS-MACHINE-028.md) | Необязательное управление редстоуном через композицию | **Утверждено**; [реализованные контракты](core/redstone-system.md) |
 
 ### Статусы
 - **Утверждено** — правило явно согласовано и подлежит соблюдению при реализации.
@@ -142,38 +142,46 @@
 
 ## Устройство каталога в репозитории
 
+Тематические документы сгруппированы по области ответственности, а не по этапам разработки: core — общая основа машин, resources — конкретные ресурсы, generators — функциональный генераторный контур, processing — производство и автоматизация, connections — общие подключения и транспорт. Служебные документы остаются в корне, ADR — в decisions. Канонические энергетические ADR сохраняют прежний путь в соседнем каталоге architecture/energy. Новые спецификации добавляются только при интеграции соответствующих согласованных решений.
+
 ```text
 docs/architecture/machines/
 ├── README.md
 ├── DOCUMENTATION-MANIFEST.md
-├── machine-architecture.md
-├── resource-connections.md
-├── energy-existing-decisions.md
-├── energy-system.md
-├── energy-output-system.md
-├── energy-port-system.md
-├── generator-system.md
-├── redstone-system.md
-├── multiblock-system.md
-├── item-system.md
-├── fluid-system.md
-├── gas-system.md
-├── recipes-and-processing.md
-├── automation-and-scheduling.md
-├── persistence-and-networking.md
-├── machine-examples.md
-├── test-matrix.md
 ├── implementation-plan.md
+├── test-matrix.md
 ├── open-questions.md
 ├── glossary.md
 ├── references.md
-├── visual-system.md
-├── conduit-system.md
-└── decisions/
-    ├── AS-MACHINE-001.md
-    ├── ...
-    ├── AS-MACHINE-027.md
-    └── AS-MACHINE-028.md
+├── machine-examples.md
+├── energy-existing-decisions.md
+├── decisions/
+│   ├── AS-MACHINE-001.md
+│   ├── ...
+│   └── AS-MACHINE-028.md
+├── core/
+│   ├── machine-architecture.md
+│   ├── multiblock-system.md
+│   ├── redstone-system.md
+│   ├── persistence-and-networking.md
+│   └── visual-system.md
+├── resources/
+│   ├── energy/
+│   │   ├── energy-system.md
+│   │   ├── energy-port-system.md
+│   │   └── energy-output-system.md
+│   ├── item/
+│   │   └── item-system.md
+│   ├── fluid-system.md
+│   └── gas-system.md
+├── generators/
+│   └── generator-system.md
+├── processing/
+│   ├── recipes-and-processing.md
+│   └── automation-and-scheduling.md
+└── connections/
+    ├── resource-connections.md
+    └── conduit-system.md
 ```
 
 ## Как продолжать работу

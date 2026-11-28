@@ -16,4 +16,4 @@
 - `EnergyComponent` реализован как внутреннее хранилище. Coal/Lava пока используют EnergyTransferCoordinator и EnergyPushTransferOld; независимые EnergyInputController / EnergyOutputController и тонкий EnergyPortDispatcher уже реализованы вместе с общей генераторной базой. Миграция конкретных генераторов и интеграция Consumer/Storage предстоят. См. [AS-MACHINE-023](decisions/AS-MACHINE-023.md) и [AS-MACHINE-027](decisions/AS-MACHINE-027.md).
 - `TECH-DEBT-ENERGY-001` закрыт для распределителя и выходов Coal Generator Mk I; физическая интеграция хэтчей мультиблоков ещё впереди.
 
-Связанные материалы: [FE-система](energy-system.md), [план внедрения](implementation-plan.md), [реестр вопросов](open-questions.md), [AS-MACHINE-003](decisions/AS-MACHINE-003.md).
+Связанные материалы: [FE-система](resources/energy/energy-system.md), [план внедрения](implementation-plan.md), [реестр вопросов](open-questions.md), [AS-MACHINE-003](decisions/AS-MACHINE-003.md).

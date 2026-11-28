@@ -4,7 +4,7 @@
 **Область:** архитектура машин Astral Space  
 **Последнее согласование:** 2026-11-01  
 **Связанные решения:** [001](AS-MACHINE-001.md), [002](AS-MACHINE-002.md), [003](AS-MACHINE-003.md), [020](AS-MACHINE-020.md).  
-**Тематическое описание:** [Ресурсные подключения](../resource-connections.md), [Эталонные сценарии](../machine-examples.md).
+**Тематическое описание:** [Ресурсные подключения](../connections/resource-connections.md), [Эталонные сценарии](../machine-examples.md).
 
 
 ## Контекст

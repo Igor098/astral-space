@@ -105,4 +105,4 @@
 | RedstoneControlComponent | Хранит пользовательский режим; сигнал и вычисленная блокировка не являются сохраняемой настройкой |
 | Тихое восстановление | Установка сохранённого состояния без пользовательских callbacks и ложных уведомлений; не открытие runtime |
 
-Подробности: [generator-system.md](generator-system.md), [energy-port-system.md](energy-port-system.md), [multiblock-system.md](multiblock-system.md), [redstone-system.md](redstone-system.md).
+Подробности: [generator-system.md](generators/generator-system.md), [energy-port-system.md](resources/energy/energy-port-system.md), [multiblock-system.md](core/multiblock-system.md), [redstone-system.md](core/redstone-system.md).

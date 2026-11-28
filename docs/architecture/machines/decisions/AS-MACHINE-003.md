@@ -4,7 +4,7 @@
 **Область:** архитектура машин Astral Space  
 **Последнее согласование:** 2026-11-08  
 **Связанные решения:** [001](AS-MACHINE-001.md), [004](AS-MACHINE-004.md), [005](AS-MACHINE-005.md), [020](AS-MACHINE-020.md), [022](AS-MACHINE-022.md), [024](AS-MACHINE-024.md), [027](AS-MACHINE-027.md).  
-**Тематическое описание:** [Автоматизация и планирование](../automation-and-scheduling.md).
+**Тематическое описание:** [Автоматизация и планирование](../processing/automation-and-scheduling.md).
 
 
 ## Контекст

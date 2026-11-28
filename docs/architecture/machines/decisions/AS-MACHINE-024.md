@@ -4,7 +4,7 @@
 **Область:** логические FE-порты, конфигурация генераторов, физическая топология и предоставление capability.  
 **Последнее согласование:** 2026-11-27 (первоначальное решение 2026-11-24).  
 **Связанные решения:** [001](AS-MACHINE-001.md), [003](AS-MACHINE-003.md), [023](AS-MACHINE-023.md), [026](AS-MACHINE-026.md), [027](AS-MACHINE-027.md).  
-**Тематические описания:** [FE-порты](../energy-port-system.md), [ресурсные подключения](../resource-connections.md), [генераторная подсистема](../generator-system.md).
+**Тематические описания:** [FE-порты](../resources/energy/energy-port-system.md), [ресурсные подключения](../connections/resource-connections.md), [генераторная подсистема](../generators/generator-system.md).
 
 ## Контекст
 
@@ -41,5 +41,5 @@
 ## Границы
 
 - Смешанные FIXED/CONFIGURABLE-порты отложены. Точки неизменяемы, пользовательский редактор их положения не предусмотрен. Только горизонтальные повороты NORTH/EAST/SOUTH/WEST; свободное 3D-вращение и зеркальное отражение не утверждены.
-- Точные API, формулы, защитные копии, алгоритмы привязки и инвалидации — [energy-port-system.md](../energy-port-system.md); lifecycle и callbacks — [generator-system.md](../generator-system.md); сохранение режимов — [persistence-and-networking.md](../persistence-and-networking.md).
+- Точные API, формулы, защитные копии, алгоритмы привязки и инвалидации — [energy-port-system.md](../resources/energy/energy-port-system.md); lifecycle и callbacks — [generator-system.md](../generators/generator-system.md); сохранение режимов — [persistence-and-networking.md](../core/persistence-and-networking.md).
 - Реальные хэтчи, физическая выгрузка/загрузка, произвольный повторный вход и клиентская интеграция не считаются проверенными только на основании реализации базового генератора. Состояние внедрения — [implementation-plan.md](../implementation-plan.md), результаты и ограничения — [test-matrix.md](../test-matrix.md). Не вводить универсальный реестр endpoint, UUID на порт или счётчики поколений без подтверждённой необходимости.

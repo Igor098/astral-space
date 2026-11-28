@@ -2,7 +2,7 @@
 
 **Статус:** общие хранилища и портовая маршрутизация реализованы в Lava Generator; динамическая многобаковая загрузка, сети, производственные операции и физические хэтчи остаются целевыми задачами. Реализованные контракты ниже сверены с Java на `3aa7a090a6afbda2a69dbcb5fdf01a70a3985e5c`.
 
-ADR: [003](decisions/AS-MACHINE-003.md), [005](decisions/AS-MACHINE-005.md), [013](decisions/AS-MACHINE-013.md), [017](decisions/AS-MACHINE-017.md), [018](decisions/AS-MACHINE-018.md), [019](decisions/AS-MACHINE-019.md), [020](decisions/AS-MACHINE-020.md).
+ADR: [003](../decisions/AS-MACHINE-003.md), [005](../decisions/AS-MACHINE-005.md), [013](../decisions/AS-MACHINE-013.md), [017](../decisions/AS-MACHINE-017.md), [018](../decisions/AS-MACHINE-018.md), [019](../decisions/AS-MACHINE-019.md), [020](../decisions/AS-MACHINE-020.md).
 
 ## Состояние реализации
 
@@ -30,7 +30,7 @@ ADR: [003](decisions/AS-MACHINE-003.md), [005](decisions/AS-MACHINE-005.md), [01
 
 ## Смена рецепта и обслуживание
 
-Несовместимая жидкость сохраняется до ручного извлечения или специального внутреннего возврата мультиблоком без ручного доступа. При частичном возврате проверяются следующие подходящие разрешённые выходы, остаток хранится. Если предусмотрен SERVICE, внешнее устройство может выкачать нужное количество из разрешённого входного бака; это не обычный OUTPUT и не АвтоВыход. В некоторых механизмах игрок может выполнить полный принудительный сброс разрешённого хранилища, с серверной проверкой и защитой резервов/активной операции; частичного удаления через GUI нет. См. [019](decisions/AS-MACHINE-019.md), [020](decisions/AS-MACHINE-020.md).
+Несовместимая жидкость сохраняется до ручного извлечения или специального внутреннего возврата мультиблоком без ручного доступа. При частичном возврате проверяются следующие подходящие разрешённые выходы, остаток хранится. Если предусмотрен SERVICE, внешнее устройство может выкачать нужное количество из разрешённого входного бака; это не обычный OUTPUT и не АвтоВыход. В некоторых механизмах игрок может выполнить полный принудительный сброс разрешённого хранилища, с серверной проверкой и защитой резервов/активной операции; частичного удаления через GUI нет. См. [019](../decisions/AS-MACHINE-019.md), [020](../decisions/AS-MACHINE-020.md).
 
 ## Интеграция
 
@@ -131,7 +131,7 @@ getResource, getAmountAsLong, getCapacityAsLong и isValid делегируют 
 - BACK/LEFT/RIGHT/TOP/BOTTOM имеют отдельные FluidPortId lava_generator.<side>; FRONT отсутствует. Все пять используют один маршрут: inputTanks=[lava_input], outputTanks=[], serviceTanks=[lava_input]. Начальный RIGHT=INPUT, остальные DISABLED; допустимы только INPUT/SERVICE/DISABLED.
 - Один MachineFluidStorage, один FluidPortConfiguration и ConfigurableFluidPortPolicy; предикат доступности в Lava пока portId -> true для известных портов. Кэшированные FluidPortHandler по MachineSide создаются в конструкторе. getFluidPortHandlerForWorldSide возвращает null для null стороны, иначе преобразует Direction через MachineSideDirections и возвращает handler известной стороны либо null. **DISABLED не скрывает сам Fluid-handler**, но живые проверки блокируют передачу. В отличие от новой FE-базы физический отзыв при повороте/закрытии runtime здесь не реализован. Не распространять это поведение на будущий Item или общий lifecycle.
 - changeFluidPortMode проверяет ненулевые side/mode и серверный Level, неизвестная сторона — false; делегирует конфигурации. saveFluidPorts сохраняет строковые имена в fluid_ports по логическим ID; loadFluidPorts читает известные ID, пропускает отсутствующее/неизвестное имя, restoreModes пропускает недопустимый режим. Сохраняется fluid_storage через serialize/deserialize. Это действующий старый формат восстановления, не новый строгий fail-closed контракт FE.
-- Проверки Lava (37 GameTest, ранее подтверждённых разработчиком) включают Fluid INPUT/SERVICE, резервуар, топливный цикл, FE и NBT. В дереве имеются 13 классов Fluid unit-тестов. Новый прогон при переносе не выполнялся; общая матрица и происхождение результатов — [test-matrix.md](test-matrix.md).
+- Проверки Lava (37 GameTest, ранее подтверждённых разработчиком) включают Fluid INPUT/SERVICE, резервуар, топливный цикл, FE и NBT. В дереве имеются 13 классов Fluid unit-тестов. Новый прогон при переносе не выполнялся; общая матрица и происхождение результатов — [test-matrix.md](../test-matrix.md).
 
 ## Жидкостное топливо Lava Generator
 
@@ -139,4 +139,4 @@ getResource, getAmountAsLong, getCapacityAsLong и isValid делегируют 
 
 **Технический долг Lava Generator в `main`:** `EnergyPortConfiguration` и `FluidPortConfiguration` используют общий `onPortConfigurationChanged()`, который вызывает `syncAvailableEnergyPorts()`, `setChanged()`, инвалидацию capabilities, `sendBlockUpdated()` и `updateNeighborsAt()`. Поэтому изменение Fluid-конфигурации вызывает лишнее FE-согласование. При миграции разделить FE- и Fluid-реакции, сохранив нужные эффекты конкретной машины.
 
-**Разделённые реакции:** изменение настройки жидкостного порта не означает изменение `EnergyPortConfiguration` и не запускает без необходимости `EnergyOutputController.refreshAvailablePorts()`; NeoForge-инвалидация capability по мировой позиции может затрагивать все типы на ней, поэтому **разделение FE/Fluid-колбэков означает отсутствие лишнего FE-пересчёта**, а не обещание выборочной инвалидации только Fluid; динамическая `ModelData`-визуализация и Fluid-синхронизация остаются задачами конкретной Lava BlockEntity. Во время паузы по FE-буферу/редстоуну лавовый топливный цикл сохраняет остаток, **новая порция не расходуется**. См. [generator-system.md](generator-system.md) и [energy-port-system.md](energy-port-system.md).
+**Разделённые реакции:** изменение настройки жидкостного порта не означает изменение `EnergyPortConfiguration` и не запускает без необходимости `EnergyOutputController.refreshAvailablePorts()`; NeoForge-инвалидация capability по мировой позиции может затрагивать все типы на ней, поэтому **разделение FE/Fluid-колбэков означает отсутствие лишнего FE-пересчёта**, а не обещание выборочной инвалидации только Fluid; динамическая `ModelData`-визуализация и Fluid-синхронизация остаются задачами конкретной Lava BlockEntity. Во время паузы по FE-буферу/редстоуну лавовый топливный цикл сохраняет остаток, **новая порция не расходуется**. См. [generator-system.md](../generators/generator-system.md) и [energy-port-system.md](energy/energy-port-system.md).

@@ -4,7 +4,7 @@
 **Область:** архитектура машин Astral Space  
 **Последнее согласование:** 2026-11-01  
 **Связанные решения:** [005](AS-MACHINE-005.md), [007](AS-MACHINE-007.md), [010](AS-MACHINE-010.md), [013](AS-MACHINE-013.md), [020](AS-MACHINE-020.md).  
-**Тематическое описание:** [Рецепты и производственные операции](../recipes-and-processing.md), [Автоматизация и планирование](../automation-and-scheduling.md), [Ресурсные подключения](../resource-connections.md).
+**Тематическое описание:** [Рецепты и производственные операции](../processing/recipes-and-processing.md), [Автоматизация и планирование](../processing/automation-and-scheduling.md), [Ресурсные подключения](../connections/resource-connections.md).
 
 ## Контекст
 

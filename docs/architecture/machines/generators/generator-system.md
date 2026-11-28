@@ -2,12 +2,12 @@
 
 **Статус:** базовый генератор этапа 9 реализован; интеграция конкретных Coal/Lava впереди.  
 **Область:** AbstractGeneratorBlockEntity, производственный тик, статистика, активный Push и производственные callbacks.  
-**Связанные решения:** [023](decisions/AS-MACHINE-023.md), [024](decisions/AS-MACHINE-024.md), [025](decisions/AS-MACHINE-025.md), [028](decisions/AS-MACHINE-028.md).  
+**Связанные решения:** [023](../decisions/AS-MACHINE-023.md), [024](../decisions/AS-MACHINE-024.md), [025](../decisions/AS-MACHINE-025.md), [028](../decisions/AS-MACHINE-028.md).  
 **Источник:** согласованные контракты AS-MACHINE-023 и `common/energy/blockentity/AbstractGeneratorBlockEntity.java` на `ea96784dc0f42c6560fd2ba2e0a0c88ac23f3326`. Последующее проектирование общего lifecycle A.3 интегрируется отдельно. Здесь описана опубликованная реализация этапа 9, не будущая миграция.
 
 ## Ответственность
 
-Генераторная база координирует производство и исходящий FE-контур над единственным EnergyComponent. Производственный процесс — Strategy, топливный цикл и конкретные ресурсы не принадлежат базе. Выходной контроллер, фабрика, бюджеты и транзакционные контракты — [energy-output-system.md](energy-output-system.md). Общая FE-база — [energy-system.md](energy-system.md). Генератор не создаёт INPUT-контур.
+Генераторная база координирует производство и исходящий FE-контур над единственным EnergyComponent. Производственный процесс — Strategy, топливный цикл и конкретные ресурсы не принадлежат базе. Выходной контроллер, фабрика, бюджеты и транзакционные контракты — [energy-output-system.md](../resources/energy/energy-output-system.md). Общая FE-база — [energy-system.md](../resources/energy/energy-system.md). Генератор не создаёт INPUT-контур.
 
 ## Конструирование и привязка процесса
 
@@ -25,7 +25,7 @@ protected final void bindGenerationProcess(@NonNull GenerationProcess generation
 
 1. Родительская FE-база создаёт единственный EnergyComponent.
 2. EnergyPortPolicyFactory.create(configuration.portRules(), this::isEnergyPortAvailable, this::handleEnergyPortConfigurationChanged) создаёт связанную пару policy/configuration. FIXED не получает фиктивную изменяемую конфигурацию; CONFIGURABLE получает её.
-3. EnergyOutputFactory.create(energy, portIds, policy, maxOutputPerTick, this::getCurrentGameTime) создаёт распределитель, общий OUTPUT-бюджет, tracker, контроллер и Push. Все используют согласованные зависимости; подробности — [energy-output-system.md](energy-output-system.md).
+3. EnergyOutputFactory.create(energy, portIds, policy, maxOutputPerTick, this::getCurrentGameTime) создаёт распределитель, общий OUTPUT-бюджет, tracker, контроллер и Push. Все используют согласованные зависимости; подробности — [energy-output-system.md](../resources/energy/energy-output-system.md).
 4. EnergyPortDispatcher(energy, null, outputController) связывает направления. Для генератора INPUT отсутствует. Создаётся неизменяемая карта логических EnergyPortHandler по всем известным ID, один handler на ID, с общей policy и диспетчером.
 5. RedstoneController создаётся с this::isEnergyRuntimeReady, this::readRedstoneSignal, this::setChanged.
 
@@ -40,9 +40,9 @@ protected final void bindGenerationProcess(@NonNull GenerationProcess generation
 - private getCurrentGameTime(): только реальное игровое время готового серверного runtime; при неготовности IllegalStateException, фиктивный 0 не используется.
 - final onLoad(): super.onLoad(), requireGenerationProcess() (в том числе без серверного контекста), проверка hasServerContext(), выход при уже открытом флаге. Установить флаг true, затем synchronizeAvailableEnergyPorts() и synchronizeExposedEnergyPorts(emptySet). При RuntimeException или Error — closeEnergyRuntime() и проброс исходного исключения при успешной очистке. Временное открытие флага перед согласованием предполагает последовательный серверный вызов без произвольного повторного входа в ресурсные операции. Не обещать устойчивость к исключению самой очистки или принудительную доставку всех callbacks в этом случае.
 - setRemoved()/onChunkUnloaded(): closeEnergyRuntime() перед super. closeEnergyRuntime() закрывает флаг, очищает карту физических привязок и exposedEnergyPorts, согласует пустой набор доступных выходов. Не сбрасывает EnergyComponent, оплаченный процесс, режимы, логические handlers, бюджет/статистику и не пересоздаёт контур. Исключённые порты теряют историю распределения согласно контракту распределителя. Штатную выгрузку/удаление обслуживает NeoForge; в closeEnergyRuntime() нет отдельного вызова ручной инвалидации.
-- setBlockState(): проверить аргумент, получить старый facing, вызвать super, получить новый facing. Если равны или runtime закрыт, не согласовывать порты. Иначе отозвать перемещённые физические привязки, затем согласовать распределитель и снимок предоставляемых портов. Не сбрасывать FE, режимы, топливо, бюджет или статистику при повороте. Технические контракты топологии, идентичности и адресной инвалидации — [energy-port-system.md](energy-port-system.md#физические-привязки-генератора).
+- setBlockState(): проверить аргумент, получить старый facing, вызвать super, получить новый facing. Если равны или runtime закрыт, не согласовывать порты. Иначе отозвать перемещённые физические привязки, затем согласовать распределитель и снимок предоставляемых портов. Не сбрасывать FE, режимы, топливо, бюджет или статистику при повороте. Технические контракты топологии, идентичности и адресной инвалидации — [energy-port-system.md](../resources/energy/energy-port-system.md#физические-привязки-генератора).
 
-При обычной повторной загрузке не выполнять безусловные dirty, визуальные уведомления или инвалидацию. Первоначальное появление предоставляемых портов учитывается сравнением снимков, включая cached null. Соседи могут быть недоступны даже после onLoad. Незавершённые транзакции, произвольный повторный вход и многопоточный доступ не являются поддерживаемыми сценариями произвольного lifecycle. Реальный протокол загрузки структуры и привязка хэтчей проектируются отдельно ([026](decisions/AS-MACHINE-026.md)).
+При обычной повторной загрузке не выполнять безусловные dirty, визуальные уведомления или инвалидацию. Первоначальное появление предоставляемых портов учитывается сравнением снимков, включая cached null. Соседи могут быть недоступны даже после onLoad. Незавершённые транзакции, произвольный повторный вход и многопоточный доступ не являются поддерживаемыми сценариями произвольного lifecycle. Реальный протокол загрузки структуры и привязка хэтчей проектируются отдельно ([026](../decisions/AS-MACHINE-026.md)).
 
 ## API портов и точки расширения
 
@@ -78,7 +78,7 @@ protected void onEnergyPortConfigurationChanged(@NonNull EnergyPortId portId);
 - getFacing() — горизонтальный FACING блока или NORTH при отсутствии свойства; не отдельная настройка порта. resolveEnergyPort(id) вычисляет точку с актуальными origin/facing.
 - isEnergyPortAvailable(id) проверяет null, runtime, готовность структуры, наличие известной точки и isEnergyPortPhysicallyAvailable(point). Режим проверяет policy независимо. По умолчанию физически доступны точки localOffset == BlockPos.ZERO по значению. Вынесенные точки и проверка принадлежности хэтчей требуют специализированного владельца. Проверки структуры и точки — лёгкое чтение без мутаций, сканирования, force-load, обращения к соседним capabilities, reentry или уведомлений.
 - getEnergyHandlerForSide(side) делегирует getEnergyHandlerAt(getBlockPos(), side). getEnergyHandlerAt проверяет ненулевую worldPos до runtime, затем сторону, обратный поиск через топологию и allowsExtract(id). При неготовности, null стороны, неизвестной точке или запрете OUTPUT возвращает null; запас и бюджет не определяют наличие capability. При разрешении возвращается лениво созданный физический EnergyEndpointHandler. Логический EnergyPortHandler не предоставляется напрямую. Регистрация capability через RegisterCapabilitiesEvent для конкретных типов BE; мультиблочная принадлежность проверяется владельцем. Не распространять OUTPUT-only ограничение на все будущие механизмы.
-- readRedstoneSignal() по умолчанию возвращает serverLevel.hasNeighborSignal(getBlockPos()) при ServerLevel, иначе false. RedstoneController владеет режимом и координацией; публичный RedstoneControllable, сохранение через RedstoneControlSerializer и controller.restoreMode — [redstone-system.md](redstone-system.md). Настройки FE и редстоуна доступны независимо от готовности конструкции при открытом runtime; состояние структуры не трактуется как запрет редстоуна.
+- readRedstoneSignal() по умолчанию возвращает serverLevel.hasNeighborSignal(getBlockPos()) при ServerLevel, иначе false. RedstoneController владеет режимом и координацией; публичный RedstoneControllable, сохранение через RedstoneControlSerializer и controller.restoreMode — [redstone-system.md](../core/redstone-system.md). Настройки FE и редстоуна доступны независимо от готовности конструкции при открытом runtime; состояние структуры не трактуется как запрет редстоуна.
 - Методы hasServerContext, isEnergyRuntimeReady, getCurrentGameTime, requireGenerationProcess, isEnergyPortAvailable, synchronizeAvailableEnergyPorts, resolveEnergyPort, активный Push и сохранение портов — внутренние. Специализированный генератор не получает прямого доступа к картам физической привязки.
 
 ## Согласование портов и внешние эффекты
@@ -96,13 +96,13 @@ Hook не вызывается из конструктора или тихого
 
 onEnergyPortAvailabilityChanged() при открытом runtime согласует распределитель и снимок предоставляемых портов; временная недоступность не отзывает физическую привязку автоматически. onEnergyPortEndpointChanged(id) проверяет null, при закрытом runtime или неизвестном ID ничего не делает; иначе удаляет запись привязки, добавляет прежнюю представленную позицию к инвалидации и согласует распределитель/предоставление, даже если геометрия прежняя. Режимы и логические handlers сохраняются.
 
-Одна private точка synchronizeAvailableEnergyPorts() делегирует outputController.refreshAvailablePorts(). Она используется при открытии/закрытии, повороте, фактической смене режима, доступности или идентичности. Отбор осуществляет контроллер по каноническому списку и живой allowsExtract; при отсутствии выходов передаётся пустой список. Повторный список сохраняет историю оставшихся, исключённые её теряют. Сам refresh не делает setChanged, capability invalidation, GUI/ModelData, сканирование структуры. Снимок exposedEnergyPorts обновляется до адресной инвалидации старых/новых загруженных позиций, не является источником права передачи. Детальные гарантии endpoint — [energy-port-system.md](energy-port-system.md#логический-и-физический-обработчики).
+Одна private точка synchronizeAvailableEnergyPorts() делегирует outputController.refreshAvailablePorts(). Она используется при открытии/закрытии, повороте, фактической смене режима, доступности или идентичности. Отбор осуществляет контроллер по каноническому списку и живой allowsExtract; при отсутствии выходов передаётся пустой список. Повторный список сохраняет историю оставшихся, исключённые её теряют. Сам refresh не делает setChanged, capability invalidation, GUI/ModelData, сканирование структуры. Снимок exposedEnergyPorts обновляется до адресной инвалидации старых/новых загруженных позиций, не является источником права передачи. Детальные гарантии endpoint — [energy-port-system.md](../resources/energy/energy-port-system.md#логический-и-физический-обработчики).
 
 Вызовы согласования и уведомлений производятся на безопасных границах вне FE-транзакции. При обычном событии вне транзакции — сразу; если изменение обнаружено внутри транзакции, живой запрет новых операций действует немедленно, а согласование вызывается владельцем в ближайшей контролируемой точке после её завершения. Реализация не обнаруживает открытые транзакции автоматически, не вводит универсальной очереди/commit-подписки. Судьба уже начатой передачи при смене доступности до root commit отдельно не согласована; автоматический rollback по факту смены режима не гарантирован.
 
 ## Сохранение и восстановление
 
-saveAdditional/loadAdditional валидируют аргумент и требуют привязанный процесс. Каждый уровень вызывает super и отвечает за собственное состояние: FE, настраиваемые порты, редстоун и необязательный PersistentGenerationProcess. Точный формат, строгие типы, fallback, тихое восстановление и границы клиентской сериализации — [persistence-and-networking.md](persistence-and-networking.md). Runtime, карты handlers, бюджеты и статистика не сериализуются. Не поддерживается горячая внешняя модификация NBT работающего сервера. Отдельная миграция старых сохранений не требуется на текущем этапе.
+saveAdditional/loadAdditional валидируют аргумент и требуют привязанный процесс. Каждый уровень вызывает super и отвечает за собственное состояние: FE, настраиваемые порты, редстоун и необязательный PersistentGenerationProcess. Точный формат, строгие типы, fallback, тихое восстановление и границы клиентской сериализации — [persistence-and-networking.md](../core/persistence-and-networking.md). Runtime, карты handlers, бюджеты и статистика не сериализуются. Не поддерживается горячая внешняя модификация NBT работающего сервера. Отдельная миграция старых сохранений не требуется на текущем этапе.
 
 ## Производственная Strategy и топливный цикл
 
@@ -129,7 +129,7 @@ public interface FuelConsumption {
 
 - prepareProductionTick() вызывается после проверок runtime, структуры, свободного места для полной порции FE и редстоуна. true разрешает производство, false означает штатную паузу. Не записывает FE, не выполняет Push/Pull. Для топлива разрешает продолжение уже оплаченного цикла либо пытается запустить новый.
 - onProductionTickCompleted() вызывается только после точной полной записи FE, один раз за успешный рабочий тик. Топливная Strategy уменьшает остаток на один, не списывает следующую порцию. Не управляет FE-бюджетами.
-- PersistentGenerationProcess — необязательное расширение для процесса с сохраняемым состоянием; stateless процесс его не реализует. При save/load базовый генератор требует привязанный процесс, проверяет этот интерфейс и только тогда делегирует в generation_process. Порядок конструирования и однократной привязки описан выше, NBT — [persistence-and-networking.md](persistence-and-networking.md#утверждённый-формат-топливного-цикла).
+- PersistentGenerationProcess — необязательное расширение для процесса с сохраняемым состоянием; stateless процесс его не реализует. При save/load базовый генератор требует привязанный процесс, проверяет этот интерфейс и только тогда делегирует в generation_process. Порядок конструирования и однократной привязки описан выше, NBT — [persistence-and-networking.md](../core/persistence-and-networking.md#утверждённый-формат-топливного-цикла).
 - FuelConsumption — узкое смысловое действие вместо универсального Function. Источник определяет пригодность топлива, размер требуемой порции, длительность. Возвращает OptionalInt.of(строго положительная длительность) только при полном извлечении в предоставленном TransactionContext; OptionalInt.empty() при неуспехе, включая частичное извлечение. Ненулевой OptionalInt обязателен. Положительное значение не означает root commit.
 - Источник не открывает/подтверждает собственную корневую транзакцию, не управляет FuelCycleComponent, FE-буфером или Push/Pull. Общий процесс не знает размера конкретной порции: положительный результат при неполном извлечении нарушает контракт источника, не обнаруживается автоматически. Проверки полного расходования — ответственность тестов конкретного источника.
 
@@ -154,7 +154,7 @@ public final class FuelCycleComponent {
 - Private record FuelCycleSnapshot(int remainingTicks, int totalTicks) хранит целую пару. SnapshotJournal.createSnapshot() читает оба поля, revertToSnapshot() восстанавливает оба; onRootCommit(originalState) сравнивает оба с исходной парой и вызывает onCycleChanged.run() только при различии. Вложенное подтверждение не публикует старт до корневого подтверждения; root rollback восстанавливает обе величины, в том числе предыдущую длительность завершённого цикла. При rollback callback отсутствует. Чтения в открытой транзакции могут видеть предварительное состояние.
 - completeProductionTick() при remainingTicks=0 выбрасывает ISE без изменения; иначе уменьшает remainingTicks ровно на один и сразу вызывает onCycleChanged.run(). totalTicks остаётся неизменным, в том числе после последнего тика для GUI. Метод не открывает транзакцию; нельзя использовать его как транзакционную операцию запуска цикла.
 - Component не вызывает setChanged() самостоятельно. Обязательные последствия изменения выполняет callback владельца. При исключении callback уже изменённое состояние не откатывается этим компонентом. При конструировании, чтении, сериализации и тихом восстановлении уведомлений нет. Точный состав действий callback конкретной машины определяется при её интеграции.
-- serialize/deserialize работают с готовой секцией, проверяют ненулевые аргументы; сохраняют только два int, не используют журнал при восстановлении. Детали строгого чтения, сброса всей пары и разделения ключей — [persistence-and-networking.md](persistence-and-networking.md#утверждённый-формат-топливного-цикла).
+- serialize/deserialize работают с готовой секцией, проверяют ненулевые аргументы; сохраняют только два int, не используют журнал при восстановлении. Детали строгого чтения, сброса всей пары и разделения ключей — [persistence-and-networking.md](../core/persistence-and-networking.md#утверждённый-формат-топливного-цикла).
 
 ### FuelCycleGenerationProcess
 
@@ -183,7 +183,7 @@ public final class FuelCycleGenerationProcess implements PersistentGenerationPro
 
 Неудачная попытка старта сохраняет прежний цикл, включая 0/total. Нельзя публиковать setChanged, сетевые уведомления или инвалидацию, основанные на неподтверждённом извлечении предмета/жидкости. У самого FuelCycleComponent callback уже реализован через onRootCommit; конкретные Item/Fluid-источники должны отдельно выполнить тот же контракт (их миграция и проверки впереди). Исключение после корневого подтверждения не означает автоматического отката уже подтверждённых изменений.
 
-onProductionTickCompleted() непосредственно вызывает fuelCycle.completeProductionTick(). Новый цикл не запускается из Completion, только из следующего prepare. saveState() и restoreState() отклоняют null, делегируют соответственно fuelCycle.serialize(output.child("fuel_cycle")) и fuelCycle.deserialize(input.childOrEmpty("fuel_cycle")). Отсутствующая секция не передаётся как null. Полная схема — [сохранение](persistence-and-networking.md).
+onProductionTickCompleted() непосредственно вызывает fuelCycle.completeProductionTick(). Новый цикл не запускается из Completion, только из следующего prepare. saveState() и restoreState() отклоняют null, делегируют соответственно fuelCycle.serialize(output.child("fuel_cycle")) и fuelCycle.deserialize(input.childOrEmpty("fuel_cycle")). Отсутствующая секция не передаётся как null. Полная схема — [сохранение](../core/persistence-and-networking.md).
 
 ### Интеграция и границы
 
@@ -195,7 +195,7 @@ onProductionTickCompleted() непосредственно вызывает fuel
 
 ### Проверки
 
-В исходниках присутствуют FuelCycleComponentTest (43 тестовых метода), FuelCycleGenerationProcessTest (22 метода), StrictNbtReaderTest (25 методов). Проверки включают root/nested commit и rollback, оба счётчика, границы int, отсутствие callbacks при восстановлении, строгие теги, полный/частичный расход, отсутствие топлива, недопустимую длительность, null/исключение источника, завершение и round-trip. Ранее разработчик подтвердил 43/43 FuelCycleComponentTest; остальные числа здесь — количество существующих методов, не новый запуск. Интеграция с тестовым процессом в базовом генераторе подтверждена U10–U16, U43–U80, G26–G41, G60–G67, G76–G88 согласно [матрице](test-matrix.md). Реальная миграция Coal/Lava требует своих регрессий.
+В исходниках присутствуют FuelCycleComponentTest (43 тестовых метода), FuelCycleGenerationProcessTest (22 метода), StrictNbtReaderTest (25 методов). Проверки включают root/nested commit и rollback, оба счётчика, границы int, отсутствие callbacks при восстановлении, строгие теги, полный/частичный расход, отсутствие топлива, недопустимую длительность, null/исключение источника, завершение и round-trip. Ранее разработчик подтвердил 43/43 FuelCycleComponentTest; остальные числа здесь — количество существующих методов, не новый запуск. Интеграция с тестовым процессом в базовом генераторе подтверждена U10–U16, U43–U80, G26–G41, G60–G67, G76–G88 согласно [матрице](../test-matrix.md). Реальная миграция Coal/Lava требует своих регрессий.
 
 ## Серверный тик: FULL-TICK-OR-PAUSE
 
@@ -220,7 +220,7 @@ protected void onProductionStateUpdated(boolean producing);
 Последовательность private tryProduceEnergy():
 
 1. isStructureReady(): false означает штатный отказ.
-2. Прочитать generationPerTick из GeneratorEnergySpec, вычислить long freeSpace = capacity - storedEnergy. При недостатке места вернуть false. Спецификация гарантирует положительную порцию, не превышающую ёмкость ([024](decisions/AS-MACHINE-024.md)).
+2. Прочитать generationPerTick из GeneratorEnergySpec, вычислить long freeSpace = capacity - storedEnergy. При недостатке места вернуть false. Спецификация гарантирует положительную порцию, не превышающую ёмкость ([024](../decisions/AS-MACHINE-024.md)).
 3. isRedstoneBlockingOperation(): true означает штатный отказ.
 4. Получить обязательный GenerationProcess, вызвать prepareProductionTick(); false означает штатный отказ.
 5. Вызвать EnergyComponent.storeProducedEnergy(generationPerTick).
@@ -232,7 +232,7 @@ protected void onProductionStateUpdated(boolean producing);
 
 ### Исключительная неполная запись
 
-Fail-fast: при неполной записи после подготовки нет Completion, ненулевой статистики успеха, штатного production hook и второго Push. Исключения не маскируются. Успешная запись предшествует вызову Completion: если сам Completion или последующий callback выбрасывает исключение, автоматического отката уже записанной FE/подготовки нет. Общей транзакции всего серверного тика нет. Транзакционный старт топливного цикла ([025](decisions/AS-MACHINE-025.md)) не делает атомарной нетранзакционную запись произведённой FE.
+Fail-fast: при неполной записи после подготовки нет Completion, ненулевой статистики успеха, штатного production hook и второго Push. Исключения не маскируются. Успешная запись предшествует вызову Completion: если сам Completion или последующий callback выбрасывает исключение, автоматического отката уже записанной FE/подготовки нет. Общей транзакции всего серверного тика нет. Транзакционный старт топливного цикла ([025](../decisions/AS-MACHINE-025.md)) не делает атомарной нетранзакционную запись произведённой FE.
 
 ### Структура и редстоун
 
@@ -240,7 +240,7 @@ Fail-fast: при неполной записи после подготовки 
 
 При неготовой структуре runtime не закрывается: первый Push фильтрует доступность и обновляет снимок распределителя (включая пустой); производство не подготавливается, hook получает false, второго Push нет. FE, настройки и оплаченный цикл сохраняются. Специфические аварийные последствия будущих реакторов не определены.
 
-RedstoneController ограничивает только производство через isRedstoneBlockingOperation(). Редстоун не закрывает Push/Pull, не определяет готовность структуры и не передаётся в EnergyComponent, FE-политику или GenerationProcess. Точный публичный контракт — [redstone-system.md](redstone-system.md).
+RedstoneController ограничивает только производство через isRedstoneBlockingOperation(). Редстоун не закрывает Push/Pull, не определяет готовность структуры и не передаётся в EnergyComponent, FE-политику или GenerationProcess. Точный публичный контракт — [redstone-system.md](../core/redstone-system.md).
 
 ## Статистика и уведомления
 
@@ -249,7 +249,7 @@ RedstoneController ограничивает только производств�
 - Статистика временная, не сохраняется в NBT.
 - onProductionStateUpdated(boolean) — protected hook с пустой реализацией; Updated, не Changed. Вызывается после каждого штатного результата вне открытых энергетических транзакций до второго Push. Даже при неизменном producing изменение топлива может требовать нового визуального варианта. Hook сообщает результат, не принуждает к перерисовке; наследник сравнивает состояние и синхронизирует только фактическое изменение.
 - onEnergyChanged(), onEnergyPortConfigurationChanged(id) и onProductionStateUpdated(producing) имеют разные причины. Не объединять их и не выполнять рекурсивную генерацию, внешнюю передачу или изменение FE из визуальных hooks. Не вводить обязательные dirty-флаги, отдельный визуальный контроллер или enum причин остановки.
-- ModelData, ModelProperty, VisualPort, FRONT_STATE, визуальные enum и renderer остаются у конкретной машины. При миграции Coal ориентироваться на Lava ([visual-system.md](visual-system.md)), не старые BlockState-флаги.
+- ModelData, ModelProperty, VisualPort, FRONT_STATE, визуальные enum и renderer остаются у конкретной машины. При миграции Coal ориентироваться на Lava ([visual-system.md](../core/visual-system.md)), не старые BlockState-флаги.
 
 ## Активный Push по физической топологии
 
@@ -258,7 +258,7 @@ RedstoneController ограничивает только производств�
 ### Порядок и поиск получателя
 
 - private pushEnergyToNeighbors() проверяет runtime, читает текущий игровой тик и получает локальный список через getRotatedOutputPorts(long currentTick). Фильтрация канонического порядка EnergyPortRules.portIds() по живой policy.allowsExtract(); при непустом списке Collections.rotate(ports, -Math.floorMod(currentTick, ports.size())). Канонический порядок распределителя не изменяется. Разные логические порты с одинаковым Direction сохраняются.
-- private getNeighborEnergyHandler(EnergyPortId) проверяет ненулевой ID, runtime, живую политику, ServerLevel и разрешение точки через топологию. Соседняя позиция = worldPos.relative(outwardFace), сторона запроса = outwardFace.getOpposite(). Если чанк отсутствует, вернуть null без force-load. Запрос Capabilities.Energy.BLOCK выполняется заново, без кеширования получателей. Ориентация — getFacing(), NORTH при отсутствии HORIZONTAL_FACING ([024](decisions/AS-MACHINE-024.md)).
+- private getNeighborEnergyHandler(EnergyPortId) проверяет ненулевой ID, runtime, живую политику, ServerLevel и разрешение точки через топологию. Соседняя позиция = worldPos.relative(outwardFace), сторона запроса = outwardFace.getOpposite(). Если чанк отсутствует, вернуть null без force-load. Запрос Capabilities.Energy.BLOCK выполняется заново, без кеширования получателей. Ориентация — getFacing(), NORTH при отсутствии HORIZONTAL_FACING ([024](../decisions/AS-MACHINE-024.md)).
 
 ### Discovery
 
@@ -272,4 +272,4 @@ RedstoneController ограничивает только производств�
 
 ## Границы проверки и дальнейшая интеграция
 
-Базовый генератор и его алгоритмы реализованы. Фактическое покрытие 80/80 JUnit, 88/88 новых GameTest и 126/126 общей игровой регрессии приведено по подтверждению разработчика в [test-matrix.md](test-matrix.md); это не новый прогон. Миграция Coal/Lava, реальные мультиблочные хэтчи, клиентская визуальная интеграция и профилирование больших массивов машин остаются отдельными задачами. Текущая Coal-реализация подлежит переходу от частичной порции с расходом топливного тика к общему FULL-TICK-OR-PAUSE. Архитектурные решения — [023](decisions/AS-MACHINE-023.md); детальная физическая топология и привязки — [energy-port-system.md](energy-port-system.md); NBT — [persistence-and-networking.md](persistence-and-networking.md).
+Базовый генератор и его алгоритмы реализованы. Фактическое покрытие 80/80 JUnit, 88/88 новых GameTest и 126/126 общей игровой регрессии приведено по подтверждению разработчика в [test-matrix.md](../test-matrix.md); это не новый прогон. Миграция Coal/Lava, реальные мультиблочные хэтчи, клиентская визуальная интеграция и профилирование больших массивов машин остаются отдельными задачами. Текущая Coal-реализация подлежит переходу от частичной порции с расходом топливного тика к общему FULL-TICK-OR-PAUSE. Архитектурные решения — [023](../decisions/AS-MACHINE-023.md); детальная физическая топология и привязки — [energy-port-system.md](../resources/energy/energy-port-system.md); NBT — [persistence-and-networking.md](../core/persistence-and-networking.md).

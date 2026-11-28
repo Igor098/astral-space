@@ -13,7 +13,7 @@
 - Возможность пользовательской маршрутизации по именованным группам сложных машин и соответствующий GUI.
 - Общие и специфические контракты предоставления capability у будущих не-FE-механизмов: отсутствие handler или сохранение инертного обработчика, привязка к физической идентичности и жизненному циклу владельца. Текущая FE-база уже имеет собственный утверждённый контракт; Fluid Lava использует живую политику, но не скрывает handler при DISABLED.
 
-Источники: [resource-connections.md](resource-connections.md), [energy-port-system.md](energy-port-system.md), [fluid-system.md](fluid-system.md), [020](decisions/AS-MACHINE-020.md), [024](decisions/AS-MACHINE-024.md).
+Источники: [resource-connections.md](connections/resource-connections.md), [energy-port-system.md](resources/energy/energy-port-system.md), [fluid-system.md](resources/fluid-system.md), [020](decisions/AS-MACHINE-020.md), [024](decisions/AS-MACHINE-024.md).
 
 ## Миграция конкретных генераторов
 
@@ -26,7 +26,7 @@
 - Выбор визуальных событий для конкретной машины при изменении физической доступности/идентичности порта и первоначальном открытии runtime. Это не повод вызывать пользовательский callback конфигурации при неизменном режиме: базовые hooks и причины их вызова уже определены.
 - Судьба старых конкретных полей, сериализаторов, меню и сетевых обработчиков после миграции. Не поддерживать два конкурирующих FE-контура одной машины.
 
-Источники: [generator-system.md](generator-system.md), [energy-system.md](energy-system.md), [persistence-and-networking.md](persistence-and-networking.md), [visual-system.md](visual-system.md), [implementation-plan.md](implementation-plan.md).
+Источники: [generator-system.md](generators/generator-system.md), [energy-system.md](resources/energy/energy-system.md), [persistence-and-networking.md](core/persistence-and-networking.md), [visual-system.md](core/visual-system.md), [implementation-plan.md](implementation-plan.md).
 
 ## FE-транзакции и границы runtime
 
@@ -34,7 +34,7 @@
 - Безопасная точка внешних эффектов при реальных событиях нескольких ресурсов и мира. У общей базы реализованы правила штатного lifecycle и отзыва привязок; оставшиеся проверки физического lifecycle и reentry перечислены ниже. Не требовать устойчивости к произвольному реентерабельному разрушению владельца внутри передачи вопреки предусловиям.
 - При появлении реального сценария — специальные машины с активным FE-Pull и энергетические апгрейды: точные ограничения и их взаимодействие с буфером/бюджетами. Не менять существующий алгоритм внешней выдачи без обнаруженной причины.
 
-Источники: [023](decisions/AS-MACHINE-023.md), [024](decisions/AS-MACHINE-024.md), [generator-system.md](generator-system.md), [energy-output-system.md](energy-output-system.md).
+Источники: [023](decisions/AS-MACHINE-023.md), [024](decisions/AS-MACHINE-024.md), [generator-system.md](generators/generator-system.md), [energy-output-system.md](resources/energy/energy-output-system.md).
 
 ## Consumer и Energy Storage
 
@@ -43,7 +43,7 @@
 - Конкретные рецепты и энергетическая цена работы первого Consumer; согласование атомарного внутреннего расхода FE с прогрессом операции.
 - Сохранение специализированного состояния и синхронизация GUI/серверных событий конкретных потребителей и накопителей. Управление выдачей накопителя редстоуном не утверждено.
 
-Роли, общая FE-база, независимые бюджеты и общий OUTPUT-бюджет Push/Pull уже согласованы: [027](decisions/AS-MACHINE-027.md), [energy-system.md](energy-system.md#fe-потребители-и-энергохранилища).
+Роли, общая FE-база, независимые бюджеты и общий OUTPUT-бюджет Push/Pull уже согласованы: [027](decisions/AS-MACHINE-027.md), [energy-system.md](resources/energy/energy-system.md#fe-потребители-и-энергохранилища).
 
 ## Автоматизация
 
@@ -53,7 +53,7 @@
 - Выбор следующего типа при одновременной доступности нескольких ресурсов и отсутствии активного типа.
 - Конкретные алгоритмы предотвращения возвратных циклов в транспортных схемах и поиска путей, особенно при универсальных сундуках. Это ответственность транспорта, а не разрешение машинному порту обходить режим.
 
-Источники: [005](decisions/AS-MACHINE-005.md), [006](decisions/AS-MACHINE-006.md), [automation-and-scheduling.md](automation-and-scheduling.md), [conduit-system.md](conduit-system.md).
+Источники: [005](decisions/AS-MACHINE-005.md), [006](decisions/AS-MACHINE-006.md), [automation-and-scheduling.md](processing/automation-and-scheduling.md), [conduit-system.md](connections/conduit-system.md).
 
 ## Рецепты, производство, камеры
 
@@ -66,7 +66,7 @@
 - Последствия физического уничтожения механизма/разборки мультиблока для активной операции, оплаченного топлива, ресурсов и резервов. Не отождествлять со сменой выбранного рецепта.
 - Реализация специального возврата несовместимых входных ресурсов по разрешённым выходам без предоставления обычному OUTPUT доступа к входному хранилищу: прямой возврат либо промежуточный буфер.
 
-Источники: [007](decisions/AS-MACHINE-007.md), [008](decisions/AS-MACHINE-008.md)–[013](decisions/AS-MACHINE-013.md), [019](decisions/AS-MACHINE-019.md), [020](decisions/AS-MACHINE-020.md), [recipes-and-processing.md](recipes-and-processing.md), [automation-and-scheduling.md](automation-and-scheduling.md).
+Источники: [007](decisions/AS-MACHINE-007.md), [008](decisions/AS-MACHINE-008.md)–[013](decisions/AS-MACHINE-013.md), [019](decisions/AS-MACHINE-019.md), [020](decisions/AS-MACHINE-020.md), [recipes-and-processing.md](processing/recipes-and-processing.md), [automation-and-scheduling.md](processing/automation-and-scheduling.md).
 
 ## Жидкости и газы
 
@@ -75,7 +75,7 @@
 - Самостоятельный gas API: идентификаторы, единицы, вещества/компоненты, хранилища, внешние подключения, трубы, баллоны и хэтчи; межмодовая совместимость.
 - Давление, температура, сжимаемость и смеси газов — отдельные неутверждённые механики. Не переносить автоматически правило единственного типа жидкостной сети на будущую газовую сеть.
 
-Источники: [014](decisions/AS-MACHINE-014.md)–[018](decisions/AS-MACHINE-018.md), [fluid-system.md](fluid-system.md), [gas-system.md](gas-system.md).
+Источники: [014](decisions/AS-MACHINE-014.md)–[018](decisions/AS-MACHINE-018.md), [fluid-system.md](resources/fluid-system.md), [gas-system.md](resources/gas-system.md).
 
 ## Мультиблоки и физические хэтчи
 
@@ -85,7 +85,7 @@
 - Точный протокол подготовки/проверки привязок и публикации FORMED. Согласовать открытие внешних операций и refreshAvailablePorts(): пересчёт при закрытой политике может дать пустой список, но после безопасной активации он должен отражать актуальные разрешённые выходы. Не открывать передачу до полного подтверждения обязательных элементов и привязок.
 - Возможные дополнительные сценарии структуры (необязательные модули/хэтчи, частичная активация в будущих версиях), аварийные последствия конкретных механизмов, необходимость специализированных lifecycle hooks при появлении реального сценария. Частичная активация при недоступном обязательном элементе не разрешена действующим контрактом.
 
-Уже согласованы идентичность сборки, состояния UNFORMED/FORMED/SUSPENDED, специализированные хэтчи, fail-closed, проверка принадлежности и ответственности контроллера. Подробности и таблица переходов — [multiblock-system.md](multiblock-system.md), [026](decisions/AS-MACHINE-026.md).
+Уже согласованы идентичность сборки, состояния UNFORMED/FORMED/SUSPENDED, специализированные хэтчи, fail-closed, проверка принадлежности и ответственности контроллера. Подробности и таблица переходов — [multiblock-system.md](core/multiblock-system.md), [026](decisions/AS-MACHINE-026.md).
 
 ## Редстоун
 
@@ -93,7 +93,7 @@
 - Источник сигнала будущего мультиблока, топология и жизненный цикл выделенного управляющего порта, возможная необходимость третьего состояния при недоступном необязательном источнике. Для обязательного источника действует проверка готовности структуры.
 - Подключение нового RedstoneControllable к существующим меню/сетевому контуру, серверная проекция сигнала и блокировки, оптимизация обновлений. Существующие пакеты уже есть; не проектировать их заново как будто они отсутствуют.
 
-Контроллер, сериализатор, три режима, опциональная композиция и интеграция базового генератора реализованы: [028](decisions/AS-MACHINE-028.md), [redstone-system.md](redstone-system.md), [persistence-and-networking.md](persistence-and-networking.md).
+Контроллер, сериализатор, три режима, опциональная композиция и интеграция базового генератора реализованы: [028](decisions/AS-MACHINE-028.md), [redstone-system.md](core/redstone-system.md), [persistence-and-networking.md](core/persistence-and-networking.md).
 
 ## Визуализация и составной транспорт
 
@@ -106,7 +106,7 @@
 - Детальная компоновка разных ресурсных разъёмов одной грани, именованные области, маппинг физической геометрии машин и составных коммуникаций, совместимость со стандартными capabilities. Не требовать размещения стороннего кабеля в нашей клетке.
 - Синхронизация и интерполяция действительно движущихся 3D-деталей без перестройки статического корпуса каждый тик. Базовый ModelData/DynamicBlockStateModel подход Lava уже реализован; не выбирать его заново.
 
-Источники: [021](decisions/AS-MACHINE-021.md), [022](decisions/AS-MACHINE-022.md), [visual-system.md](visual-system.md), [conduit-system.md](conduit-system.md).
+Источники: [021](decisions/AS-MACHINE-021.md), [022](decisions/AS-MACHINE-022.md), [visual-system.md](core/visual-system.md), [conduit-system.md](connections/conduit-system.md).
 
 ## Persistence / UI
 
@@ -114,7 +114,7 @@
 - Оптимизированная частичная клиентская проекция, согласование быстрых изменений настроек/автоматизации и точные проверки полномочий/актуальности меню при миграции. Не передавать частичную проекцию в полное loadAdditional без отдельного контракта.
 - Визуальное отображение SERVICE, полного сброса и WAITING_FOR_OUTPUT в интерфейсах конкретных машин.
 
-Горячая внешняя модификация NBT работающей серверной BE исключена из поддерживаемого API, не открытый вопрос. Миграция прежних форматов неопубликованных миров не требуется. См. [persistence-and-networking.md](persistence-and-networking.md).
+Горячая внешняя модификация NBT работающей серверной BE исключена из поддерживаемого API, не открытый вопрос. Миграция прежних форматов неопубликованных миров не требуется. См. [persistence-and-networking.md](core/persistence-and-networking.md).
 
 ## Открытые интеграционные проверки
 

@@ -2,7 +2,7 @@
 
 **Актуализировано:** 2026-11-28 (реализованные общие компоненты этапа 9 отделены от интеграции конкретных машин).  
 **Статус:** действующие ADR и подтверждённое состояние реализации; нерешённые детали отмечены отдельно.  
-**Связанные документы:** [Энергетическая подсистема](../machines/energy-system.md), [Границы FE-контроллеров](../machines/decisions/AS-MACHINE-023.md), [Consumer и Energy Storage](../machines/decisions/AS-MACHINE-027.md), [План внедрения](../machines/implementation-plan.md), [Открытые вопросы](../machines/open-questions.md).
+**Связанные документы:** [Энергетическая подсистема](../machines/resources/energy/energy-system.md), [Границы FE-контроллеров](../machines/decisions/AS-MACHINE-023.md), [Consumer и Energy Storage](../machines/decisions/AS-MACHINE-027.md), [План внедрения](../machines/implementation-plan.md), [Открытые вопросы](../machines/open-questions.md).
 
 > Документ фиксирует два ранее согласованных архитектурных решения (`ADR-ENERGY-001/002`), закрытие `TECH-DEBT-ENERGY-001` для менеджера и текущее состояние кода. Реализация отдельного класса не означает завершения всей целевой архитектуры.
 
@@ -34,7 +34,7 @@ EnergyPortId идентифицирует логический порт; пра�
 
 Предпочитать композицию большой иерархии. Утверждены отдельные INPUT/OUTPUT-контроллеры над одним EnergyComponent, общий тонкий EnergyPortDispatcher и повторно используемый EnergyPortHandler. Push/Pull разделяют один OUTPUT-бюджет, INPUT использует независимый бюджет. Исторический EnergyTransferCoordinator не является обязательной зависимостью будущих машин. Consumer/Storage и Generator имеют разные функциональные обязанности; само хранение FE не предоставляет capability. Детальные решения — [023](../machines/decisions/AS-MACHINE-023.md), [024](../machines/decisions/AS-MACHINE-024.md), [027](../machines/decisions/AS-MACHINE-027.md).
 
-**Реализация:** оба контроллера, диспетчер, выходная фабрика и общая генераторная база существуют. Coal/Lava пока используют EnergyTransferCoordinator и EnergyPushTransferOld. Миграция конкретных машин, Consumer/Storage и реальные хэтчи предстоят. Точные контракты — [energy-system.md](../machines/energy-system.md), [energy-output-system.md](../machines/energy-output-system.md), [energy-port-system.md](../machines/energy-port-system.md).
+**Реализация:** оба контроллера, диспетчер, выходная фабрика и общая генераторная база существуют. Coal/Lava пока используют EnergyTransferCoordinator и EnergyPushTransferOld. Миграция конкретных машин, Consumer/Storage и реальные хэтчи предстоят. Точные контракты — [energy-system.md](../machines/resources/energy/energy-system.md), [energy-output-system.md](../machines/resources/energy/energy-output-system.md), [energy-port-system.md](../machines/resources/energy/energy-port-system.md).
 
 ## TECH-DEBT-ENERGY-001 — EnergyPortId вместо Direction
 
@@ -55,4 +55,4 @@ EnergyPortId идентифицирует логический порт; пра�
 
 ## Действующая модель выдачи энергии
 
-Техническое описание алгоритмов Pull/Push, адаптивного распределения и транзакционных журналов — [energy-output-system.md](../machines/energy-output-system.md). Параметры существующих Coal/Lava и различия старого/нового контура — [energy-system.md](../machines/energy-system.md#coal-generator-mk-i--существующее-поведение). Текущий план миграции, интеграции и нагрузочных проверок — [implementation-plan.md](../machines/implementation-plan.md); подтверждённые результаты — [test-matrix.md](../machines/test-matrix.md). Не считать завершение TECH-DEBT-ENERGY-001 доказательством реальной интеграции мультиблоков.
+Техническое описание алгоритмов Pull/Push, адаптивного распределения и транзакционных журналов — [energy-output-system.md](../machines/resources/energy/energy-output-system.md). Параметры существующих Coal/Lava и различия старого/нового контура — [energy-system.md](../machines/resources/energy/energy-system.md#coal-generator-mk-i--существующее-поведение). Текущий план миграции, интеграции и нагрузочных проверок — [implementation-plan.md](../machines/implementation-plan.md); подтверждённые результаты — [test-matrix.md](../machines/test-matrix.md). Не считать завершение TECH-DEBT-ENERGY-001 доказательством реальной интеграции мультиблоков.

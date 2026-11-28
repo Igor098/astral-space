@@ -21,6 +21,6 @@
 - Открытые вопросы и варианты не должны трактоваться как уже согласованные функциональные требования.
 
 
-**Технические точки входа:** [FE](energy-system.md), [порты](energy-port-system.md), [выходной контур](energy-output-system.md), [генераторы и топливо](generator-system.md), [редстоун](redstone-system.md), [мультиблоки](multiblock-system.md), [Fluid](fluid-system.md). Будущие API явно отделены от реализованных.
+**Технические точки входа:** [FE](resources/energy/energy-system.md), [порты](resources/energy/energy-port-system.md), [выходной контур](resources/energy/energy-output-system.md), [генераторы и топливо](generators/generator-system.md), [редстоун](core/redstone-system.md), [мультиблоки](core/multiblock-system.md), [Fluid](resources/fluid-system.md). Будущие API явно отделены от реализованных.
 
 **Распределение ответственности документов:** [правила ведения документации](README.md#правила-ведения-документации). При поэтапной реорганизации существующие согласованные контракты сохраняют силу независимо от переноса из ADR в тематическую спецификацию; открытые вопросы не превращаются в требования.

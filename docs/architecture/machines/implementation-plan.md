@@ -12,7 +12,7 @@
 - [x] Принята композиция компонентов и функциональная иерархия Generator/Consumer/Storage с мультиблочными специализациями. Реализованы общая FE-база и генераторная база этапа 9, не все будущие уровни.
 - [ ] При внедрении конкретных машин согласовывать оставшиеся API и проверять соответствие кода ADR. Не считать согласованные архитектурные требования завершённой реализацией.
 
-Каноническая иерархия этапа 9 — [machine-architecture.md](machine-architecture.md); полный реестр — [README.md](README.md). Не вводить отдельную топливную базу наследования. Последующая общая архитектура lifecycle будет интегрирована отдельно, поэтому здесь не повторяются отменённые запреты на новые уровни наследования.
+Каноническая иерархия этапа 9 — [machine-architecture.md](core/machine-architecture.md); полный реестр — [README.md](README.md). Не вводить отдельную топливную базу наследования. Последующая общая архитектура lifecycle будет интегрирована отдельно, поэтому здесь не повторяются отменённые запреты на новые уровни наследования.
 
 ## Этап 1. База FE и идентичность портов — основная работа выполнена
 
@@ -22,7 +22,7 @@
 - [ ] При реальной мультиблочной интеграции проверить два физических порта с одинаковым Direction, не пересогласовывая математическую модель без обнаруженной причины.
 - [ ] Нагрузочные измерения выполнить позднее; отсутствие нового benchmark не считать доказательством производительности.
 
-Контракты — [energy-system.md](energy-system.md), [energy-output-system.md](energy-output-system.md), [energy-port-system.md](energy-port-system.md).
+Контракты — [energy-system.md](resources/energy/energy-system.md), [energy-output-system.md](resources/energy/energy-output-system.md), [energy-port-system.md](resources/energy/energy-port-system.md).
 
 ## Этап 1.5. Координация энергетической системы — базовая интеграция выполнена
 
@@ -55,7 +55,7 @@
 
 **Этап 9: 20/20 завершённых подэтапов.** 168/168 — сценарии именно базового генератора (80 JUnit + 88 новых GameTest). 126/126 — весь игровой набор на соответствующей ревизии (38 ранее существовавших + 88 новых). Полный счётчик всех JUnit проекта не сообщён. Исходный проверенный HEAD реализации — `b670c52a5ec00e9c866bb2b28a72345f716352dc`. Это ранее подтверждённые результаты, не новый запуск тестов. Полная генерация Javadoc с classpath NeoForge отдельно не подтверждена.
 
-Подробные API — [generator-system.md](generator-system.md), [energy-port-system.md](energy-port-system.md), [redstone-system.md](redstone-system.md), [persistence-and-networking.md](persistence-and-networking.md); результаты и ограничения — [test-matrix.md](test-matrix.md).
+Подробные API — [generator-system.md](generators/generator-system.md), [energy-port-system.md](resources/energy/energy-port-system.md), [redstone-system.md](core/redstone-system.md), [persistence-and-networking.md](core/persistence-and-networking.md); результаты и ограничения — [test-matrix.md](test-matrix.md).
 
 ### Следующий шаг — миграция конкретных генераторов
 
@@ -76,7 +76,7 @@
 - [ ] Удалять прежние свойства, multipart, PortMode, SidePortConfig, SideConfiguration и CoalGeneratorEnergyOutputMapper только после проверки всех зависимостей и переноса их обязанностей.
 - [ ] Сохранить топливо, CoalGeneratorFrontState, текстуры, редстоун, FE Push/Pull и GUI-статистику. Повторить визуальные и сетевые регрессии.
 
-Подробности — [visual-system.md](visual-system.md), [persistence-and-networking.md](persistence-and-networking.md).
+Подробности — [visual-system.md](core/visual-system.md), [persistence-and-networking.md](core/persistence-and-networking.md).
 
 ## Этап 3. Предметная интеграция генератора и электропечи
 
@@ -84,7 +84,7 @@
 - [ ] Подключить безопасный доступ к предметному топливу Coal; подробные правила настройки портов и слотной модели фиксируются при интеграции A.1–A.4 и последующем проектировании.
 - [ ] Для первой электропечи реализовать сырьё и результат с независимыми гранями; затем при необходимости АвтоВход/АвтоВыход по 005/006, без обязательной автоматизации всех машин.
 
-Существующий Coal использует однослотовый ItemStacksResourceHandler, а не завершённую общую Item-инфраструктуру. См. [item-system.md](item-system.md).
+Существующий Coal использует однослотовый ItemStacksResourceHandler, а не завершённую общую Item-инфраструктуру. См. [item-system.md](resources/item/item-system.md).
 
 ## Отдельная вертикаль — FE-потребители и накопители (после общей FE-базы)
 
@@ -94,7 +94,7 @@
 - [ ] Уточнить сборку INPUT, необходимость фабрики, общий обход соседей, конкретные NBT/GUI и порядок тика. Не пересогласовывать существующие компоненты без причины и не создавать пустые базы заранее.
 - [ ] Проверить rollback, DISABLED, старые handlers, отсутствующее направление, независимые бюджеты и внутренний расход; интеграции конкретных машин пока нет.
 
-См. [027](decisions/AS-MACHINE-027.md), [energy-system.md](energy-system.md#fe-потребители-и-энергохранилища).
+См. [027](decisions/AS-MACHINE-027.md), [energy-system.md](resources/energy/energy-system.md#fe-потребители-и-энергохранилища).
 
 ## Этап 4. Производственные операции
 
@@ -109,7 +109,7 @@
 - [ ] Round Robin попыток атомарного запуска и полностью оплаченных FE-тактов — отдельные задачи. Согласовать конкурирующие завершения в общий выход.
 - [ ] Резервирование только при доказанной необходимости, с защитой от голодания, корректным освобождением и сохранением при необходимости.
 
-См. [recipes-and-processing.md](recipes-and-processing.md), [automation-and-scheduling.md](automation-and-scheduling.md).
+См. [recipes-and-processing.md](processing/recipes-and-processing.md), [automation-and-scheduling.md](processing/automation-and-scheduling.md).
 
 ## Этап 6. Жидкости, затем газы
 
@@ -117,7 +117,7 @@
 - [ ] Реализовать динамическое назначение нескольких баков, защиту комплектов ингредиентов, производственный вывод и смешанные атомарные рецепты.
 - [ ] Спроектировать самостоятельный gas API, идентификаторы, единицы, хранение, внешние capabilities, транспорт и совместимость. Не кодировать газ как жидкость.
 
-См. [fluid-system.md](fluid-system.md), [gas-system.md](gas-system.md).
+См. [fluid-system.md](resources/fluid-system.md), [gas-system.md](resources/gas-system.md).
 
 ## Этап 7. Мультиблоки, SERVICE и возвраты
 
@@ -126,7 +126,7 @@
 - [ ] Подключить специализированные ресурсные хэтчи без дублирования буфера. Проверить одинаковые Direction у разных FE-портов и событийную инвалидацию по их физическим позициям.
 - [ ] Интегрировать SERVICE там, где он предусмотрен (Fluid SERVICE Lava уже существует); отдельные правила возврата несовместимого сырья и полного серверного сброса с защитой активной операции/резервов.
 
-См. [multiblock-system.md](multiblock-system.md), [resource-connections.md](resource-connections.md).
+См. [multiblock-system.md](core/multiblock-system.md), [resource-connections.md](connections/resource-connections.md).
 
 ## Динамическая визуализация и составной транспорт
 
@@ -146,7 +146,7 @@
 - [ ] Проверить сторонние подключения по стандартным capabilities, не требуя совместного размещения с AE2 cable_bus. Газовый транспорт — после выбора gas API.
 - [ ] Нагрузочные и многоклиентские регрессии выполнить при соответствующей интеграции.
 
-Геометрия — [conduit-system.md](conduit-system.md), правила — [022](decisions/AS-MACHINE-022.md). До согласования геометрии не менять действующую FE-систему ради транспорта.
+Геометрия — [conduit-system.md](connections/conduit-system.md), правила — [022](decisions/AS-MACHINE-022.md). До согласования геометрии не менять действующую FE-систему ради транспорта.
 
 ## Оставшиеся сквозные проверки
 

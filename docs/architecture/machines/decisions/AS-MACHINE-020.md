@@ -4,7 +4,7 @@
 **Область:** архитектура машин Astral Space  
 **Последнее согласование:** 2026-11-08  
 **Связанные решения:** [001](AS-MACHINE-001.md), [002](AS-MACHINE-002.md), [003](AS-MACHINE-003.md), [004](AS-MACHINE-004.md), [018](AS-MACHINE-018.md), [019](AS-MACHINE-019.md).  
-**Тематическое описание:** [Ресурсные подключения](../resource-connections.md), [Предметная подсистема](../item-system.md), [Жидкостная подсистема](../fluid-system.md), [Газовая подсистема](../gas-system.md).
+**Тематическое описание:** [Ресурсные подключения](../connections/resource-connections.md), [Предметная подсистема](../resources/item/item-system.md), [Жидкостная подсистема](../resources/fluid-system.md), [Газовая подсистема](../resources/gas-system.md).
 
 ## Контекст
 
