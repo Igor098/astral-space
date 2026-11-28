@@ -75,15 +75,26 @@ generation_process
     └── total_ticks: int
 ```
 
-`PersistentGenerationProcess` — необязательное расширение `GenerationProcess` с `saveState(ValueOutput)` / `restoreState(ValueInput)`. `FuelCycleComponent` предоставляет `serialize(ValueOutput)` / `deserialize(ValueInput)` и получает **свою готовую секцию**. Инвариант: `0 <= remaining_ticks <= total_ticks`, включая завершённое `0/total`.
+Владелец AbstractGeneratorBlockEntity создаёт generation_process только для PersistentGenerationProcess и делегирует saveState(output.child("generation_process")) / restoreState(input.childOrEmpty("generation_process")). FuelCycleGenerationProcess создаёт собственную секцию fuel_cycle через child при сохранении, childOrEmpty при восстановлении; FuelCycleComponent получает уже готовую секцию. Все ValueInput/ValueOutput обязательны, null — NPE. Stateless процесс не сохраняет и не восстанавливает секцию.
 
-Если отсутствует вся секция — восстановить `0/0`; если отсутствует поле, тип некорректен либо нарушен инвариант — **сбросить всю пару в `0/0`**, без частичного clamp. Читать исходные IntTag через реализованный StrictNbtReader.readStrictInt, чтобы различать отсутствие, неверный тип и корректный нуль. Восстановление не вызывает `onCycleChanged` и не влияет на другие ресурсы. Полный контракт — [AS-MACHINE-025](decisions/AS-MACHINE-025.md).
+FuelCycleComponent.serialize() записывает только два IntTag через putInt, не изменяет состояние и не уведомляет владельца. Инвариант пары: 0 <= remaining_ticks <= total_ticks; корректны 0/0, активный цикл и завершённое 0/total. При отсутствии секции, поля, неверном типе или нарушении инварианта сбрасывается вся пара в 0/0, без частичного clamp. deserialize выполняется тихо, без транзакции, SnapshotJournal, callback, setChanged(), сети и мира, до штатной работы и вне незавершённой транзакции. Не хранить второй isBurning/isActive/fuelType или старые burnTime/burnDuration. Верхняя граница — корректный int; дополнительный глобальный лимит не введён.
+
+### Строгое чтение NBT
+
+Реализованный final utility-класс common.serialization.StrictNbtReader (сверено на `c0b7595d2734c1caa27232add71c13b73490610f`):
+
+```java
+public static @NonNull OptionalInt readStrictInt(@NonNull ValueInput input, @NonNull String key);
+public static @NonNull OptionalLong readStrictLong(@NonNull ValueInput input, @NonNull String key);
+```
+
+Оба метода проверяют ненулевые input/key (NPE), читают исходный Tag через input.read(key, ExtraCodecs.NBT). Только IntTag / LongTag соответственно принимаются, значения извлекаются без clamp или числового преобразования через intValue()/longValue(). Отсутствие, неуспешное чтение или иной тип — пустой OptionalInt/OptionalLong. Не ищут данные в других секциях, не изменяют состояние. Ключи не нормализуются. FuelCycleComponent.deserialize получает remaining и total через readStrictInt(...).orElse(-1), затем при remaining < 0 или total < remaining сбрасывает пару, иначе присваивает оба значения. FE-база использует readStrictLong и собственное ограничение вместимостью.
+
+Сохранённое свидетельство из прежнего AS-MACHINE-025: исследовательский тест в Minecraft 1.21.11 подтвердил, что ValueInput.getInt() принимает LongTag, ByteTag, ShortTag, FloatTag и DoubleTag с числовым преобразованием (350.5F и 350.5D → 350). Отдельный эксперимент подтвердил сохранение исходных типов/значений при чтении ExtraCodecs.NBT. Поэтому getInt()/getIntOr(key, 0) не обеспечивают строгую типизацию. Строгое чтение, сброс всей пары и round-trip проверены FuelCycleComponentTest (43/43 по локальному запуску разработчиком). Новый запуск в ходе реорганизации не выполнялся. StrictNbtReaderTest присутствует в исходниках.
 
 ### Транзакционная атомарность старта
 
-`FuelCycleGenerationProcess` списывает предметное/жидкостное топливо и запускает `FuelCycleComponent.start(..., transaction)` **в одной корневой NeoForge Transaction**, `SnapshotJournal` восстанавливает оба счётчика при откате. Только окончательный root commit может оповестить владельца о старте; декремент успешного производственного тика оповещает непосредственно после изменения. Это **не** гарантия транзакционности нетранзакционного `storeProducedEnergy()` во всём производственном тике.
-
-Уведомления об успешном списании топлива и старте цикла, включая `setChanged()`, клиентские обновления и инвалидации на основании этих изменений, не публикуются до подтверждения общей корневой транзакции. Точный механизм согласования callbacks с `onRootCommit()` остаётся задачей реализации. Это относится и к источнику Item/Fluid-топлива, и к `FuelCycleComponent`; подробнее — [AS-MACHINE-025](decisions/AS-MACHINE-025.md).
+Общий процесс открывает одну корневую транзакцию для полного извлечения топлива и запуска цикла; SnapshotJournal восстанавливает оба счётчика при откате. Callback FuelCycleComponent при старте реализован через onRootCommit с проверкой изменения пары; завершение рабочего тика уведомляет сразу. Это не гарантия атомарности всей генерации вместе с нетранзакционной записью FE. Уведомления конкретных Item/Fluid-источников о неподтверждённом извлечении запрещены; их согласование с root commit при миграции ещё предстоит. Реализованные алгоритмы, исключения и ответственность источника — [generator-system.md](generator-system.md#производственная-strategy-и-топливный-цикл).
 
 ### Мультиблоки
 

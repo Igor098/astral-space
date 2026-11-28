@@ -29,7 +29,7 @@ protected final void bindGenerationProcess(@NonNull GenerationProcess generation
 4. EnergyPortDispatcher(energy, null, outputController) связывает направления. Для генератора INPUT отсутствует. Создаётся неизменяемая карта логических EnergyPortHandler по всем известным ID, один handler на ID, с общей policy и диспетчером.
 5. RedstoneController создаётся с this::isEnergyRuntimeReady, this::readRedstoneSignal, this::setChanged.
 
-Весь обязательный стандартный FE-контур готов к завершению конструктора, не ожидает Level. Сборка не обращается к миру, времени, живой политике или переопределяемым методам наследников и не выполняет initial refresh. Обязательные зависимости final; GenerationProcess привязывается один раз в конструкторе конкретной машины после super. Null процесса — NPE, повторная привязка — IllegalStateException, requireGenerationProcess() при отсутствии — IllegalStateException. Привязка не запускает производство. Контракт Strategy — [025](decisions/AS-MACHINE-025.md).
+Весь обязательный стандартный FE-контур готов к завершению конструктора, не ожидает Level. Сборка не обращается к миру, времени, живой политике или переопределяемым методам наследников и не выполняет initial refresh. Обязательные зависимости final; GenerationProcess привязывается один раз в конструкторе конкретной машины после super. Null процесса — NPE, повторная привязка — IllegalStateException, requireGenerationProcess() при отсутствии — IllegalStateException. Привязка не запускает производство. Контракт Strategy — [производственный процесс](#производственная-strategy-и-топливный-цикл).
 
 ## Серверный runtime и lifecycle
 
@@ -103,6 +103,99 @@ onEnergyPortAvailabilityChanged() при открытом runtime согласу
 ## Сохранение и восстановление
 
 saveAdditional/loadAdditional валидируют аргумент и требуют привязанный процесс. Каждый уровень вызывает super и отвечает за собственное состояние: FE, настраиваемые порты, редстоун и необязательный PersistentGenerationProcess. Точный формат, строгие типы, fallback, тихое восстановление и границы клиентской сериализации — [persistence-and-networking.md](persistence-and-networking.md). Runtime, карты handlers, бюджеты и статистика не сериализуются. Не поддерживается горячая внешняя модификация NBT работающего сервера. Отдельная миграция старых сохранений не требуется на текущем этапе.
+
+## Производственная Strategy и топливный цикл
+
+Источник: согласованные контракты AS-MACHINE-025 и Java-классы common/energy/generation на `c0b7595d2734c1caa27232add71c13b73490610f`. Все пять приведённых типов существуют в исходниках. Описывается общий реализованный процесс, не будущая интеграция конкретного Item/Fluid-источника.
+
+### GenerationProcess, PersistentGenerationProcess и FuelConsumption
+
+```java
+public interface GenerationProcess {
+    boolean prepareProductionTick();
+    void onProductionTickCompleted();
+}
+
+public interface PersistentGenerationProcess extends GenerationProcess {
+    void saveState(@NonNull ValueOutput output);
+    void restoreState(@NonNull ValueInput input);
+}
+
+@FunctionalInterface
+public interface FuelConsumption {
+    OptionalInt tryConsume(TransactionContext transaction);
+}
+```
+
+- prepareProductionTick() вызывается после проверок runtime, структуры, свободного места для полной порции FE и редстоуна. true разрешает производство, false означает штатную паузу. Не записывает FE, не выполняет Push/Pull. Для топлива разрешает продолжение уже оплаченного цикла либо пытается запустить новый.
+- onProductionTickCompleted() вызывается только после точной полной записи FE, один раз за успешный рабочий тик. Топливная Strategy уменьшает остаток на один, не списывает следующую порцию. Не управляет FE-бюджетами.
+- PersistentGenerationProcess — необязательное расширение для процесса с сохраняемым состоянием; stateless процесс его не реализует. При save/load базовый генератор требует привязанный процесс, проверяет этот интерфейс и только тогда делегирует в generation_process. Порядок конструирования и однократной привязки описан выше, NBT — [persistence-and-networking.md](persistence-and-networking.md#утверждённый-формат-топливного-цикла).
+- FuelConsumption — узкое смысловое действие вместо универсального Function. Источник определяет пригодность топлива, размер требуемой порции, длительность. Возвращает OptionalInt.of(строго положительная длительность) только при полном извлечении в предоставленном TransactionContext; OptionalInt.empty() при неуспехе, включая частичное извлечение. Ненулевой OptionalInt обязателен. Положительное значение не означает root commit.
+- Источник не открывает/подтверждает собственную корневую транзакцию, не управляет FuelCycleComponent, FE-буфером или Push/Pull. Общий процесс не знает размера конкретной порции: положительный результат при неполном извлечении нарушает контракт источника, не обнаруживается автоматически. Проверки полного расходования — ответственность тестов конкретного источника.
+
+### FuelCycleComponent
+
+```java
+public final class FuelCycleComponent {
+    public FuelCycleComponent(Runnable onCycleChanged);
+    public boolean isActive();
+    public int getRemainingTicks();
+    public int getTotalTicks();
+    public void start(int durationTicks, TransactionContext transaction);
+    public void completeProductionTick();
+    public void serialize(@NonNull ValueOutput output);
+    public void deserialize(@NonNull ValueInput input);
+}
+```
+
+- Начальное состояние remainingTicks=0, totalTicks=0. Конструктор принимает только обязательный Runnable (null — NPE), сохраняет его, не вызывает callback. Не принимает Level, BlockEntity, EnergyComponent, топливное хранилище, начальную или максимальную длительность. Final-класс, расширение через композицию и Strategy.
+- isActive() эквивалентен remainingTicks > 0. Все чтения не меняют состояние и не вызывают callback. Корректны пустое 0/0, активное 0 < remaining <= total и завершённое 0/total при total > 0. Не вводить верхний предел сверх положительного int (Integer.MAX_VALUE допустим).
+- start(durationTicks, transaction): сначала Objects.requireNonNull(transaction), затем durationTicks > 0 (IAE иначе), затем отсутствие активного цикла (ISE иначе). Запуск поверх активного, включая предварительно запущенный в незавершённой транзакции, запрещён. После проверок cycleJournal.updateSnapshots(transaction), totalTicks=durationTicks, remainingTicks=durationTicks. Метод void; ошибка программного контракта не превращается в false.
+- Private record FuelCycleSnapshot(int remainingTicks, int totalTicks) хранит целую пару. SnapshotJournal.createSnapshot() читает оба поля, revertToSnapshot() восстанавливает оба; onRootCommit(originalState) сравнивает оба с исходной парой и вызывает onCycleChanged.run() только при различии. Вложенное подтверждение не публикует старт до корневого подтверждения; root rollback восстанавливает обе величины, в том числе предыдущую длительность завершённого цикла. При rollback callback отсутствует. Чтения в открытой транзакции могут видеть предварительное состояние.
+- completeProductionTick() при remainingTicks=0 выбрасывает ISE без изменения; иначе уменьшает remainingTicks ровно на один и сразу вызывает onCycleChanged.run(). totalTicks остаётся неизменным, в том числе после последнего тика для GUI. Метод не открывает транзакцию; нельзя использовать его как транзакционную операцию запуска цикла.
+- Component не вызывает setChanged() самостоятельно. Обязательные последствия изменения выполняет callback владельца. При исключении callback уже изменённое состояние не откатывается этим компонентом. При конструировании, чтении, сериализации и тихом восстановлении уведомлений нет. Точный состав действий callback конкретной машины определяется при её интеграции.
+- serialize/deserialize работают с готовой секцией, проверяют ненулевые аргументы; сохраняют только два int, не используют журнал при восстановлении. Детали строгого чтения, сброса всей пары и разделения ключей — [persistence-and-networking.md](persistence-and-networking.md#утверждённый-формат-топливного-цикла).
+
+### FuelCycleGenerationProcess
+
+```java
+public final class FuelCycleGenerationProcess implements PersistentGenerationProcess {
+    public FuelCycleGenerationProcess(
+        FuelCycleComponent fuelCycle,
+        FuelConsumption fuelConsumption
+    );
+    public boolean prepareProductionTick();
+    public void onProductionTickCompleted();
+    public void saveState(@NonNull ValueOutput output);
+    public void restoreState(@NonNull ValueInput input);
+}
+```
+
+Конструктор сохраняет два обязательных final-компонента (null — NPE), не обращается к источнику или callback. Процесс владеет циклом в смысле координации; конкретная машина создаёт компонент с собственным callback и может читать его для GUI. Не создавать второй набор счётчиков или общий ресурсный FuelSource.
+
+Реализованная подготовка:
+
+1. Если fuelCycle.isActive(), вернуть true без открытия транзакции и обращения к источнику.
+2. Иначе открыть одну Transaction.openRoot() в try-with-resources.
+3. Вызвать fuelConsumption.tryConsume(transaction). Если OptionalInt.empty(), вернуть false; закрытие без commit откатывает транзакционное извлечение.
+4. Вызвать fuelCycle.start(duration.getAsInt(), transaction). Неположительная длительность приводит к IAE, null результат источника — NPE при обращении к OptionalInt. Исключения до commit не маскируются, обе части откатываются при штатной транзакционной очистке.
+5. transaction.commit(); закрыть транзакцию и вернуть true. Изменения источника и счётчиков подтверждаются вместе при корректном соблюдении транзакционного контракта источником.
+
+Неудачная попытка старта сохраняет прежний цикл, включая 0/total. Нельзя публиковать setChanged, сетевые уведомления или инвалидацию, основанные на неподтверждённом извлечении предмета/жидкости. У самого FuelCycleComponent callback уже реализован через onRootCommit; конкретные Item/Fluid-источники должны отдельно выполнить тот же контракт (их миграция и проверки впереди). Исключение после корневого подтверждения не означает автоматического отката уже подтверждённых изменений.
+
+onProductionTickCompleted() непосредственно вызывает fuelCycle.completeProductionTick(). Новый цикл не запускается из Completion, только из следующего prepare. saveState() и restoreState() отклоняют null, делегируют соответственно fuelCycle.serialize(output.child("fuel_cycle")) и fuelCycle.deserialize(input.childOrEmpty("fuel_cycle")). Отсутствующая секция не передаётся как null. Полная схема — [сохранение](persistence-and-networking.md).
+
+### Интеграция и границы
+
+Конкретный генератор после super создаёт свои хранилища, FuelCycleComponent, FuelCycleGenerationProcess и однократно вызывает bindGenerationProcess(process). Источник может быть ссылкой this::tryConsumeFuel или лямбдой с готовым хранилищем. Отдельные обязательные CoalFuelSource/LavaFuelSource, фабрики и GenerationContext не нужны. Не выполнять привязку в onLoad. Проверка обязательного процесса и фактические сигнатуры bind/require — в разделе конструирования.
+
+Оплаченный цикл при редстоун-паузе, неготовности структуры или недостатке места под FE не сокращается и не возвращается во входное хранилище. После снятия ограничения продолжается тот же цикл без повторного расхода топлива. Накопленная FE может передаваться при разрешении портов. При исключительном нарушении полной записи после успешной подготовки нет Completion; транзакция старта не гарантирует откат всего тика. Правила возврата топлива при разрушении машины не определены.
+
+В существующих конкретных Coal/Lava сохраняются старые отдельные burnTime/burnDuration и схемы оплаты: Coal подтверждает извлечение предмета отдельно от присваивания времени цикла, Lava присваивает счётчики обычным способом при транзакционном извлечении жидкости (состояние интеграции из AS-MACHINE-025). Их замена — задача миграции, не результат реорганизации. Общие тесты процесса не доказывают корректность конкретных топливных источников.
+
+### Проверки
+
+В исходниках присутствуют FuelCycleComponentTest (43 тестовых метода), FuelCycleGenerationProcessTest (22 метода), StrictNbtReaderTest (25 методов). Проверки включают root/nested commit и rollback, оба счётчика, границы int, отсутствие callbacks при восстановлении, строгие теги, полный/частичный расход, отсутствие топлива, недопустимую длительность, null/исключение источника, завершение и round-trip. Ранее разработчик подтвердил 43/43 FuelCycleComponentTest; остальные числа здесь — количество существующих методов, не новый запуск. Интеграция с тестовым процессом в базовом генераторе подтверждена U10–U16, U43–U80, G26–G41, G60–G67, G76–G88 согласно [матрице](test-matrix.md). Реальная миграция Coal/Lava требует своих регрессий.
 
 ## Серверный тик: FULL-TICK-OR-PAUSE
 

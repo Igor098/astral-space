@@ -34,8 +34,8 @@
 ## Этап 1.6. Общая энергетическая архитектура Coal/Lava — согласована, реализация впереди
 
 - [x] Зафиксированы ADR [023](decisions/AS-MACHINE-023.md)–[026](decisions/AS-MACHINE-026.md) для FE-базы, портов, Strategy/топлива и мультиблоков. Решения не означают Java-реализацию.
-- [ ] Реализовать `FuelCycleComponent` с единым `SnapshotJournal` для пары счётчиков, строгими предусловиями, тихим NBT-восстановлением и callback после root commit. Покрыть unit-тестами commit/rollback, ошибки, вызовы и сохранения.
-- [ ] Реализовать `FuelConsumption`, `FuelCycleGenerationProcess`, необязательный `PersistentGenerationProcess`; обеспечить единую корневую Transaction для топлива и запуска цикла.
+- [x] Реализован `FuelCycleComponent` с единым `SnapshotJournal` для пары счётчиков, строгими предусловиями, тихим NBT-восстановлением и callback после root commit. Ранее подтверждены 43/43 теста компонента. [Контракт](generator-system.md#fuelcyclecomponent).
+- [x] Реализованы `FuelConsumption`, `FuelCycleGenerationProcess`, необязательный `PersistentGenerationProcess`; одна корневая Transaction для топлива и запуска цикла. Тестовые классы существуют; интеграция конкретных источников Coal/Lava и их регрессии предстоят.
 - [x] Выделены `EnergyOutputController`, адаптирован `EnergyPushTransfer`, реализованы `EnergyPortDispatcher`, конфигурация/топология, общая FE-база и `AbstractGeneratorBlockEntity`. `EnergyInputController` также присутствует в исходниках; его подключение к Consumer/Storage — отдельная вертикаль. Миграция генераторов не завершена.
 - [ ] Интегрировать контракты в Coal/Lava без потери редстоуна, FE Push/Pull, NBT, GUI, ModelData и Fluid-поведения. Не переносить старую Coal-отрисовку в общий базовый класс.
 - [ ] Проверить `FULL-TICK-OR-PAUSE`, активный цикл при паузе, исходящий бюджет и исключительный случай неполной записи FE после подготовки. Перед интеграцией определить открытые технические контракты ранней готовности портов, устаревшей физической привязки handler и изменения доступности во время незавершённой FE-передачи; см. [открытые вопросы](open-questions.md) и [матрицу тестов](test-matrix.md).
