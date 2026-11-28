@@ -85,7 +85,7 @@
 
 ## Целевая архитектура энергетических генераторов (решение 2026-11-24)
 
-Полное обоснование: [AS-MACHINE-023](decisions/AS-MACHINE-023.md), [AS-MACHINE-024](decisions/AS-MACHINE-024.md), [AS-MACHINE-025](decisions/AS-MACHINE-025.md). **Общая FE-база и генераторный уровень реализованы; миграция конкретных генераторов и входящий контур остаются задачами разработки.**
+Полное обоснование: [AS-MACHINE-023](decisions/AS-MACHINE-023.md), [AS-MACHINE-024](decisions/AS-MACHINE-024.md), [AS-MACHINE-025](decisions/AS-MACHINE-025.md). **Общая FE-база, генераторный уровень, оба контроллера направлений и диспетчер реализованы; миграция конкретных генераторов и интеграция Consumer/Storage остаются задачами разработки.**
 
 ### Тонкая FE-база и независимые контроллеры
 
@@ -94,6 +94,47 @@
 - `EnergyPortDispatcher` — тонкий адаптер к существующему `EnergyPortOperations` для конечного `EnergyPortHandler`; не переписывает `EnergyDistributionManager`, `EnergyTransferBudget` или `EnergyPushTransfer`.
 
 `EnergyOutputFactory.create(energy, ports, policy, maxOutputPerTick, currentTickSupplier)` собирает пять согласованных выходных компонентов: распределитель, бюджет, tracker, контроллер и Push. Генератор и накопитель переиспользуют эту сборку, сохраняя один буфер, общую политику и один OUTPUT-бюджет для Push/Pull. Фабрика не создаёт INPUT-контур, диспетчер или обработчики портов, не выполняет начальное согласование и не читает игровое время. Диспетчер подключает нужные направления отдельно. См. [AS-MACHINE-023](decisions/AS-MACHINE-023.md).
+
+## Реализованные контракты INPUT и диспетчера
+
+Источник: `common/energy/EnergyInputController.java`, `EnergyPortDispatcher.java` и `port/EnergyPortOperations.java`, сверено на `8bbc42b9d5e3f1aa35967f65a4e131ddca86035b`. Наличие компонентов не означает готовность Consumer/Storage.
+
+### EnergyInputController
+
+```java
+public EnergyInputController(
+    @NonNull EnergyComponent energy,
+    @NonNull List<EnergyPortId> ports,
+    @NonNull EnergyPortPolicy policy,
+    @NonNull EnergyTransferBudget inputBudget,
+    @NonNull LongSupplier currentTickSupplier
+);
+public int insert(EnergyPortId portId, int amount, TransactionContext transaction);
+```
+
+- Все зависимости обязательны. Из списка создаётся неизменяемое множество ID; пустой список допустим, null ссылки/элемента — NPE, повтор ID — IAE. Порядок не влияет на приём, поскольку квотирования между входами нет. Конструктор не вызывает policy или поставщик времени, не изменяет FE/бюджет.
+- insert сначала валидирует portId, transaction и неотрицательность amount. Нулевой запрос, неизвестный порт или запрет allowsInsert возвращают 0 без чтения времени и изменения состояния.
+- Допустимая операция считывает игровой тик один раз, вычисляет allowed через inputBudget.getAllowedAmount(amount, tick). При allowed=0 не обращается к хранилищу. Иначе вызывает energy.insertEnergy(allowed, transaction) и учитывает в бюджете только положительное фактически принятое количество. Инвариант 0 <= inserted <= allowed <= amount; частичный приём допустим.
+- Буфер и общий входной бюджет поддерживают транзакционный откат; уведомление об изменении запаса принадлежит EnergyComponent после root commit. Контроллер не открывает, не подтверждает и не закрывает переданную транзакцию. Возвращаемое количество не означает окончательного подтверждения.
+- Не управляет выдачей, внутренним расходом FE, производством, статистикой, lifecycle или распределением входного бюджета. Не потокобезопасен; используется последовательно владельцем.
+
+### EnergyPortDispatcher
+
+```java
+public EnergyPortDispatcher(
+    @NonNull EnergyComponent energy,
+    @Nullable EnergyInputController inputController,
+    @Nullable EnergyOutputController outputController
+);
+public long getStoredEnergy();
+public long getCapacity();
+public int insert(@NonNull EnergyPortId portId, int amount, @NonNull TransactionContext transaction);
+public int extract(@NonNull EnergyPortId portId, int amount, @NonNull TransactionContext transaction);
+```
+
+Реализует EnergyPortOperations. Буфер обязателен, каждое направление опционально (в том числе оба отсутствуют). Владелец передаёт контроллеры, согласованные с одним и тем же буфером; диспетчер не создаёт их и не проверяет идентичность их зависимостей. Запас/ёмкость читаются непосредственно из EnergyComponent как long без кэша. insert/extract проверяют обязательные аргументы и неотрицательность amount до проверки наличия контроллера. Если соответствующее направление отсутствует, корректный запрос возвращает 0. Иначе аргументы без изменения передаются контроллеру; extract — Pull. Диспетчер не рассчитывает квоты/бюджеты, не управляет транзакциями и не заменяет живую проверку политики. Активный Push обращается к выходному контроллеру напрямую ([energy-output-system.md](energy-output-system.md)).
+
+В дереве исходников присутствуют EnergyInputControllerTest и EnergyPortDispatcherTest; новый прогон и отдельная проверка результатов при реорганизации не выполнялись. Конструкторы функциональных баз Consumer/Storage и их сборка INPUT остаются открытыми.
 
 ## Реализованный контракт общей FE-базы
 
@@ -140,7 +181,7 @@ protected void onEnergyChanged();
 
 ### Открыто для реализации и регрессий
 
-Общие выходные компоненты и базовый генератор реализованы; подтверждённые проверки и оставшиеся интеграционные сценарии — [test-matrix.md](test-matrix.md). Входной контур и миграция конкретных машин предстоят.
+Общие выходные компоненты и базовый генератор реализованы; подтверждённые проверки и оставшиеся интеграционные сценарии — [test-matrix.md](test-matrix.md). Интеграция входного контура в Consumer/Storage и миграция конкретных машин предстоят.
 
 ## FE-потребители и энергохранилища (решение 2026-11-24)
 
@@ -162,7 +203,7 @@ Consumer-база (рабочее имя `AbstractConsumerBlockEntity`) — **у
 
 `EnergyPortDispatcher` остаётся общим четырёхметодным `EnergyPortOperations`-фасадом: читает количество/ёмкость из `EnergyComponent`, направляет insert во входной контур, extract (Pull) — в выходной; если направление физически не подключено, возвращает `0`. Установленная или ранее выданная capability **не обходит** живую `EnergyPortPolicy`.
 
-**Статус реализации:** общая FE-база, OUTPUT-контур и диспетчер реализованы; InputController и Consumer/Storage BlockEntity ещё не реализованы. Каноническая иерархия — [machine-architecture.md](machine-architecture.md#иерархия-после-аудита-917a-2026-11-27).
+**Статус реализации:** общая FE-база, INPUT/OUTPUT-контроллеры и диспетчер реализованы; Consumer/Storage BlockEntity и их интеграция ещё не реализованы. Каноническая иерархия — [machine-architecture.md](machine-architecture.md#иерархия-после-аудита-917a-2026-11-27).
 
 ## Итог проектирования AbstractGeneratorBlockEntity (9.12.A.8–9.16, 2026-11-27)
 
@@ -188,4 +229,4 @@ Consumer-база (рабочее имя `AbstractConsumerBlockEntity`) — **у
 - Стабильные логические handlers и ленивые физические wrappers; актуальность записи, владельца и мировой точки проверяется динамически. `exposedEnergyPorts` — снимок для инвалидации старых/новых загруженных позиций, включая cached null; не источник разрешения операций.
 - Подробный реализованный контракт производства, статистики и двухфазного Push — [generator-system.md](generator-system.md).
 
-80/80 JUnit, 88/88 новых GameTest и 126/126 общий игровой набор подтверждены разработчиком. Код опубликован в рабочей ветке. Входящий контур, реальные мультиблочные порты и миграция Coal/Lava не объявляются завершёнными. См. [матрицу](test-matrix.md) и [план](implementation-plan.md).
+80/80 JUnit, 88/88 новых GameTest и 126/126 общий игровой набор подтверждены разработчиком. Код опубликован в рабочей ветке. Интеграция входящего контура в Consumer/Storage, реальные мультиблочные порты и миграция Coal/Lava не объявляются завершёнными. См. [матрицу](test-matrix.md) и [план](implementation-plan.md).
