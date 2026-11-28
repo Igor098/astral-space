@@ -51,6 +51,7 @@
 | [machine-architecture.md](machine-architecture.md) | Концептуальные границы, композиция, роли подсистем |
 | [resource-connections.md](resource-connections.md) | Грани, порты, маршруты, сервисный доступ |
 | [generator-system.md](generator-system.md) | Реализованный производственный тик, статистика и активный Push генератора |
+| [redstone-system.md](redstone-system.md) | Опциональный редстоун-контроль: реализованные API, режимы, интеграция и границы |
 | [multiblock-system.md](multiblock-system.md) | Целевой контракт мультиблоков: структура, идентичность, переходы, хэтчи и границы интеграции |
 | [energy-port-system.md](energy-port-system.md) | FE-порты: идентификаторы, правила, политики, конфигурация и топология |
 | [energy-output-system.md](energy-output-system.md) | Выходной FE-контур: точные контракты контроллера, фабрики и Push |
@@ -117,7 +118,7 @@
 | [AS-MACHINE-025](decisions/AS-MACHINE-025.md) | `GenerationProcess`, `FuelCycleComponent`, транзакционный топливный цикл, NBT | **Утверждено**; [реализованные контракты](generator-system.md#производственная-strategy-и-топливный-цикл) |
 | [AS-MACHINE-026](decisions/AS-MACHINE-026.md) | Мультиблочные хэтчи, `assemblyId`, lifecycle и инвалидация | **Утверждено**; [целевая спецификация](multiblock-system.md), реализация впереди |
 | [AS-MACHINE-027](decisions/AS-MACHINE-027.md) | FE Consumer и Energy Storage: входящий/исходящий контуры и один буфер | **Утверждено**; [целевые схемы](energy-system.md#fe-потребители-и-энергохранилища), API будущих баз открыты |
-| [AS-MACHINE-028](decisions/AS-MACHINE-028.md) | RedstoneControlComponent: независимый необязательный компонент | **Подсистема и интеграция базового генератора реализованы и проверены** |
+| [AS-MACHINE-028](decisions/AS-MACHINE-028.md) | Необязательное управление редстоуном через композицию | **Утверждено**; [реализованные контракты](redstone-system.md) |
 
 ### Статусы
 - **Утверждено** — правило явно согласовано и подлежит соблюдению при реализации.
@@ -147,6 +148,7 @@ docs/architecture/machines/
 ├── energy-output-system.md
 ├── energy-port-system.md
 ├── generator-system.md
+├── redstone-system.md
 ├── multiblock-system.md
 ├── item-system.md
 ├── fluid-system.md
@@ -199,7 +201,7 @@ docs/architecture/machines/
 
 Этап 9: согласованы 9.1–9.16 (16/20, 80% по числу подэтапов, не процент готовности кода). Следующий шаг — 9.17, пошаговая реализация AbstractGeneratorBlockEntity; затем ревью, тестирование, Javadoc и коммит. RedstoneControlComponent уже опубликован в рабочей ветке, общая интеграция генератора ещё предстоит.
 
-Актуальные контракты: [API и производственный тик](generator-system.md), [ориентация и физические привязки](energy-port-system.md), [028 — редстоун](decisions/AS-MACHINE-028.md), [NBT](persistence-and-networking.md), [проектные регрессии](test-matrix.md). Визуализация остаётся у конкретных машин по [021](decisions/AS-MACHINE-021.md). Fail-fast неполной генерации, Fail-closed повреждённых FE-портов и fallback IGNORE редстоуна — согласованные разные контракты. Интеграционные проверки lifecycle и производительности остаются открытыми.
+Актуальные контракты: [API и производственный тик](generator-system.md), [ориентация и физические привязки](energy-port-system.md), [редстоун](redstone-system.md), [NBT](persistence-and-networking.md), [проектные регрессии](test-matrix.md). Визуализация остаётся у конкретных машин по [021](decisions/AS-MACHINE-021.md). Fail-fast неполной генерации, Fail-closed повреждённых FE-портов и fallback IGNORE редстоуна — согласованные разные контракты. Интеграционные проверки lifecycle и производительности остаются открытыми.
 
 ## Итог архитектурного аудита 9.17.A (2026-11-27)
 
@@ -215,7 +217,7 @@ docs/architecture/machines/
 
 > Исторический снимок от 2026-11-27; актуальный статус и границы проверок — в заключительном разделе от 2026-11-28.
 
-Согласованы восемь шагов аудита: опциональная поддержка, композиция, RedstoneControllable, RedstoneController с suppliers и callback, жизненный цикл, мультиблоки, NBT/сеть, интеграция/тесты. Канонический контракт — новый раздел [AS-MACHINE-028](decisions/AS-MACHINE-028.md), уточняющий прежнюю схему интеграции генератора в [023](decisions/AS-MACHINE-023.md). Пакет common.machine.redstone, отдельный RedstoneControlSerializer, новый публичный API changeRedstoneControlMode/isRedstoneBlockingOperation. FE-контур не меняется. Локальная реализация 9.17.1–9.17.8 рассмотрена по фрагментам разработчика; интеграционные тесты ещё не выполнены, публикация всех локальных правок не подтверждена. Следующий шаг — 9.17.9.1 по [обновлённому плану](implementation-plan.md).
+Согласованы восемь шагов аудита: опциональная поддержка, композиция, RedstoneControllable, RedstoneController с suppliers и callback, жизненный цикл, мультиблоки, NBT/сеть, интеграция/тесты. Архитектурное решение — [AS-MACHINE-028](decisions/AS-MACHINE-028.md); действующий технический контракт — [redstone-system.md](redstone-system.md). Пакет common.machine.redstone, отдельный RedstoneControlSerializer, новый публичный API changeRedstoneControlMode/isRedstoneBlockingOperation. FE-контур не меняется. Локальная реализация 9.17.1–9.17.8 рассмотрена по фрагментам разработчика; интеграционные тесты ещё не выполнены, публикация всех локальных правок не подтверждена. Следующий шаг — 9.17.9.1 по [обновлённому плану](implementation-plan.md).
 
 ## Итог базового генератора (2026-11-28)
 
