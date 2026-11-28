@@ -50,6 +50,7 @@
 |---|---|
 | [machine-architecture.md](machine-architecture.md) | Концептуальные границы, композиция, роли подсистем |
 | [resource-connections.md](resource-connections.md) | Грани, порты, маршруты, сервисный доступ |
+| [generator-system.md](generator-system.md) | Реализованный производственный тик, статистика и активный Push генератора |
 | [energy-output-system.md](energy-output-system.md) | Выходной FE-контур: точные контракты контроллера, фабрики и Push |
 | [energy-system.md](energy-system.md) | FE, Push/Pull, лимиты, `EnergyPortId`, реализованное состояние и целевая генераторная архитектура |
 | [decisions/AS-MACHINE-023.md](decisions/AS-MACHINE-023.md) | Узкие базовые BE, независимые FE-контроллеры, `FULL-TICK-OR-PAUSE` |
@@ -142,6 +143,7 @@ docs/architecture/machines/
 ├── energy-existing-decisions.md
 ├── energy-system.md
 ├── energy-output-system.md
+├── generator-system.md
 ├── item-system.md
 ├── fluid-system.md
 ├── gas-system.md
