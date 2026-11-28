@@ -71,33 +71,9 @@
 - Хранение `Direction` вместо идентификатора порта в справедливом распределителе.
 - Избыточное создание базовых классов прежде, чем подтверждена общая функциональность.
 
-## Принятая FE-иерархия и композиция (2026-11-24)
+## Энергетические машины
 
-> Историческая схема; целевое направление уточнено в разделе аудита 9.17.A ниже.
-
-```text
-BlockEntity
-└── AbstractEnergyMachineBlockEntity (один EnergyComponent)
-    ├── AbstractGeneratorBlockEntity (FE OUTPUT, генерация)
-    │   ├── CoalGeneratorBlockEntity
-    │   └── LavaGeneratorBlockEntity
-    ├── AbstractEnergyConsumerBlockEntity (FE INPUT, расход на работу)
-    │   ├── ElectricCompressorBlockEntity
-    │   ├── ElectricCrusherBlockEntity
-    │   └── ElectricFurnaceBlockEntity
-    └── EnergyStorageBlockEntity (FE INPUT + OUTPUT, общий буфер)
-```
-
-Это **целевая иерархия**, не реализованная полностью в `main`. Обязательная энергетическая база не знает о топливе, Fluid, Push, рецептах и портах; генераторный слой подключает отдельный `EnergyOutputController`. Независимый `EnergyInputController` предназначен для входящих контуров потребителей/накопителей. Для совместимости с текущим `EnergyPortHandler` используется тонкий `EnergyPortDispatcher` — без дублирования алгоритмов. `AbstractMachineBlockEntity` и `AbstractFuelCycleGeneratorBlockEntity` не вводим.
-
-**Потребитель (Consumer)** использует входящие FE-порты с общим входным бюджетом и внутренний расход FE для полностью оплаченного рабочего тика, **не** выходной распределитель. **Накопитель (Energy Storage)** использует входной и выходной контроллеры **над одним EnergyComponent**, с независимыми бюджетами направления, не производит FE и сам инициирует Push через разрешённые OUTPUT-порты и не наследуется от генератора ради этой функции. **`AbstractEnergyConsumerBlockEntity` входит в утверждённую иерархию**; для накопителя определено прямое наследование от общей FE-базы, а отдельный `AbstractEnergyStorageBlockEntity` пока не нужен. Точные конструкторы Consumer и Input-контроллера ещё не согласованы; см. [AS-MACHINE-027](decisions/AS-MACHINE-027.md).
-
-Производственный алгоритм, состояние топлива и конкретная физическая топология разделены: см. [общую FE-базу](decisions/AS-MACHINE-023.md), [конфигурацию и топологию](decisions/AS-MACHINE-024.md) и [Strategy/топливный цикл](decisions/AS-MACHINE-025.md).
-
-## Граница текущего этапа
-
-`EnergyComponent`, `EnergyPortId`, политики, `EnergyPortHandler`, `EnergyTransferCoordinator`, `EnergyDistributionManager` и другие FE-узлы **реализованы**. Выделение `EnergyInputController`, `EnergyOutputController`, `EnergyPortDispatcher` и общей генераторной иерархии **согласовано, но ещё не реализовано**. `LavaGeneratorBlockEntity` в `main` демонстрирует современную BE-конфигурацию и динамический рендеринг; Coal пока использует старую схему BlockState-флагов. Газовое API остаётся отдельной будущей задачей. См. [энергетическую систему](energy-system.md) и [открытые вопросы](open-questions.md).
-
+Архитектурный принцип — один EnergyComponent на экземпляр машины, независимые направления INPUT/OUTPUT и функциональные базы по роли. Конкретное дерево и статус реализации — [иерархия](#иерархия-после-аудита-917a-2026-11-27). Правила генерации, топологии и топливной Strategy описывают [023](decisions/AS-MACHINE-023.md), [024](decisions/AS-MACHINE-024.md) и [025](decisions/AS-MACHINE-025.md); роли потребителей и накопителей — [027](decisions/AS-MACHINE-027.md). Технические контракты — [energy-system.md](energy-system.md), [energy-output-system.md](energy-output-system.md).
 
 ## Дополнение 2026-11-05: визуальное состояние и физические коммуникации
 
@@ -124,21 +100,22 @@ BlockEntity
 
 ## Иерархия после аудита 9.17.A (2026-11-27)
 
-Принято целевое архитектурное направление (уточняет схему от 2026-11-24, а не описывает уже реализованные Java-классы):
+Согласованное функциональное дерево (рабочие имена будущих классов; реализованы общая FE-база и генераторная база):
 
 ```text
-AbstractEnergyMachineBlockEntity
-├── AbstractGeneratorBlockEntity
-│   └── AbstractMultiblockGeneratorBlockEntity
-├── AbstractConsumerBlockEntity
-│   └── AbstractMultiblockConsumerBlockEntity
-└── AbstractStorageBlockEntity
-    └── AbstractMultiblockStorageBlockEntity
+BlockEntity
+└── AbstractEnergyMachineBlockEntity
+    ├── AbstractGeneratorBlockEntity
+    │   └── AbstractMultiblockGeneratorBlockEntity
+    ├── AbstractConsumerBlockEntity
+    │   └── AbstractMultiblockConsumerBlockEntity
+    └── AbstractStorageBlockEntity
+        └── AbstractMultiblockStorageBlockEntity
 ```
 
 - Наследование выражает функциональную роль машины (генерация, потребление, накопление); композиция — переиспользование инфраструктуры физической конструкции. Одноблочные машины наследуются непосредственно от своей функциональной базы, отдельные SingleBlock-базы не вводятся.
 - Функциональная база сохраняет единые ресурсные инварианты; специализированный мультиблочный наследник координирует их с состоянием сборки. Не добавлять в генератор assemblyId, статусы сборки, привязки хэтчей, проверки instanceof/isMultiblock и сканирование структуры.
-- Общую реализацию управления структурой переиспользовать через композицию; возможный MultiblockStructureComponent и интерфейс MultiblockController — рабочие варианты, не утверждённые API. Инфраструктура структуры независима от FE, топлива, рецептов. Не создавать все абстрактные классы заранее; конкретные имена будущих Consumer/Storage и мультиблочных классов и их сигнатуры уточняются при реализации. В частности, эта схема уточняет прежнее имя AbstractEnergyConsumerBlockEntity и прежнюю отсрочку AbstractEnergyStorageBlockEntity как отдельного уровня.
+- Общую реализацию управления структурой переиспользовать через композицию; возможный MultiblockStructureComponent и интерфейс MultiblockController — рабочие варианты, не утверждённые API. Инфраструктура структуры независима от FE, топлива, рецептов. Не создавать все абстрактные классы заранее; конкретные имена будущих Consumer/Storage и мультиблочных классов и их сигнатуры уточняются при реализации.
 - В генераторе разделены готовность runtime, структуры (isStructureReady(), default true) и отдельного порта. Общая карта энергетических привязок остаётся у генератора, а идентичность сборки и проверка хэтчей — у будущей мультиблочной инфраструктуры. Не выделять новый реестр привязок до обоснованной необходимости. Точные последствия для API описаны в [023](decisions/AS-MACHINE-023.md), [024](decisions/AS-MACHINE-024.md) и [026](decisions/AS-MACHINE-026.md); роли потребителей/накопителей — [027](decisions/AS-MACHINE-027.md).
 
 ## Уточнение композиции редстоун-контроля (2026-11-27)
