@@ -1,5 +1,7 @@
 # Предметы: слоты, маршруты и политика загрузки
 
+> **Уточнение 2026-11-28 (этап 10, проектирование):** Первый пассивный Item-контур для Coal, режимы, девять Java-контрактов и границы A.1–A.4 согласованы в [AS-MACHINE-030](decisions/AS-MACHINE-030.md) и [AS-MACHINE-031](decisions/AS-MACHINE-031.md). Storage/routing/handlers/runtime ещё не детализированы. Политики будущей активной автоматизации ниже не входят в этап 10.
+
 ADR: [002](decisions/AS-MACHINE-002.md), [004](decisions/AS-MACHINE-004.md), [006](decisions/AS-MACHINE-006.md), [007](decisions/AS-MACHINE-007.md), [020](decisions/AS-MACHINE-020.md).
 
 ## Базовая электропечь
