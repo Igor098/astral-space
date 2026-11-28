@@ -116,7 +116,7 @@
 | [AS-MACHINE-024](decisions/AS-MACHINE-024.md) | FE-конфигурация, топология и runtime-политика | **Утверждено**; [реализованные контракты](energy-port-system.md) |
 | [AS-MACHINE-025](decisions/AS-MACHINE-025.md) | `GenerationProcess`, `FuelCycleComponent`, транзакционный топливный цикл, NBT | **Утверждено**; [реализованные контракты](generator-system.md#производственная-strategy-и-топливный-цикл) |
 | [AS-MACHINE-026](decisions/AS-MACHINE-026.md) | Мультиблочные хэтчи, `assemblyId`, lifecycle и инвалидация | **Утверждено**; [целевая спецификация](multiblock-system.md), реализация впереди |
-| [AS-MACHINE-027](decisions/AS-MACHINE-027.md) | FE Consumer и Energy Storage: входящий/исходящий контуры и один буфер | **Утверждены архитектурные роли; точные Java API открыты** |
+| [AS-MACHINE-027](decisions/AS-MACHINE-027.md) | FE Consumer и Energy Storage: входящий/исходящий контуры и один буфер | **Утверждено**; [целевые схемы](energy-system.md#fe-потребители-и-энергохранилища), API будущих баз открыты |
 | [AS-MACHINE-028](decisions/AS-MACHINE-028.md) | RedstoneControlComponent: независимый необязательный компонент | **Подсистема и интеграция базового генератора реализованы и проверены** |
 
 ### Статусы
