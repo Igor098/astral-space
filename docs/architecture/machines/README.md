@@ -51,6 +51,7 @@
 | [machine-architecture.md](machine-architecture.md) | Концептуальные границы, композиция, роли подсистем |
 | [resource-connections.md](resource-connections.md) | Грани, порты, маршруты, сервисный доступ |
 | [generator-system.md](generator-system.md) | Реализованный производственный тик, статистика и активный Push генератора |
+| [multiblock-system.md](multiblock-system.md) | Целевой контракт мультиблоков: структура, идентичность, переходы, хэтчи и границы интеграции |
 | [energy-port-system.md](energy-port-system.md) | FE-порты: идентификаторы, правила, политики, конфигурация и топология |
 | [energy-output-system.md](energy-output-system.md) | Выходной FE-контур: точные контракты контроллера, фабрики и Push |
 | [energy-system.md](energy-system.md) | FE, Push/Pull, лимиты, `EnergyPortId`, реализованное состояние и целевая генераторная архитектура |
@@ -114,7 +115,7 @@
 | [AS-MACHINE-023](decisions/AS-MACHINE-023.md) | Общая FE-база и генераторный производственный контур | **Базовый генератор реализован и проверен; миграция впереди** |
 | [AS-MACHINE-024](decisions/AS-MACHINE-024.md) | FE-конфигурация, топология и runtime-политика | **Утверждено**; [реализованные контракты](energy-port-system.md) |
 | [AS-MACHINE-025](decisions/AS-MACHINE-025.md) | `GenerationProcess`, `FuelCycleComponent`, транзакционный топливный цикл, NBT | **Утверждено**; [реализованные контракты](generator-system.md#производственная-strategy-и-топливный-цикл) |
-| [AS-MACHINE-026](decisions/AS-MACHINE-026.md) | Мультиблочные хэтчи, `assemblyId`, lifecycle и инвалидация | **Утверждены принципы; реализация впереди** |
+| [AS-MACHINE-026](decisions/AS-MACHINE-026.md) | Мультиблочные хэтчи, `assemblyId`, lifecycle и инвалидация | **Утверждено**; [целевая спецификация](multiblock-system.md), реализация впереди |
 | [AS-MACHINE-027](decisions/AS-MACHINE-027.md) | FE Consumer и Energy Storage: входящий/исходящий контуры и один буфер | **Утверждены архитектурные роли; точные Java API открыты** |
 | [AS-MACHINE-028](decisions/AS-MACHINE-028.md) | RedstoneControlComponent: независимый необязательный компонент | **Подсистема и интеграция базового генератора реализованы и проверены** |
 
@@ -146,6 +147,7 @@ docs/architecture/machines/
 ├── energy-output-system.md
 ├── energy-port-system.md
 ├── generator-system.md
+├── multiblock-system.md
 ├── item-system.md
 ├── fluid-system.md
 ├── gas-system.md

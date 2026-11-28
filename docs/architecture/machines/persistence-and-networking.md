@@ -98,7 +98,7 @@ public static @NonNull OptionalLong readStrictLong(@NonNull ValueInput input, @N
 
 ### Мультиблоки
 
-Контроллер владеет `assemblyId` и состоянием `UNFORMED` / `FORMED` / `SUSPENDED`. Хэтч проверяет актуальность связи и работает fail-closed, если структура неизвестна или частично выгружена. Конкретная NBT-схема привязки хэтча ещё не согласована; см. [AS-MACHINE-026](decisions/AS-MACHINE-026.md).
+Контроллер владеет `assemblyId` и состоянием `UNFORMED` / `FORMED` / `SUSPENDED`. Хэтч проверяет актуальность связи и работает fail-closed, если структура неизвестна или частично выгружена. При загрузке действующий сохранённый assemblyId означает SUSPENDED до повторного подтверждения, отсутствие действующего ID — UNFORMED. Сохранённые данные controllerPos, assemblyId и логического ID хэтча не разрешают передачу; смена идентичности сама по себе не стирает ресурсы. Конкретная NBT-схема и согласование сохранений разных чанков ещё не утверждены. См. [AS-MACHINE-026](decisions/AS-MACHINE-026.md) и [multiblock-system.md](multiblock-system.md).
 
 ## Consumer и Energy Storage: владение FE-состоянием
 
