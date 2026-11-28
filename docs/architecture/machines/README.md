@@ -59,7 +59,7 @@
 | [decisions/AS-MACHINE-028.md](decisions/AS-MACHINE-028.md) | Необязательное управление редстоуном через композицию |
 | [decisions/AS-MACHINE-021.md](decisions/AS-MACHINE-021.md) | Независимая визуализация портов и необязательная 3D-анимация механизмов |
 | [decisions/AS-MACHINE-022.md](decisions/AS-MACHINE-022.md) | Несколько наших коммуникаций в одной клетке, автоматическая обёртка и совместимость |
-| [Динамическая визуализация машин](visual-model-prototype.md) | Реализация Lava Generator, VisualPort, PortLayout, ModelData и DynamicBlockStateModel |
+| [Динамическая визуализация машин](visual-system.md) | Реализация Lava Generator, VisualPort, PortLayout, ModelData и DynamicBlockStateModel |
 | [conduit-system.md](conduit-system.md) | Компоновки 1–5 каналов, окончания, стыки и открытые вопросы геометрии |
 | [energy-existing-decisions.md](energy-existing-decisions.md) | Указатель на канонические `ADR-ENERGY-001/002` и закрытый технический долг |
 | [item-system.md](item-system.md) | Предметные слоты, динамическая загрузка, активный ресурс |
@@ -152,7 +152,7 @@ docs/architecture/machines/
 ├── open-questions.md
 ├── glossary.md
 ├── references.md
-├── visual-model-prototype.md
+├── visual-system.md
 ├── conduit-system.md
 └── decisions/
     ├── AS-MACHINE-001.md
@@ -166,7 +166,7 @@ docs/architecture/machines/
 
 ## Визуальные модели и составные коммуникации — решение 2026-11-05
 
-- [AS-MACHINE-021](decisions/AS-MACHINE-021.md): динамическая отрисовка реализована непосредственно при разработке Lava Generator Mk I; от отдельного тестового блока отказались. Подробности действующих VisualPort, PortLayout, ModelData и DynamicBlockStateModel — в [документации визуализации](visual-model-prototype.md).
+- [AS-MACHINE-021](decisions/AS-MACHINE-021.md): динамическая отрисовка реализована непосредственно при разработке Lava Generator Mk I. Подробности действующих VisualPort, PortLayout, ModelData и DynamicBlockStateModel — в [документации визуализации](visual-system.md).
 - [AS-MACHINE-022](decisions/AS-MACHINE-022.md) вводит **составной транспорт наших проводов/труб в одной клетке**. Сечения для 1, 2, 4, 5 коммуникаций согласованы; сечение трёх и геометрия поворотов ещё открыты. Обёртка у машины возникает автоматически. [Полная концепция](conduit-system.md).
 - Сторонним AE2/Pipez-подобным системам не нужно разделять блок с нашими коммуникациями. Машины предоставляют стандартные capabilities на любой разрешённой стороне и одинаково соблюдают правила доступа.
 - Для мультиблоков сохраняются отдельные специализированные хэтчи. Производственный Coal Generator Mk I не меняется до отдельной миграции.
