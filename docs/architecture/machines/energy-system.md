@@ -171,7 +171,7 @@ protected void onEnergyChanged();
 
 ### Lifecycle и последствия смены портов
 
-Реализованный серверный runtime генератора, сборка компонентов, публичный/защищённый API, адресные callbacks, согласование и инвалидация — [generator-system.md](generator-system.md#серверный-runtime-и-lifecycle). Точные правила топологии — [024](decisions/AS-MACHINE-024.md). При миграции Lava FE/Fluid callbacks разделяются; визуальная проекция остаётся у конкретной машины.
+Реализованный серверный runtime генератора, сборка компонентов, публичный/защищённый API, адресные callbacks, согласование и инвалидация — [generator-system.md](generator-system.md#серверный-runtime-и-lifecycle). Точные правила топологии и физических обработчиков — [energy-port-system.md](energy-port-system.md). При миграции Lava FE/Fluid callbacks разделяются; визуальная проекция остаётся у конкретной машины.
 
 ### Открыто для реализации и регрессий
 
