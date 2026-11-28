@@ -1,16 +1,18 @@
 # Жидкостная подсистема
 
+**Статус:** общие хранилища и портовая маршрутизация реализованы в Lava Generator; динамическая многобаковая загрузка, сети, производственные операции и физические хэтчи остаются целевыми задачами. Реализованные контракты ниже сверены с Java на `3aa7a090a6afbda2a69dbcb5fdf01a70a3985e5c`.
+
 ADR: [003](decisions/AS-MACHINE-003.md), [005](decisions/AS-MACHINE-005.md), [013](decisions/AS-MACHINE-013.md), [017](decisions/AS-MACHINE-017.md), [018](decisions/AS-MACHINE-018.md), [019](decisions/AS-MACHINE-019.md), [020](decisions/AS-MACHINE-020.md).
 
 ## Состояние реализации
 
 После слияния PR #3 (`3216128`) в `main` реализованы `FluidTankId`, `FluidTankRole`, `FluidTankDefinition`, `MachineFluidStorage`, жидкостные политики и конфигурация, `FluidPortRoute`, `FluidPortRouting`, `FluidPortRoutingValidator` и `FluidPortHandler`. Lava Generator использует один входной резервуар на 8 000 mB, принимающий только лаву, и режимы INPUT/SERVICE/DISABLED через `Capabilities.Fluid.BLOCK`. Общий режим OUTPUT существует в инфраструктуре, но не разрешён для Lava. Собственные жидкостные сети, автоматическая выдача производственных результатов и интеграция рецептов/мультиблоков остаются целевыми задачами.
 
-## Хранилища
+## Целевые правила хранилищ
 
 - Один резервуар содержит **один тип жидкости** одновременно; самопроизвольное смешивание не допускается.
-- Машина может задавать **фиксированную роль/содержимое** резервуара или **динамическое назначение** на основе первого допустимого поступления.
-- В динамической группе один тип жидкости не растекается по всем свободным бакам, если только конструкция или рецепт не требуют обратного.
+- Машина выбирает **фиксированное назначение типа жидкости** или **динамическое назначение** на основе первого допустимого поступления. Это отдельное измерение от производственной роли INPUT/OUTPUT/BIDIRECTIONAL.
+- В динамической группе один тип жидкости не растекается по всем свободным бакам, если только конструкция или рецепт не требуют обратного. Выбранный рецепт защищает места для других необходимых жидкостей.
 - После опустошения динамический бак может принять другой **допустимый** тип без ручного сброса, но рецепт, фильтры и конструкция продолжают действовать; фиксированный бак не меняет назначение.
 - Несколько входных граней могут наполнять один бак; множество активных выходов используют Round Robin.
 
@@ -28,7 +30,7 @@ ADR: [003](decisions/AS-MACHINE-003.md), [005](decisions/AS-MACHINE-005.md), [01
 
 ## Смена рецепта и обслуживание
 
-Несовместимая жидкость сохраняется до ручного извлечения или возврата в подходящий выход мультиблока. Если предусмотрен **SERVICE**, насос может выкачать нужное количество из входного бака. Обычный OUTPUT этого не позволяет. В некоторых механизмах игрок может выполнить **полный** принудительный сброс — без «удалить половину».
+Несовместимая жидкость сохраняется до ручного извлечения или специального внутреннего возврата мультиблоком без ручного доступа. При частичном возврате проверяются следующие подходящие разрешённые выходы, остаток хранится. Если предусмотрен SERVICE, внешнее устройство может выкачать нужное количество из разрешённого входного бака; это не обычный OUTPUT и не АвтоВыход. В некоторых механизмах игрок может выполнить полный принудительный сброс разрешённого хранилища, с серверной проверкой и защитой резервов/активной операции; частичного удаления через GUI нет. См. [019](decisions/AS-MACHINE-019.md), [020](decisions/AS-MACHINE-020.md).
 
 ## Интеграция
 
@@ -36,7 +38,7 @@ ADR: [003](decisions/AS-MACHINE-003.md), [005](decisions/AS-MACHINE-005.md), [01
 
 Источник: https://docs.neoforged.net/docs/1.21.11/inventories/capabilities/
 
-## Жидкостные сети и подключения (2026-11-08)
+## Жидкостные сети и подключения (целевая модель)
 
 - **Одна логически связанная сеть — один тип жидкости одновременно**. Независимые сети могут переносить разные жидкости.
 - Пока есть содержимое хотя бы в одном сегменте, резервирование или незавершённая передача, другой тип жидкости не допускается.
@@ -45,10 +47,96 @@ ADR: [003](decisions/AS-MACHINE-003.md), [005](decisions/AS-MACHINE-005.md), [01
 - На стыке собственной трубы с машиной есть «Подача в блок», «Забор из блока», «Оба направления» (**по умолчанию**) и необязательный фильтр. Это настройки трубы, не машины.
 - Освобождение типа пустой сети не отменяет рецептурные и ресурсные ограничения баков.
 
+## Реализованные контракты хранения и портов
+
+Пакет common/fluid содержит 14 Java-типов storage/port. Описывается существующая реализация, не новый универсальный ресурсный API и не утверждение о полном покрытии всех целевых правил.
+
+### Определения и хранилище
+
+```java
+public record FluidTankId(String value) {}
+public enum FluidTankRole { INPUT, OUTPUT, BIDIRECTIONAL }
+public record FluidTankDefinition(
+    @NonNull FluidTankId id,
+    @NonNull FluidTankRole role,
+    int capacity,
+    @NonNull Predicate<FluidResource> acceptedFluid
+) {}
+public class MachineFluidStorage extends FluidStacksResourceHandler {
+    public MachineFluidStorage(List<FluidTankDefinition> definitions, Runnable changeListener);
+    public OptionalInt findTankIndex(@NonNull FluidTankId tankId);
+}
+```
+
+FluidTankId и FluidPortId проверяют null (NPE), isBlank и равенство исходной строки её strip (IAE при нарушении); сохраняют точную строку без нормализации. ID уникален в пределах соответствующего механизма/набора, не является мировой координатой. FluidTankDefinition требует ненулевые id, role, acceptedFluid и положительную capacity. Предикат при создании не вызывается.
+
+MachineFluidStorage проверяет ненулевой непустой список, копирует его через List.copyOf, отклоняет повтор ID (IAE) и null элементы (NPE); changeListener обязателен. Индексы соответствуют порядку определения. getCapacity(index, resource) возвращает ёмкость определения; isValid(index, resource) при индексе вне диапазона возвращает false, иначе вызывает acceptedFluid. findTankIndex отклоняет null, возвращает индекс или OptionalInt.empty(). onContentsChanged вызывает переданный Runnable. Хранилище использует стандартные механизмы FluidStacksResourceHandler для фактических ресурсов и транзакций; не дублирует содержимое на каждый порт. Роль бака проверяется маршрутизацией, не самим isValid; общий динамический выбор нескольких баков и резервирование рецептов ещё не реализованы этим классом. Владелец не выдаёт внутреннее хранилище напрямую как универсальный внешний интерфейс.
+
+### Режимы и политики
+
+FluidPortMode: INPUT разрешает только вставку, OUTPUT и SERVICE — только извлечение, DISABLED — ни то, ни другое. Политика разделяет getMode(id), isAvailable(id), canChangeMode(id, newMode); default allowsInsert/allowsExtract сначала проверяют доступность и только затем режим.
+
+FixedFluidPortPolicy хранит неизменяемую копию карты режимов и живой Predicate<FluidPortId>; неизвестный ID даёт DISABLED/false без вызова предиката, смена режима всегда запрещена. ConfigurableFluidPortPolicy копирует карту допустимых режимов и вложенные множества, запрещает пустой набор режимов конкретного порта, допускает пустую карту. Неизвестный ID или null/недопустимый результат modeProvider даёт эффективный DISABLED. Для известного ID доступность читается из предиката независимо от режима; canChangeMode проверяет допустимый набор, не доступность. Обязательные аргументы не null. Конструкторы не выполняют suppliers/предикаты.
+
+FluidPortConfiguration владеет изменяемой копией начальной карты, getMode возвращает DISABLED для отсутствующего ID, snapshot — неизменяемую копию. changeMode проверяет policy.canChangeMode, при запрете или равенстве не меняет состояние; иначе записывает режим, вызывает Runnable ровно один раз после записи, возвращает true. Исключение callback не откатывает записанное значение. restoreModes проверяет входную карту целиком через Map.copyOf, затем тихо применяет допустимые записи, сохраняя остальные. Это частичное восстановление, не сброс карты. Отличие от текущей FE-конфигурации: callback Fluid — Runnable, не Consumer<FluidPortId>. Отдельные FluidPortRule/Rules, фабрика политики и общая физическая топология Fluid в текущем коде отсутствуют.
+
+### Маршрутизация
+
+```java
+public record FluidPortRoute(
+    @NonNull List<FluidTankId> inputTanks,
+    @NonNull List<FluidTankId> outputTanks,
+    @NonNull List<FluidTankId> serviceTanks
+) {}
+public FluidPortRouting(
+    @NonNull Map<FluidPortId, FluidPortRoute> routes,
+    @NonNull List<FluidTankDefinition> tankDefinitions
+);
+public @NonNull Optional<FluidPortRoute> findRoute(@NonNull FluidPortId portId);
+public boolean hasRoute(@NonNull FluidPortId portId);
+```
+
+Route делает защитные List.copyOf, сохраняет порядок и допускает пустые списки. Routing копирует карту, вызывает FluidPortRoutingValidator.validate и сохраняет неизменяемый снимок. Валидатор отклоняет повтор ID определения бака, неизвестный ID в маршруте и несовместимую роль (IAE).
+
+| Маршрут | Допустимые роли FluidTankRole |
+|---|---|
+| inputTanks | INPUT, BIDIRECTIONAL |
+| outputTanks | OUTPUT, BIDIRECTIONAL |
+| serviceTanks | INPUT |
+
+SERVICE не является разрешением читать BIDIRECTIONAL через сервисный маршрут в существующем валидаторе. Повторы ID в списке маршрута сейчас не отклоняются самим record/валидатором; одна и та же входная ёмкость может присутствовать в INPUT и SERVICE. Это наблюдение о текущем коде, не универсальное правило будущего Item API. Отсутствующий маршрут возвращает Optional.empty()/false; создание handler без маршрута запрещено.
+
+### FluidPortHandler
+
+```java
+public final class FluidPortHandler implements ResourceHandler<FluidResource> {
+    public FluidPortHandler(
+        @NonNull FluidPortId portId,
+        @NonNull FluidPortPolicy policy,
+        @NonNull FluidPortRouting routing,
+        @NonNull MachineFluidStorage storage
+    );
+}
+```
+
+Конструктор проверяет четыре зависимости, наличие маршрута и соответствие всех указанных ID фактическому хранилищу. Неизвестный маршрут или бак — IAE. Формирует стабильный внешний список индексов: объединение inputTanks, outputTanks, serviceTanks в этом порядке через LinkedHashSet, первое появление каждого ID сохраняется. Один бак виден по одному внешнему индексу независимо от режима; size не меняется при смене режима. Неверный внешний индекс — IndexOutOfBoundsException.
+
+getResource, getAmountAsLong, getCapacityAsLong и isValid делегируют соответствующему индексу хранилища без проверки режима. isValid не равно разрешению внешней вставки. insert/extract проверяют неотрицательность amount, ненулевые resource и transaction, затем индекс; нулевой запрос возвращает 0 без проверки политики. Вставка требует policy.allowsInsert и принадлежность inputTanks. Извлечение требует policy.allowsExtract и затем текущий OUTPUT с outputTanks либо SERVICE с serviceTanks. Запрет возвращает 0 без изменения запаса; разрешённая операция делегируется хранилищу в том же TransactionContext, включая частичную передачу. Handler не создаёт корневую транзакцию, не подтверждает её и не имеет собственного запаса. Проверка физической идентичности/владельца, отдельный бюджет Fluid/t и планировщик автоматизации этим классом не реализованы.
+
+### Интеграция Lava Generator Mk I
+
+На проверенной ревизии:
+
+- Один FluidTankDefinition с ID lava_input, INPUT, 8 000 mB; фильтр resource.equals(FluidResource.of(Fluids.LAVA)).
+- BACK/LEFT/RIGHT/TOP/BOTTOM имеют отдельные FluidPortId lava_generator.<side>; FRONT отсутствует. Все пять используют один маршрут: inputTanks=[lava_input], outputTanks=[], serviceTanks=[lava_input]. Начальный RIGHT=INPUT, остальные DISABLED; допустимы только INPUT/SERVICE/DISABLED.
+- Один MachineFluidStorage, один FluidPortConfiguration и ConfigurableFluidPortPolicy; предикат доступности в Lava пока portId -> true для известных портов. Кэшированные FluidPortHandler по MachineSide создаются в конструкторе. getFluidPortHandlerForWorldSide возвращает null для null стороны, иначе преобразует Direction через MachineSideDirections и возвращает handler известной стороны либо null. **DISABLED не скрывает сам Fluid-handler**, но живые проверки блокируют передачу. В отличие от новой FE-базы физический отзыв при повороте/закрытии runtime здесь не реализован. Не распространять это поведение на будущий Item или общий lifecycle.
+- changeFluidPortMode проверяет ненулевые side/mode и серверный Level, неизвестная сторона — false; делегирует конфигурации. saveFluidPorts сохраняет строковые имена в fluid_ports по логическим ID; loadFluidPorts читает известные ID, пропускает отсутствующее/неизвестное имя, restoreModes пропускает недопустимый режим. Сохраняется fluid_storage через serialize/deserialize. Это действующий старый формат восстановления, не новый строгий fail-closed контракт FE.
+- Проверки Lava (37 GameTest, ранее подтверждённых разработчиком) включают Fluid INPUT/SERVICE, резервуар, топливный цикл, FE и NBT. В дереве имеются 13 классов Fluid unit-тестов. Новый прогон при переносе не выполнялся; общая матрица и происхождение результатов — [test-matrix.md](test-matrix.md).
+
 ## Жидкостное топливо Lava Generator
 
-`MachineFluidStorage` и правила расходования конкретной жидкости принадлежат **Lava Generator**. Общая энергетическая база не содержит ни резервуаров, ни Fluid-портов. При новом `FuelCycleGenerationProcess` Lava предоставляет реализацию `FuelConsumption.tryConsume(TransactionContext)`, которая в предоставленной NeoForge-транзакции извлекает **всю порцию топлива** и сообщает положительную длительность. Частичное извлечение либо ошибка должны откатываться вместе с попыткой запуска `FuelCycleComponent` при неподтверждённой корневой транзакции. Исходные Fluid-алгоритмы не переписываются ради общего процесса.
+`MachineFluidStorage` и правила расходования конкретной жидкости принадлежат **Lava Generator**. Общая энергетическая база не содержит ни резервуаров, ни Fluid-портов. При будущей миграции на реализованный общий `FuelCycleGenerationProcess` Lava предоставит реализацию `FuelConsumption.tryConsume(TransactionContext)`, которая в предоставленной NeoForge-транзакции извлекает **всю порцию топлива** и сообщает положительную длительность. Частичное извлечение либо ошибка должны откатываться вместе с попыткой запуска `FuelCycleComponent` при неподтверждённой корневой транзакции. Исходные Fluid-алгоритмы не переписываются ради общего процесса.
 
 **Технический долг Lava Generator в `main`:** `EnergyPortConfiguration` и `FluidPortConfiguration` используют общий `onPortConfigurationChanged()`, который вызывает `syncAvailableEnergyPorts()`, `setChanged()`, инвалидацию capabilities, `sendBlockUpdated()` и `updateNeighborsAt()`. Поэтому изменение Fluid-конфигурации вызывает лишнее FE-согласование. При миграции разделить FE- и Fluid-реакции, сохранив нужные эффекты конкретной машины.
 
-**Разделённые реакции:** изменение настройки жидкостного порта не означает изменение `EnergyPortConfiguration` и не запускает без необходимости `EnergyOutputController.refreshAvailablePorts()`; NeoForge-инвалидация capability по мировой позиции может затрагивать все типы на ней, поэтому **разделение FE/Fluid-колбэков означает отсутствие лишнего FE-пересчёта**, а не обещание выборочной инвалидации только Fluid; динамическая `ModelData`-визуализация и Fluid-синхронизация остаются задачами конкретной Lava BlockEntity. Во время паузы по FE-буферу/редстоуну лавовый топливный цикл сохраняет остаток, **новая порция не расходуется**. См. [AS-MACHINE-023](decisions/AS-MACHINE-023.md) и [AS-MACHINE-025](decisions/AS-MACHINE-025.md).
+**Разделённые реакции:** изменение настройки жидкостного порта не означает изменение `EnergyPortConfiguration` и не запускает без необходимости `EnergyOutputController.refreshAvailablePorts()`; NeoForge-инвалидация capability по мировой позиции может затрагивать все типы на ней, поэтому **разделение FE/Fluid-колбэков означает отсутствие лишнего FE-пересчёта**, а не обещание выборочной инвалидации только Fluid; динамическая `ModelData`-визуализация и Fluid-синхронизация остаются задачами конкретной Lava BlockEntity. Во время паузы по FE-буферу/редстоуну лавовый топливный цикл сохраняет остаток, **новая порция не расходуется**. См. [generator-system.md](generator-system.md) и [energy-port-system.md](energy-port-system.md).
