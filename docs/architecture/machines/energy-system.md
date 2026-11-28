@@ -1,5 +1,7 @@
 # Энергетическая подсистема (FE)
 
+> **Уточнение 2026-11-28 (этап 10, проектирование):** Этап 9 реализован; целевой перенос общих FE-портов, физической привязки, NBT и EnergyRuntimeParticipant из генератора в FE-базу согласован в [AS-MACHINE-029](decisions/AS-MACHINE-029.md), но ещё не реализован. Целевой баланс Coal 40 000 / 40 / 80, Lava 120 000 / 60 / 120 — [AS-MACHINE-031](decisions/AS-MACHINE-031.md); текущие значения исходников ниже исторические/фактические, не целевые.
+
 **Актуализировано:** 2026-11-28 (реализованная базовая генераторная архитектура рабочей ветки); историческая интеграция Coal сверена по `3c1ddff` от 2026-11-05, актуальная интеграция Coal/Lava в `main` — по `3216128` после слияния PR #3. Локальные результаты тестов отмечены отдельно.  
 **Связано:** [ADR-ENERGY-001/002 и статус миграции `EnergyPortId`](../energy/AstralSpace_Energy_Architecture_Decisions.md), [AS-MACHINE-003](decisions/AS-MACHINE-003.md), [AS-MACHINE-011](decisions/AS-MACHINE-011.md), [AS-MACHINE-023](decisions/AS-MACHINE-023.md), [AS-MACHINE-027](decisions/AS-MACHINE-027.md).
 

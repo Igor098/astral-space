@@ -1,5 +1,7 @@
 # Сохранение, синхронизация и серверная безопасность
 
+> **Уточнение 2026-11-28 (этап 10, проектирование):** [AS-MACHINE-029](decisions/AS-MACHINE-029.md) переносит energy_ports в FE-базу, не меняя формат; общая BE не сериализует runtime. [AS-MACHINE-031](decisions/AS-MACHINE-031.md) уточняет Coal: item_ports независимо от energy_ports, GUI через Lava/ContainerData/MachinePortDataCodec, не битовую маску; точные Item NBT и GUI API открыты. Исторический контракт этапа 9 ниже сохранён.
+
 **Статус:** общие последствия утверждённых ADR; формат **топливного цикла** утверждён, остальные форматы операций и сетевые сообщения — по мере реализации.  
 **Актуализировано:** 2026-11-28.  
 **Связано:** [AS-MACHINE-023](decisions/AS-MACHINE-023.md), [AS-MACHINE-025](decisions/AS-MACHINE-025.md), [AS-MACHINE-026](decisions/AS-MACHINE-026.md).
