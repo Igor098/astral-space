@@ -38,7 +38,7 @@
 
 `EnergyPortId` — стабильная идентичность участника распределения **внутри одной машины/контроллера**. В Coal Generator Mk I для пяти выходов используются собственные идентификаторы (например, `coal_generator.back`, `coal_generator.left`, `coal_generator.right`). Это **не** ID конкретного блока в мире.
 
-`MachineSide` обозначает локальную сторону блока (`BACK`, `LEFT` и т. д.). `Direction` нужен для мирового соседства и контекста NeoForge block capability. Машина сопоставляет эти значения с `EnergyPortId`; `EnergyDistributionManager` ничего не знает о геометрии.
+`MachineSide` обозначает локальную сторону блока (`BACK`, `LEFT` и т. д.). `Direction` нужен для мирового соседства и контекста NeoForge block capability. Машина сопоставляет эти значения с `EnergyPortId`; `EnergyDistributionManager` ничего не знает о геометрии. Точные контракты EnergyPortPoint, EnergyPortTopology и MachineSideDirections, формулы поворота и обратный поиск — [energy-port-system.md](energy-port-system.md#физическая-топология).
 
 `updateAvailablePorts(List<EnergyPortId>)` определяет текущий набор и порядок участников. Порты, исключённые из набора, теряют накопленную историю; изменение порядка сохранённых участников само по себе её не сбрасывает. Наблюдения Push и обновление набора портов выполняются вне открытых транзакций.
 

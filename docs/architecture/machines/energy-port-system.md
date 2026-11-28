@@ -155,6 +155,108 @@ Configuration отклоняет null компонентов (NPE). Сравни
 
 Передаётся базовому генератору одним аргументом super(..., configuration). Конструирование, фактическое использование, согласование и callbacks владельца — [generator-system.md](generator-system.md).
 
+## Физическая топология
+
+Источник: EnergyPortPoint.java, EnergyPortTopology.java, MachineSide.java и MachineSideDirections.java, сверено на `78228e34d322c2efa47dbebae3c764f81f9a538e`. Топология — чистое геометрическое определение, без доступа к миру и без runtime-проверок.
+
+### EnergyPortPoint и WorldPortPoint
+
+```java
+public record EnergyPortPoint(
+    @NonNull EnergyPortId portId,
+    @NonNull BlockPos localOffset,
+    @NonNull Direction localOutwardFace
+) {}
+// Вложенный record EnergyPortTopology:
+public record WorldPortPoint(
+    @NonNull BlockPos worldPos,
+    @NonNull Direction outwardFace
+) {}
+```
+
+- Обе записи отклоняют null любого компонента (NPE). BlockPos сохраняется через immutable(), поэтому последующее изменение переданного MutableBlockPos не меняет позицию, равенство или hashCode записи.
+- EnergyPortPoint содержит логический ID и локальные целочисленные координаты относительно NORTH; допускаются ZERO, отрицательные координаты, ненулевой Y и все шесть внешних граней. Сам record не проверяет уникальность в топологии.
+- WorldPortPoint описывает исключительно физическую пару мировых позиции и внешней грани; ID в нём нет. Сравнение record по значениям всех компонентов. Совпадение геометрии не доказывает актуальность привязки или принадлежность хэтча.
+
+### EnergyPortTopology
+
+```java
+public record EnergyPortTopology(@NonNull List<EnergyPortPoint> points) {
+    // Вложенный WorldPortPoint описан выше.
+    public @NonNull @Unmodifiable List<EnergyPortId> portIds();
+    public @NonNull Optional<WorldPortPoint> resolvePort(
+        @NonNull EnergyPortId portId,
+        @NonNull BlockPos origin,
+        @NonNull Direction facing
+    );
+    public @NonNull Optional<EnergyPortId> findPort(
+        @NonNull BlockPos worldPos,
+        @NonNull Direction outwardFace,
+        @NonNull BlockPos origin,
+        @NonNull Direction facing
+    );
+}
+```
+
+- Конструктор выполняет List.copyOf: null списка или элемента — NPE, пустая топология допустима, порядок объявления сохраняется. Повтор логического ID или физической пары (localOffset, localOutwardFace) — IAE, включая повтор той же записи. Один offset с разными гранями и одна грань в разных позициях допустимы.
+- points() и portIds() — неизменяемые списки; portIds() сохраняет порядок. Равенство топологий учитывает порядок и значения точек. Согласование набора ID с правилами выполняет GeneratorConfiguration, не сама топология.
+- resolvePort валидирует ID, origin, facing перед поиском (даже при пустой топологии или неизвестном ID). Сравнение ID по equals; возвращает вычисленную WorldPortPoint или Optional.empty().
+- findPort валидирует все аргументы до поиска, сравнивает одновременно мировую позицию и внешнюю грань каждой преобразованной точки. Возвращает соответствующий ID или Optional.empty(). Позиция соседа не является позицией порта; совпадения только грани либо только позиции недостаточно.
+- Оба метода принимают только горизонтальный facing (NORTH/EAST/SOUTH/WEST), null — NPE, UP/DOWN — IAE. Внешняя грань может быть вертикальной. Результат вычисляется заново относительно переданных origin и facing; прежний origin/поворот не кэшируются. В текущем коде используется последовательный поиск по списку; отдельный mapper или индекс заранее не вводится.
+- Топология не проверяет загруженность чанков, доступность, режим, принадлежность структуре и capability; успешный поиск не разрешает передачу.
+
+### Преобразование координат
+
+Minecraft: +X = EAST, +Y = UP, +Z = SOUTH. Локальные координаты и локальная внешняя грань заданы относительно FACING=NORTH. Реализованные private rotateOffset, rotateFace и toWorldPoint обеспечивают один и тот же поворот позиции и направления.
+
+| FACING | Поворот смещения (x, y, z) | Поворот горизонтальной грани |
+|---|---|---|
+| NORTH | (x, y, z) | Без изменения |
+| EAST | (-z, y, x) | getClockWise() |
+| SOUTH | (-x, y, -z) | getOpposite() |
+| WEST | (z, y, -x) | getCounterClockWise() |
+
+worldPos = origin.offset(rotatedOffset). UP/DOWN и Y сохраняются при каждом повороте. Исходная топология, правила, ID и пользовательские режимы не меняются. Результирующая позиция не зависит от последующих изменений исходного mutable origin.
+
+Контрольный пример из согласованного ADR: origin=(100,64,200), P1=(-1,0,1), P2=(1,0,1), обе локальные грани SOUTH.
+
+| FACING | P1 (мировая позиция, грань) | P2 (мировая позиция, грань) |
+|---|---|---|
+| NORTH | (99,64,201), SOUTH | (101,64,201), SOUTH |
+| EAST | (99,64,199), WEST | (99,64,201), WEST |
+| SOUTH | (101,64,199), NORTH | (99,64,199), NORTH |
+| WEST | (101,64,201), EAST | (101,64,199), EAST |
+
+Последние две строки — применение тех же утверждённых формул. Для любого корректного origin/facing обратный поиск по полученной точке возвращает исходный ID.
+
+### MachineSide и MachineSideDirections
+
+Общие классы находятся в common/machine, не в FE-топологии. MachineSide — FRONT, BACK, LEFT, RIGHT, TOP, BOTTOM. MachineSideDirections — final utility-класс с приватным конструктором.
+
+```java
+public static Direction toWorld(MachineSide side, Direction facing);
+public static MachineSide fromWorld(Direction direction, Direction facing);
+```
+
+| MachineSide | Мировое направление | При NORTH |
+|---|---|---|
+| FRONT | facing | NORTH |
+| BACK | facing.getOpposite() | SOUTH |
+| LEFT | facing.getClockWise() | EAST |
+| RIGHT | facing.getCounterClockWise() | WEST |
+| TOP | UP | UP |
+| BOTTOM | DOWN | DOWN |
+
+LEFT/RIGHT соответствуют принятой ориентации машины, не зеркальной трактовке. toWorld и fromWorld взаимно обратны для шести сторон при любом горизонтальном facing. Null аргументов — NPE, вертикальный facing — IAE. fromWorld перебирает MachineSide.values() и сопоставляет toWorld; если соответствия нет, IllegalStateException (для корректных аргументов соответствие существует). EnergyPortTopology использует локальный Direction и собственные математические преобразования, не MachineSide как идентификатор.
+
+### Использование владельцем
+
+У одноблочной машины origin = getBlockPos(), точки имеют ZERO offset и различаются гранями. У будущего мультиблока текущий проект использует origin контроллера и ненулевые смещения; математический API не требует такого выбора origin. Общая геометрия не требует отдельного ControllerBlockEntity у обычного блока. Не добавлять ветвление isMultiblock ради поворота. getFacing() генератора возвращает HORIZONTAL_FACING или NORTH при отсутствии свойства; не хранит отдельный NBT ориентации. Поворот обрабатывается владельцем в setBlockState, физические привязки отзываются избирательно. Порядок lifecycle — [generator-system.md](generator-system.md); актуальность физических обёрток и инвалидация пока подробно описаны в [024](decisions/AS-MACHINE-024.md).
+
+### Покрытие геометрии
+
+В исходниках существуют EnergyPortPointTest, EnergyPortTopologyTest и MachineSideDirectionsTest. Сверены перечни тестовых методов: проверки неизменяемости BlockPos, уникальности ID/физических точек, порядка объявления, отрицательных/вертикальных координат, всех 24 комбинаций facing и наружной грани, смены origin/facing, двух портов с одной гранью, прямого/обратного поиска, некорректных аргументов и взаимной обратимости локальных сторон. Это перечисление имеющихся сценариев, не новый подтверждённый результат тестового запуска. Проверки реальной структуры и физической привязки выходят за пределы чистой геометрии.
+
 ## Границы и проверки
 
-Физическая топология, мировые привязки и capability пока описаны в [AS-MACHINE-024](decisions/AS-MACHINE-024.md); следующим этапом они будут вынесены в этот документ. Реальные хэтчи и смешанные FIXED/CONFIGURABLE-порты не объявляются реализованными. Статус внедрения — [implementation-plan.md](implementation-plan.md), тесты — [test-matrix.md](test-matrix.md). Новый прогон тестов при переносе документации не выполнялся.
+Мировые привязки обработчиков и capability пока подробно описаны в [AS-MACHINE-024](decisions/AS-MACHINE-024.md); следующим этапом их технические контракты будут вынесены в этот документ. Текущая топология поддерживает только горизонтальные повороты и неизменяемые локальные точки. Свободное 3D-вращение, зеркальное отражение и пользовательское перемещение точек не утверждены. Реальные хэтчи и смешанные FIXED/CONFIGURABLE-порты не объявляются реализованными. Статус внедрения — [implementation-plan.md](implementation-plan.md), тесты — [test-matrix.md](test-matrix.md). Новый прогон тестов при переносе документации не выполнялся.
