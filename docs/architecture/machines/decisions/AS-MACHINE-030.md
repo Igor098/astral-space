@@ -3,7 +3,7 @@
 **Статус:** утверждено; целевая архитектура, реализация впереди.  
 **Область:** предметные хранилища, логические Item-порты, маршрутизация и физическая capability машин.  
 **Последнее согласование:** 2026-11-28 (10.1.6.A.2 и A.4).  
-**Связанные решения:** [001](AS-MACHINE-001.md), [002](AS-MACHINE-002.md), [004](AS-MACHINE-004.md), [006](AS-MACHINE-006.md), [007](AS-MACHINE-007.md), [020](AS-MACHINE-020.md), [021](AS-MACHINE-021.md), [024](AS-MACHINE-024.md).  
+**Связанные решения:** [001](AS-MACHINE-001.md), [002](AS-MACHINE-002.md), [004](AS-MACHINE-004.md), [006](AS-MACHINE-006.md), [007](AS-MACHINE-007.md), [020](AS-MACHINE-020.md), [021](AS-MACHINE-021.md), [024](AS-MACHINE-024.md), [029](AS-MACHINE-029.md).  
 **Тематические описания:** [предметная подсистема](../resources/item/item-system.md), [ресурсные подключения](../connections/resource-connections.md), [Coal Generator Mk I](../generators/coal-generator-mk1.md).  
 **Происхождение:** [сохранённое решение PR #8, 9cd0bcf](https://github.com/Igor098/astral-space/blob/9cd0bcfc6568d950b60d207339ebf0f98db9c665/docs/architecture/machines/decisions/AS-MACHINE-030.md).
 

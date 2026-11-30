@@ -1,6 +1,6 @@
 # Astral Space — архитектура машин и ресурсных систем
 
-> **Статус документации:** актуальная архитектура этапа 9, существующие конкретные машины и согласованные целевые контракты Coal A.1 и Item-архитектуры A.2; интеграция остальных решений A.1–A.4 продолжается.  
+> **Статус документации:** актуальная архитектура этапа 9, существующие конкретные машины и согласованные целевые контракты Coal A.1, Item-архитектуры A.2 и общей иерархии A.3.1; интеграция остальных решений A.1–A.4 продолжается.  
 > **Базовая платформа:** Minecraft 1.21.11 / NeoForge 21.11.45 / Java 21.  
 > **Первоначальная фиксация:** 2026-11-01. Актуализация: 2026-11-28.  
 > **Язык:** русский.
@@ -16,6 +16,7 @@
 | Область | Состояние | Каноническое описание |
 |---|---|---|
 | Общая FE-инфраструктура | Хранилище, политики, топология, независимые INPUT/OUTPUT-контроллеры, диспетчер, фабрика, Push реализованы | [resources/energy/energy-system.md](resources/energy/energy-system.md), [resources/energy/energy-port-system.md](resources/energy/energy-port-system.md), [resources/energy/energy-output-system.md](resources/energy/energy-output-system.md) |
+| Общий lifecycle и целевая иерархия | A.3 согласовано; расширение общей FE-базы и новый lifecycle ещё не реализованы | [AS-MACHINE-029](decisions/AS-MACHINE-029.md), [целевая иерархия](core/machine-architecture.md#целевая-иерархия-a3) |
 | Базовый генератор | Этап 9 завершён (20/20); топливная Strategy, lifecycle, NBT, опциональный редстоун реализованы | [generators/generator-system.md](generators/generator-system.md), [core/redstone-system.md](core/redstone-system.md) |
 | Конкретные Coal/Lava | Работают на прежнем FE-контуре; миграция на новую базу предстоит | [resources/energy/energy-system.md](resources/energy/energy-system.md), [core/persistence-and-networking.md](core/persistence-and-networking.md) |
 | Fluid и визуализация Lava | Базовое хранилище, режимы, маршруты, handlers и динамическая модель реализованы | [resources/fluid-system.md](resources/fluid-system.md), [core/visual-system.md](core/visual-system.md) |
@@ -87,7 +88,7 @@
 | [references.md](references.md) | Происхождение решений, проверок и ориентиры внешнего API |
 | [DOCUMENTATION-MANIFEST.md](DOCUMENTATION-MANIFEST.md) | История поставок документации |
 | [energy-existing-decisions.md](energy-existing-decisions.md) | Указатель на канонические энергетические ADR |
-| [decisions/](#реестр-решений) | Реестр AS-MACHINE-001–028, 030 (029 добавляется при интеграции A.3) |
+| [decisions/](#реестр-решений) | Реестр AS-MACHINE-001–030 |
 
 ## Энергетические ADR
 
@@ -125,6 +126,7 @@
 | [AS-MACHINE-026](decisions/AS-MACHINE-026.md) | Мультиблочные хэтчи, `assemblyId`, lifecycle и инвалидация | **Утверждено**; [целевая спецификация](core/multiblock-system.md), реализация впереди |
 | [AS-MACHINE-027](decisions/AS-MACHINE-027.md) | FE Consumer и Energy Storage: входящий/исходящий контуры и один буфер | **Утверждено**; [целевые схемы](resources/energy/energy-system.md#fe-потребители-и-энергохранилища), API будущих баз открыты |
 | [AS-MACHINE-028](decisions/AS-MACHINE-028.md) | Необязательное управление редстоуном через композицию | **Утверждено**; [реализованные контракты](core/redstone-system.md) |
+| [AS-MACHINE-029](decisions/AS-MACHINE-029.md) | Общий lifecycle и перераспределение ответственности FE-базы | **Утверждено**; [целевая иерархия](core/machine-architecture.md#целевая-иерархия-a3), реализация впереди |
 | [AS-MACHINE-030](decisions/AS-MACHINE-030.md) | Самостоятельная Item-подсистема и внешние Item-порты | **Утверждено**; [целевая архитектура](resources/item/item-system.md), реализация впереди |
 
 ### Статусы
@@ -162,6 +164,7 @@ docs/architecture/machines/
 │   ├── AS-MACHINE-001.md
 │   ├── ...
 │   ├── AS-MACHINE-028.md
+│   ├── AS-MACHINE-029.md
 │   └── AS-MACHINE-030.md
 ├── core/
 │   ├── machine-architecture.md
@@ -191,6 +194,6 @@ docs/architecture/machines/
 
 ## Как продолжать работу
 
-Актуальный порядок внедрения и границы этапа 9 — [implementation-plan.md](implementation-plan.md). Сохранять согласованные правила 021–028 при переносе на конкретные генераторы; не возвращать отменённые проектные варианты. Целевой контракт Coal A.1 описан в [игровом дизайне](../../design/astral_space_game_design_v0_2.md) и [спецификации Coal](generators/coal-generator-mk1.md); общая архитектура A.2 — в [предметной подсистеме](resources/item/item-system.md). Остальные решения A.1–A.4 интегрируются отдельно до изменения production-кода. История поставок, включая PR #3 и завершение генераторной архитектуры, находится в [DOCUMENTATION-MANIFEST.md](DOCUMENTATION-MANIFEST.md), доказательства проверок — в [test-matrix.md](test-matrix.md).
+Актуальный порядок внедрения и границы этапа 9 — [implementation-plan.md](implementation-plan.md). Сохранять действующие правила 021–028 с уточнениями 029/030 при переносе на конкретные генераторы; не возвращать отменённые проектные варианты. Целевой контракт Coal A.1 описан в [игровом дизайне](../../design/astral_space_game_design_v0_2.md) и [спецификации Coal](generators/coal-generator-mk1.md); общая архитектура A.2 — в [предметной подсистеме](resources/item/item-system.md). Целевая иерархия A.3.1 — в [архитектуре машин](core/machine-architecture.md#целевая-иерархия-a3). Остальные технические контракты A.1–A.4 интегрируются отдельно до изменения production-кода. История поставок, включая PR #3 и завершение генераторной архитектуры, находится в [DOCUMENTATION-MANIFEST.md](DOCUMENTATION-MANIFEST.md), доказательства проверок — в [test-matrix.md](test-matrix.md).
 
 Горячее внешнее изменение NBT работающей серверной BE не поддерживается. Физическая выгрузка/загрузка, перезапуск, реальные хэтчи, клиентская интеграция и нагрузка остаются отдельными проверками. Не трактовать текущий код Lava или старый Coal как универсальный контракт будущих машин.
