@@ -1,6 +1,6 @@
 # Astral Space — архитектура машин и ресурсных систем
 
-> **Статус документации:** актуальная архитектура этапа 9, существующие конкретные машины и согласованные целевые контракты Coal A.1, Item-архитектуры A.2 и общего lifecycle и FE-адаптации A.3.1–A.3.6.4; интеграция остальных решений A.1–A.4 продолжается.  
+> **Статус документации:** актуальная архитектура этапа 9, существующие конкретные машины и согласованные целевые контракты Coal A.1, Item-архитектуры A.2 и общего lifecycle, FE-адаптации и сериализации A.3.1–A.3.6.5; интеграция остальных решений A.1–A.4 продолжается.  
 > **Базовая платформа:** Minecraft 1.21.11 / NeoForge 21.11.45 / Java 21.  
 > **Первоначальная фиксация:** 2026-11-01. Актуализация: 2026-11-28.  
 > **Язык:** русский.
@@ -16,7 +16,7 @@
 | Область | Состояние | Каноническое описание |
 |---|---|---|
 | Общая FE-инфраструктура | Хранилище, политики, топология, независимые INPUT/OUTPUT-контроллеры, диспетчер, фабрика, Push реализованы | [resources/energy/energy-system.md](resources/energy/energy-system.md), [resources/energy/energy-port-system.md](resources/energy/energy-port-system.md), [resources/energy/energy-output-system.md](resources/energy/energy-output-system.md) |
-| Общий lifecycle и целевая иерархия | A.3 согласовано; технический контракт общего lifecycle и расширения FE-базы интегрирован; реализация и детальная NBT-интеграция впереди | [AS-MACHINE-029](decisions/AS-MACHINE-029.md), [целевая иерархия](core/machine-architecture.md#целевая-иерархия-a3), [core/machine-lifecycle.md](core/machine-lifecycle.md) |
+| Общий lifecycle и целевая иерархия | A.3 согласовано; технический контракт общего lifecycle и расширения FE-базы интегрирован; целевой NBT-контракт также интегрирован, реализация впереди | [AS-MACHINE-029](decisions/AS-MACHINE-029.md), [целевая иерархия](core/machine-architecture.md#целевая-иерархия-a3), [core/machine-lifecycle.md](core/machine-lifecycle.md) |
 | Базовый генератор | Этап 9 завершён (20/20); топливная Strategy, lifecycle, NBT, опциональный редстоун реализованы | [generators/generator-system.md](generators/generator-system.md), [core/redstone-system.md](core/redstone-system.md) |
 | Конкретные Coal/Lava | Работают на прежнем FE-контуре; миграция на новую базу предстоит | [resources/energy/energy-system.md](resources/energy/energy-system.md), [core/persistence-and-networking.md](core/persistence-and-networking.md) |
 | Fluid и визуализация Lava | Базовое хранилище, режимы, маршруты, handlers и динамическая модель реализованы | [resources/fluid-system.md](resources/fluid-system.md), [core/visual-system.md](core/visual-system.md) |

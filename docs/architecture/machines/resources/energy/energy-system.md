@@ -4,7 +4,7 @@
 **Актуализировано:** 2026-11-28.  
 **Связано:** [ADR-ENERGY-001/002 и TECH-DEBT-ENERGY-001](../../../energy/AstralSpace_Energy_Architecture_Decisions.md), [003](../../decisions/AS-MACHINE-003.md), [011](../../decisions/AS-MACHINE-011.md), [023](../../decisions/AS-MACHINE-023.md), [027](../../decisions/AS-MACHINE-027.md), [029](../../decisions/AS-MACHINE-029.md).
 
-Различать существование Java-компонента, интеграцию в конкретную машину, подтверждённое исполнение тестов и целевое архитектурное решение. Целевой контракт Coal A.1 — [игровой дизайн](../../../../design/astral_space_game_design_v0_2.md) и [спецификация Coal](../../generators/coal-generator-mk1.md); общий lifecycle — [machine-lifecycle.md](../../core/machine-lifecycle.md), целевой контракт FE-базы — ниже. Сериализация A.3.6.5 и остальные интеграционные решения переносятся отдельно.
+Различать существование Java-компонента, интеграцию в конкретную машину, подтверждённое исполнение тестов и целевое архитектурное решение. Целевой контракт Coal A.1 — [игровой дизайн](../../../../design/astral_space_game_design_v0_2.md) и [спецификация Coal](../../generators/coal-generator-mk1.md); общий lifecycle — [machine-lifecycle.md](../../core/machine-lifecycle.md), целевой контракт FE-базы — ниже. Сериализация A.3.6.5 — [persistence-and-networking.md](../../core/persistence-and-networking.md#целевой-контракт-сериализации-общей-машины-a365).
 
 ## Существующее состояние
 
@@ -128,7 +128,7 @@ Nullable side/handler, unknown mode DISABLED, null pos запрещён. getCurr
 
 В Generator остаются GeneratorConfiguration, distribution, outputBudget, transferTracker, outputController, pushTransfer, generationProcess, currentProductionRate, redstoneController. Его `synchronizeEnergyTransferPorts()` вызывает `outputController.refreshAvailablePorts()` без передачи и без требования OPEN. Генератор сохраняет serverTick, bindGenerationProcess, requireGenerationProcess, производство, поиск соседей/Push и редстоун API/hooks; общую FE-часть не дублирует. isStructureReady пока переносится в FE-базу, дальнейшее обобщение структуры — отдельно.
 
-Сигнатуры выше — согласованная спецификация, не готовая реализация. Существующие сигнатуры и семантику переносимых методов следует сверить с исходником; не выводить неутверждённые сигнатуры private-методов из их названий. Семантика изменения запаса, уведомления dirty и onEnergyChanged сохраняется из реализованного контракта ниже. Целевое распределение NBT: FE-база владеет energy и energy_ports, генератор — redstone и generation_process; подробности A.3.6.5 интегрируются отдельно в [persistence-and-networking.md](../../core/persistence-and-networking.md).
+Сигнатуры выше — согласованная спецификация, не готовая реализация. Существующие сигнатуры и семантику переносимых методов следует сверить с исходником; не выводить неутверждённые сигнатуры private-методов из их названий. Семантика изменения запаса, уведомления dirty и onEnergyChanged сохраняется из реализованного контракта ниже. Целевое распределение NBT: FE-база владеет energy и energy_ports, генератор — redstone и generation_process; подробности A.3.6.5 — [persistence-and-networking.md](../../core/persistence-and-networking.md#целевой-контракт-сериализации-общей-машины-a365).
 
 ## Реализованный контракт общей FE-базы
 
@@ -223,7 +223,7 @@ AbstractEnergyMachineBlockEntity
 
 EnergyPortDispatcher делегирует insert/extract подключённым контроллерам и читает long запас/ёмкость напрямую. Отсутствующее направление возвращает 0 после валидации. Политика применяется в EnergyPortHandler и соответствующем контроллере; физическая обёртка защищает идентичность подключения. Точные реализованные API INPUT/диспетчера описаны выше; логические и физические handlers — [energy-port-system.md](energy-port-system.md).
 
-При rollback или simulate не подтверждаются запас, бюджет и статистика передачи. Состояние запаса сохраняет общая FE-база в уже реализованной секции energy/stored_energy (long), без второго счётчика в контроллерах и камерах. Настраиваемые режимы сохраняются отдельно, тихо восстанавливаются; по A.3.6 их владельцем становится общая FE-база. Детальный NBT-контракт переносится в 07; собственное состояние будущих Consumer/Storage остаётся открытым. Рецепты и прогресс принадлежат конкретному процессору. См. [persistence-and-networking.md](../../core/persistence-and-networking.md).
+При rollback или simulate не подтверждаются запас, бюджет и статистика передачи. Состояние запаса сохраняет общая FE-база в уже реализованной секции energy/stored_energy (long), без второго счётчика в контроллерах и камерах. Настраиваемые режимы сохраняются отдельно, тихо восстанавливаются; по A.3.6 их владельцем становится общая FE-база. Детальный [NBT-контракт A.3.6.5](../../core/persistence-and-networking.md#целевой-контракт-сериализации-общей-машины-a365) согласован; собственное состояние будущих Consumer/Storage остаётся открытым. Рецепты и прогресс принадлежат конкретному процессору. См. [persistence-and-networking.md](../../core/persistence-and-networking.md).
 
 Редстоун опционален: поддерживающий механизм подключает независимый RedstoneController/RedstoneControlComponent и сам определяет ограничиваемые операции ([028](../../decisions/AS-MACHINE-028.md)). Управление выдачей аккумулятора редстоуном не согласовано.
 
