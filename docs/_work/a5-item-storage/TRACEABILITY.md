@@ -5,7 +5,7 @@
 | Метка | Источник / требование | Целевой пункт | Состояние |
 |---|---|---|---|
 | S01 | item-system A.2.2: устойчивый логический ID слота внутри владельца | A.5.1 | API согласован и перенесён в [канонический A.5.1](../../architecture/machines/resources/item/item-storage-system.md#a51-itemslotid); коммит просмотрен владельцем без сообщённых замечаний |
-| S02 | item-system, ADR 030: INPUT/OUTPUT роли; SERVICE внешний маршрут; BOTH/BIDIRECTIONAL пока не требуется | A.5.2 | Граница согласована; [точный API предложен](proposals/A5.2-item-slot-role.md) |
+| S02 | item-system, ADR 030: INPUT/OUTPUT роли; SERVICE внешний маршрут; BOTH/BIDIRECTIONAL пока не требуется | A.5.2 | API согласован и перенесён в [канонический A.5.2](../../architecture/machines/resources/item/item-storage-system.md#a52-itemslotrole); ревью коммита ожидается |
 | S03 | item-system: предварительная ItemSlotDefinition(id,role,capacity,acceptedItem), фактический ресурс | A.5.3 | Точный API открыт |
 | S04 | open-questions: max stack, фактическое API, копирование, commit/rollback и root commit | A.5.4–5 | Открыто |
 | S05 | ADR 030: хранилище владеет ресурсами, не знает портов, мира, runtime | A.5.5 | Граница согласована |
