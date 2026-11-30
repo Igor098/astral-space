@@ -1,6 +1,6 @@
 # Предметы: слоты, маршруты и политика загрузки
 
-**Статус:** согласованные общие требования и целевая архитектура A.2 (2026-11-28); общая предметная подсистема не реализована. Coal использует существующий однослотовый инвентарь топлива. Целевой контракт конкретного Coal — [coal-generator-mk1.md](../../generators/coal-generator-mk1.md). Детальные контракты девяти компонентов A.4 согласованы и описаны в [item-port-system.md](item-port-system.md); точные API остальных компонентов ещё предстоит согласовать.
+**Статус:** согласованные общие требования и целевая архитектура A.2 (2026-11-28); общая предметная подсистема не реализована. Coal использует существующий однослотовый инвентарь топлива. Целевой контракт конкретного Coal — [coal-generator-mk1.md](../../generators/coal-generator-mk1.md). Детальные контракты девяти компонентов A.4 согласованы и описаны в [item-port-system.md](item-port-system.md); A.5.1 (ItemSlotId) согласован и описан в [item-storage-system.md](item-storage-system.md); точные API оставшихся восьми компонентов ещё предстоит согласовать.
 
 ADR: [002](../../decisions/AS-MACHINE-002.md), [004](../../decisions/AS-MACHINE-004.md), [006](../../decisions/AS-MACHINE-006.md), [007](../../decisions/AS-MACHINE-007.md), [020](../../decisions/AS-MACHINE-020.md), [030](../../decisions/AS-MACHINE-030.md).
 
@@ -84,21 +84,21 @@ common/item/
     └── MachineItemStorage
 ```
 
-18 компонентов — согласованная первоначальная структура, не перечень реализованных классов. Девять первых компонентов port/ подробно спроектированы в A.4; их точные сигнатуры и инварианты — [item-port-system.md](item-port-system.md). Остальные девять — предварительное архитектурное направление, не окончательные Java API.
+18 компонентов — согласованная первоначальная структура, не перечень реализованных классов. Девять первых компонентов port/ подробно спроектированы в A.4; их точные сигнатуры и инварианты — [item-port-system.md](item-port-system.md). ItemSlotId детально согласован в [A.5.1](item-storage-system.md#a51-itemslotid); оставшиеся восемь — предварительное архитектурное направление, не окончательные Java API.
 
 | Группа | Компоненты | Состояние проектирования |
 |---|---|---|
 | Идентичность и режимы | ItemPortId, ItemPortMode | A.4: точные контракты согласованы |
 | Правила | ItemPortRule, ItemPortRules | A.4: точные контракты согласованы |
 | Политики и конфигурация | ItemPortPolicy, FixedItemPortPolicy, ConfigurableItemPortPolicy, ItemPortConfiguration, ItemPortPolicyFactory | A.4: точные контракты согласованы |
-| Хранилище | ItemSlotId, ItemSlotRole, ItemSlotDefinition, MachineItemStorage | A.5: направление |
+| Хранилище | ItemSlotId, ItemSlotRole, ItemSlotDefinition, MachineItemStorage | [A.5.1](item-storage-system.md#a51-itemslotid): согласован ItemSlotId; остальное — направление |
 | Маршруты | ItemPortRoute, ItemPortRouting, ItemPortRoutingValidator | A.6: направление |
 | Обработчики | ItemPortHandler, ItemEndpointHandler | A.7–A.8: направление |
 
 ### Хранилище (направление A.5)
 
 - Предварительно `MachineItemStorage extends ItemStacksResourceHandler`.
-- `ItemSlotId` — устойчивый логический ID слота внутри владельца.
+- `ItemSlotId` — устойчивый логический ID слота внутри владельца; точный контракт — [A.5.1](item-storage-system.md#a51-itemslotid).
 - Предварительная форма `ItemSlotDefinition(ItemSlotId id, ItemSlotRole role, int capacity, Predicate<ItemResource> acceptedItem)`.
 - Роли INPUT и OUTPUT. SERVICE — внешний маршрут к явно разрешённым входным слотам, не роль слота. BOTH/BIDIRECTIONAL пока не требуется.
 - Хранилище владеет ресурсами, не знает о внешних портах, мировых позициях или runtime. Фильтры и вместимость учитывают фактический ресурс. Валидация, индексы, копирование и уведомления определяются в A.5; приведённая форма определения слота не является утверждённой сигнатурой.
