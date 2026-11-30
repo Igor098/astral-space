@@ -1,6 +1,6 @@
 # Astral Space — архитектура машин и ресурсных систем
 
-> **Статус документации:** актуальная архитектура этапа 9 и существующих конкретных машин до интеграции последующих A.1–A.4.  
+> **Статус документации:** актуальная архитектура этапа 9, существующие конкретные машины и согласованный целевой контракт Coal A.1; интеграция остальных решений A.1–A.4 продолжается.  
 > **Базовая платформа:** Minecraft 1.21.11 / NeoForge 21.11.45 / Java 21.  
 > **Первоначальная фиксация:** 2026-11-01. Актуализация: 2026-11-28.  
 > **Язык:** русский.
@@ -67,6 +67,7 @@
 | [resources/energy/energy-port-system.md](resources/energy/energy-port-system.md) | FE-идентичность, правила, политики, конфигурация, топология, физическая привязка и инвалидация |
 | [resources/energy/energy-output-system.md](resources/energy/energy-output-system.md) | OUTPUT-контроллер, бюджет, распределение, фабрика, Push/Pull |
 | [generators/generator-system.md](generators/generator-system.md) | Сборка, lifecycle, Strategy, топливный цикл, производственный тик, статистика и активный Push |
+| [generators/coal-generator-mk1.md](generators/coal-generator-mk1.md) | Целевая техническая спецификация Coal: топология, топливо, миграция серверной логики и границы интеграции |
 | [core/redstone-system.md](core/redstone-system.md) | Опциональный редстоун, API, интеграция, сериализация |
 | [resources/item/item-system.md](resources/item/item-system.md) | Предметные слоты, маршруты, загрузка, сервисное извлечение и топливо |
 | [resources/fluid-system.md](resources/fluid-system.md) | Баки, роли, реализованные Fluid-хранилища/маршруты/handlers и Lava |
@@ -175,7 +176,8 @@ docs/architecture/machines/
 │   ├── fluid-system.md
 │   └── gas-system.md
 ├── generators/
-│   └── generator-system.md
+│   ├── generator-system.md
+│   └── coal-generator-mk1.md
 ├── processing/
 │   ├── recipes-and-processing.md
 │   └── automation-and-scheduling.md
@@ -186,6 +188,6 @@ docs/architecture/machines/
 
 ## Как продолжать работу
 
-Актуальный порядок внедрения и границы этапа 9 — [implementation-plan.md](implementation-plan.md). Сохранять согласованные правила 021–028 при переносе на конкретные генераторы; не возвращать отменённые проектные варианты. Позднейшие решения A.1–A.4 интегрируются отдельно, до изменения production-кода. История поставок, включая PR #3 и завершение генераторной архитектуры, находится в [DOCUMENTATION-MANIFEST.md](DOCUMENTATION-MANIFEST.md), доказательства проверок — в [test-matrix.md](test-matrix.md).
+Актуальный порядок внедрения и границы этапа 9 — [implementation-plan.md](implementation-plan.md). Сохранять согласованные правила 021–028 при переносе на конкретные генераторы; не возвращать отменённые проектные варианты. Целевой контракт Coal A.1 описан в [игровом дизайне](../../design/astral_space_game_design_v0_2.md) и [спецификации Coal](generators/coal-generator-mk1.md); остальные решения A.1–A.4 интегрируются отдельно до изменения production-кода. История поставок, включая PR #3 и завершение генераторной архитектуры, находится в [DOCUMENTATION-MANIFEST.md](DOCUMENTATION-MANIFEST.md), доказательства проверок — в [test-matrix.md](test-matrix.md).
 
 Горячее внешнее изменение NBT работающей серверной BE не поддерживается. Физическая выгрузка/загрузка, перезапуск, реальные хэтчи, клиентская интеграция и нагрузка остаются отдельными проверками. Не трактовать текущий код Lava или старый Coal как универсальный контракт будущих машин.
