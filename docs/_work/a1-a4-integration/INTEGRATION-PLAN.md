@@ -1,8 +1,8 @@
 # План интеграции A.1–A.4
 
-Рабочий план из сравнительного аудита 2026-11-30; предложенная разбивка требует подтверждения владельцем перед первым тематическим коммитом. Решения A.1–A.4 уже согласованы, план их размещения — не новый архитектурный контракт.
+Рабочий план из сравнительного аудита 2026-11-30; разбивка использована в серии с последовательным ревью владельца; текущий статус — в PROGRESS.md. Решения A.1–A.4 уже согласованы, план их размещения — не новый архитектурный контракт.
 
-Пути в таблице относительно docs/architecture/machines/, кроме явно указанных. README реестра и ссылки обновлять вместе с затронутыми документами при необходимости, чтобы не создавать битые ссылки. Номера 029/030 предлагаются; 031 предлагается не создавать (его содержание распределяется по Game Design, спецификации Coal, существующим ADR, плану). Это вопрос организации, а не отказ от решений. Окончательно подтвердить перед соответствующими коммитами.
+Пути в таблице относительно docs/architecture/machines/, кроме явно указанных. README реестра и ссылки обновлять вместе с затронутыми документами при необходимости, чтобы не создавать битые ссылки. Номера 029/030 сохранены; 031 не создан (его содержание распределено по Game Design, спецификации Coal, существующим ADR, плану). Это вопрос организации, а не отказ от решений.
 
 | № | Сообщение коммита | Объём и критерий готовности |
 |---|---|---|
@@ -14,7 +14,7 @@
 | 06 | docs: align generator and multiblock integration contracts | ADR 027, core/multiblock-system.md, core/redstone-system.md, resources/energy/energy-output-system.md, генератор и ADR 025 при необходимости: специализированные роли, сохранение алгоритмов и общие hooks; не утверждать новые API. |
 | 07 | docs: align persistence and synchronization contracts | core/persistence-and-networking.md, core/visual-system.md, generators/coal-generator-mk1.md, ADR 021/025: A.3.6.5, A.1.4, тихое restore, Lava как эталон, GUI/сеть/ModelData, открытые детали. |
 | 08 | docs: specify item port rules and policy contracts | resources/item/item-port-system.md: все девять точных контрактов A.4.1–6, исключения, иммутабельность, callback, factory, owner-level DISABLED. |
-| 09 | docs: integrate machine lifecycle test requirements | test-matrix.md: все 184 ID A.3 с исходным содержанием, fixtures, 202 исторических сценария обязательной регрессии, не выдавать за новые результаты. |
+| 09 | docs: integrate machine lifecycle test requirements | test-matrix.md: все 184 ID A.3 с исходным содержанием, fixtures, 202 исторических сценария обязательной регрессии, не выдавать за новые результаты. По ревью добавлен 09a (унификация в три столбца), без увеличения тематического счётчика. |
 | 10 | docs: integrate item port test requirements | test-matrix.md: 196 ID A.4, 141 существующий тестовый метод энергетических аналогов — обязательная регрессия, сохранить прежние ID. |
 | 11 | docs: update Coal migration roadmap and open questions | implementation-plan.md, open-questions.md: A.5 следующий после интеграции, A.6–10, точные счётчики и ограничения, старые задачи не дублировать. |
 | 12 | docs: finalize A1-A4 architecture integration audit | README.md, glossary.md, references.md, DOCUMENTATION-MANIFEST.md, корневой README и связанные ссылки по необходимости. Проверить все строки TRACEABILITY и исходные спецификации, 181 старый + 380 новых ID, все ADR, отсутствие изменений вне Markdown. |
