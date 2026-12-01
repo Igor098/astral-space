@@ -1,6 +1,6 @@
 # Предметы: слоты, маршруты и политика загрузки
 
-**Статус:** согласованные общие требования и целевая архитектура A.2 (2026-11-28); общая предметная подсистема не реализована. Coal использует существующий однослотовый инвентарь топлива. Целевой контракт конкретного Coal — [coal-generator-mk1.md](../../generators/coal-generator-mk1.md). Детальные контракты девяти компонентов A.4 согласованы и описаны в [item-port-system.md](item-port-system.md); A.5.1–A.5.5 (ItemSlotId, ItemSlotRole, ItemSlotDefinition, MachineItemStorage) согласованы и описаны в [item-storage-system.md](item-storage-system.md); точные API оставшихся пяти компонентов ещё предстоит согласовать. Итоговый аудит A.5.6 впереди; полный NBT-контракт — A.9.
+**Статус:** согласованные общие требования и целевая архитектура A.2 (2026-11-28); общая предметная подсистема не реализована. Coal использует существующий однослотовый инвентарь топлива. Целевой контракт конкретного Coal — [coal-generator-mk1.md](../../generators/coal-generator-mk1.md). Детальные контракты девяти компонентов A.4 согласованы и описаны в [item-port-system.md](item-port-system.md); A.5.1–A.5.5 (ItemSlotId, ItemSlotRole, ItemSlotDefinition, MachineItemStorage) согласованы и описаны в [item-storage-system.md](item-storage-system.md); точные API оставшихся пяти компонентов ещё предстоит согласовать. Итоговый аудит A.5.6 принят; полный NBT-контракт — A.9.
 
 ADR: [002](../../decisions/AS-MACHINE-002.md), [004](../../decisions/AS-MACHINE-004.md), [006](../../decisions/AS-MACHINE-006.md), [007](../../decisions/AS-MACHINE-007.md), [020](../../decisions/AS-MACHINE-020.md), [030](../../decisions/AS-MACHINE-030.md).
 
@@ -91,7 +91,7 @@ common/item/
 | Идентичность и режимы | ItemPortId, ItemPortMode | A.4: точные контракты согласованы |
 | Правила | ItemPortRule, ItemPortRules | A.4: точные контракты согласованы |
 | Политики и конфигурация | ItemPortPolicy, FixedItemPortPolicy, ConfigurableItemPortPolicy, ItemPortConfiguration, ItemPortPolicyFactory | A.4: точные контракты согласованы |
-| Хранилище | ItemSlotId, ItemSlotRole, ItemSlotDefinition, MachineItemStorage | [A.5.1–A.5.5](item-storage-system.md): четыре компонента согласованы; итоговый аудит A.5.6 впереди |
+| Хранилище | ItemSlotId, ItemSlotRole, ItemSlotDefinition, MachineItemStorage | [A.5.1–A.5.5](item-storage-system.md): четыре компонента согласованы; итоговый аудит принят |
 | Маршруты | ItemPortRoute, ItemPortRouting, ItemPortRoutingValidator | A.6: направление |
 | Обработчики | ItemPortHandler, ItemEndpointHandler | A.7–A.8: направление |
 

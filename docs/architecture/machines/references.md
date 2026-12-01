@@ -15,6 +15,8 @@
 - [NeoForge 1.21.11: Capabilities](https://docs.neoforged.net/docs/1.21.11/inventories/capabilities/) — встроенные возможности `Capabilities.Item.BLOCK`, `.Fluid.BLOCK`, `.Energy.BLOCK`; контекст `Direction`; `BlockCapabilityCache`, инвалидация.
 - [NeoForge: Transactions](https://docs.neoforged.net/docs/inventories/transactions/) — `ResourceHandler`, транзакционные операции, модель immutable/count-agnostic `Resource`; **перед применением API сверить страницу с актуальной версией 1.21.11 и исходниками**.
 
+- Статический аудит предметного Transfer API для NeoForge 21.11.45: [сведения об источнике и ограничениях](resources/item/item-storage-system.md#a54-аудит-neoforge-211145), [исследованная ревизия NeoForge](https://github.com/neoforged/NeoForge/tree/bef35d56255d4cb4a3aa58e1f4c27b41c61d3000). Не утверждать побайтовое соответствие архиву Maven sources или результаты исполнения тестов.
+
 ## Ограничения
 
 - Встроенная газовая capability в официальном перечне NeoForge 1.21.11 отсутствует; способ интеграции газов требует **отдельного решения**.
