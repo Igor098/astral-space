@@ -1,6 +1,6 @@
 # Предметное хранилище и определения слотов (Item)
 
-**Статус:** A.5.1–A.5.3 согласованы; результаты статического аудита A.5.4 приняты 2026-12-01; контракт MachineItemStorage открыт, Java-реализация и тесты впереди.  
+**Статус:** A.5.1–A.5.3 согласованы; результаты статического аудита A.5.4 приняты 2026-12-01; MachineItemStorage: A.5.5.1 согласован, остальные блоки открыты; Java-реализация и тесты впереди.  
 **Область:** common/item/storage.  
 **Связанные решения:** [AS-MACHINE-030](../../decisions/AS-MACHINE-030.md), [AS-MACHINE-029](../../decisions/AS-MACHINE-029.md).  
 **Связанные документы:** [предметная архитектура](item-system.md), [Item-порты](item-port-system.md), [план](../../implementation-plan.md), [открытые вопросы](../../open-questions.md).
@@ -107,6 +107,60 @@ public record ItemSlotDefinition(
 
 Сохранить архитектурное разделение A.1–A.4 и принцип переиспользования NeoForge. Не вводить собственные журналы или менеджер предметных транзакций. Согласован именно аудит и его вывод о пригодности базового API; конкретные override, сигнатуры, политика прямой записи, копирование, семантика уведомлений и восстановление ещё требуют согласования в A.5.5. Сравнение проведено с MachineFluidStorage, его тестами, EnergyComponent, Lava и Coal на ревизии Astral Space [6bc3380](https://github.com/Igor098/astral-space/commit/6bc3380a59faf5c479efaf43babc3cdb6cf21fdf). Будущие проверки занести в единую матрицу на A.10.
 
+## A.5.5. MachineItemStorage
+
+Проектирование по блокам. Ниже только согласованные части контракта; не считать остальные методы утверждёнными.
+
+### A.5.5.1. Структура класса, поля и конструкторы
+
+Согласовано владельцем 2026-12-01. Пакет `ru.greatdragonx.astralspace.common.item.storage`. Основа — [MachineFluidStorage](https://github.com/Igor098/astral-space/blob/59f5f107573c8a820a981acecd42a6a777fa3948/src/main/java/ru/greatdragonx/astralspace/common/fluid/storage/MachineFluidStorage.java) и аудит A.5.4.
+
+```java
+public class MachineItemStorage extends ItemStacksResourceHandler {
+    private final List<ItemSlotDefinition> definitions;
+    private final Runnable changeListener;
+
+    private record ValidatedDefinitions(
+        List<ItemSlotDefinition> values
+    ) {}
+}
+```
+
+Схематическое объявление, не готовая реализация. На данном этапе класс не final, как Fluid; окончательное решение о возможности наследования открыто до A.5.5.8. Не объявлять дополнительных интерфейсов. Содержимое слотов и журналы предоставляет NeoForge. Не дублировать стаки, количества, размер, вместимости и транзакционные журналы отдельными полями; не хранить ссылки на мир, BlockEntity, политики/конфигурации портов. Список definitions неизменяем, сохраняет порядок. changeListener обязателен. Дополнительный индекс поиска не утверждён (A.5.5.2).
+
+Единственный публичный конструктор:
+
+```java
+public MachineItemStorage(
+    List<ItemSlotDefinition> definitions,
+    Runnable changeListener
+)
+```
+
+Приватные технические сигнатуры по аналогу Fluid:
+
+```java
+private MachineItemStorage(
+    @NonNull ValidatedDefinitions validated,
+    @NonNull Runnable changeListener
+)
+
+private static @NonNull @Unmodifiable
+List<ItemSlotDefinition> validateDefinitions(
+    @NonNull List<ItemSlotDefinition> definitions
+)
+```
+
+Публичный конструктор делегирует приватному через ValidatedDefinitions после validateDefinitions. Последовательность:
+
+1. Проверить definitions на null (NullPointerException).
+2. Отклонить пустой список (IllegalArgumentException).
+3. Получить неизменяемую упорядоченную копию через List.copyOf; null-элементы отклоняются (NullPointerException).
+4. Проверить уникальность исключительно ItemSlotId (повторение — IllegalArgumentException независимо от остальных полей определения).
+5. Приватный конструктор вызывает `super(validated.values().size())` (в отличие от Fluid без технической capacity); сохраняет проверенный список без повторной валидации/копирования и проверяет changeListener на null (NullPointerException), сохраняет его.
+
+Нет конструктора по умолчанию, необязательного callback или конструктора с готовыми стаками. После успешного создания число слотов равно числу определений, все слоты пусты, порядок сохранён, ID уникальны. Предикаты и callback при создании не вызываются; транзакция не требуется. Вместимость и фильтрация индивидуальны, точные методы — A.5.5.3. Сигнатуры и семантика поиска — A.5.5.2. Прямое изменение, копирование и восстановление остаются открытыми; не считать унаследованные методы безопасными без последующих контрактов.
+
 ## Оставшиеся контракты
 
-MachineItemStorage ещё требует детального проектирования. Предварительные направления остаются в [Item-архитектуре](item-system.md#хранилище-направление-a5); нерешённые детали — в [открытых вопросах](../../open-questions.md#предметная-подсистема-a5a10). Итоговые тестовые требования — в общей матрице на этапе A.10.
+A.5.5.2–A.5.5.9 и итоговая сверка A.5.6 ещё требуют проектирования. Предварительные направления остаются в [Item-архитектуре](item-system.md#хранилище-направление-a5); нерешённые детали — в [открытых вопросах](../../open-questions.md#предметная-подсистема-a5a10). Итоговые тестовые требования — в общей матрице на этапе A.10.
