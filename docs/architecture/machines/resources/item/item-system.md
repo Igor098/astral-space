@@ -1,6 +1,6 @@
 # Предметы: слоты, маршруты и политика загрузки
 
-**Статус:** согласованные общие требования и целевая архитектура A.2 (2026-11-28); общая предметная подсистема не реализована. Coal использует существующий однослотовый инвентарь топлива. Целевой контракт конкретного Coal — [coal-generator-mk1.md](../../generators/coal-generator-mk1.md). Детальные контракты девяти компонентов A.4 согласованы и описаны в [item-port-system.md](item-port-system.md); A.5.1–A.5.3 (ItemSlotId, ItemSlotRole, ItemSlotDefinition) согласованы и описаны в [item-storage-system.md](item-storage-system.md); точные API оставшихся шести компонентов ещё предстоит согласовать.
+**Статус:** согласованные общие требования и целевая архитектура A.2 (2026-11-28); общая предметная подсистема не реализована. Coal использует существующий однослотовый инвентарь топлива. Целевой контракт конкретного Coal — [coal-generator-mk1.md](../../generators/coal-generator-mk1.md). Детальные контракты девяти компонентов A.4 согласованы и описаны в [item-port-system.md](item-port-system.md); A.5.1–A.5.5 (ItemSlotId, ItemSlotRole, ItemSlotDefinition, MachineItemStorage) согласованы и описаны в [item-storage-system.md](item-storage-system.md); точные API оставшихся пяти компонентов ещё предстоит согласовать. Итоговый аудит A.5.6 впереди; полный NBT-контракт — A.9.
 
 ADR: [002](../../decisions/AS-MACHINE-002.md), [004](../../decisions/AS-MACHINE-004.md), [006](../../decisions/AS-MACHINE-006.md), [007](../../decisions/AS-MACHINE-007.md), [020](../../decisions/AS-MACHINE-020.md), [030](../../decisions/AS-MACHINE-030.md).
 
@@ -84,24 +84,24 @@ common/item/
     └── MachineItemStorage
 ```
 
-18 компонентов — согласованная первоначальная структура, не перечень реализованных классов. Девять первых компонентов port/ подробно спроектированы в A.4; их точные сигнатуры и инварианты — [item-port-system.md](item-port-system.md). ItemSlotId, ItemSlotRole и ItemSlotDefinition детально согласованы в [A.5.1–A.5.3](item-storage-system.md); оставшиеся шесть — предварительное архитектурное направление, не окончательные Java API.
+18 компонентов — согласованная первоначальная структура, не перечень реализованных классов. Девять первых компонентов port/ подробно спроектированы в A.4; их точные сигнатуры и инварианты — [item-port-system.md](item-port-system.md). ItemSlotId, ItemSlotRole, ItemSlotDefinition и MachineItemStorage детально согласованы в [A.5.1–A.5.5](item-storage-system.md); оставшиеся пять — предварительное архитектурное направление, не окончательные Java API.
 
 | Группа | Компоненты | Состояние проектирования |
 |---|---|---|
 | Идентичность и режимы | ItemPortId, ItemPortMode | A.4: точные контракты согласованы |
 | Правила | ItemPortRule, ItemPortRules | A.4: точные контракты согласованы |
 | Политики и конфигурация | ItemPortPolicy, FixedItemPortPolicy, ConfigurableItemPortPolicy, ItemPortConfiguration, ItemPortPolicyFactory | A.4: точные контракты согласованы |
-| Хранилище | ItemSlotId, ItemSlotRole, ItemSlotDefinition, MachineItemStorage | [A.5.1–A.5.3](item-storage-system.md): согласованы ItemSlotId, ItemSlotRole, ItemSlotDefinition; MachineItemStorage — направление |
+| Хранилище | ItemSlotId, ItemSlotRole, ItemSlotDefinition, MachineItemStorage | [A.5.1–A.5.5](item-storage-system.md): четыре компонента согласованы; итоговый аудит A.5.6 впереди |
 | Маршруты | ItemPortRoute, ItemPortRouting, ItemPortRoutingValidator | A.6: направление |
 | Обработчики | ItemPortHandler, ItemEndpointHandler | A.7–A.8: направление |
 
 ### Хранилище (направление A.5)
 
-- Структура `public final class MachineItemStorage extends ItemStacksResourceHandler`, внутренние индексы, вместимость, фильтрация, транзакционные операции, уведомления, доверенная прямая запись, защитное копирование и механизм тихого восстановления согласованы в [A.5.5.1–A.5.5.8](item-storage-system.md#a55-machineitemstorage); остальной контракт хранилища открыт.
+- Структура `public final class MachineItemStorage extends ItemStacksResourceHandler`, внутренние индексы, вместимость, фильтрация, транзакционные операции, уведомления, доверенная прямая запись, защитное копирование и механизм тихого восстановления согласованы в [A.5.5.1–A.5.5.9](item-storage-system.md#a55-machineitemstorage); полный NBT-контракт остаётся A.9.
 - `ItemSlotId` — устойчивый логический ID слота внутри владельца; точный контракт — [A.5.1](item-storage-system.md#a51-itemslotid).
 - Точный контракт `ItemSlotDefinition` — [A.5.3](item-storage-system.md#a53-itemslotdefinition).
 - Роли INPUT и OUTPUT; точный контракт — [A.5.2](item-storage-system.md#a52-itemslotrole). SERVICE — внешний маршрут к явно разрешённым входным слотам, не роль слота. BOTH/BIDIRECTIONAL пока не требуется.
-- Хранилище владеет ресурсами, не знает о внешних портах, мировых позициях или runtime. Фильтры и вместимость учитывают фактический ресурс. Валидация определения согласована в A.5.3; индексация согласована в A.5.5.2; вместимость и фильтрация согласованы в [A.5.5.3](item-storage-system.md#a553-вместимость-и-фильтрация); транзакционные операции наследуются согласно [A.5.5.4](item-storage-system.md#a554-транзакционные-операции); уведомления согласованы в [A.5.5.5](item-storage-system.md#a555-уведомления-об-изменениях); доверенная прямая запись согласована в [A.5.5.6](item-storage-system.md#a556-прямое-изменение-содержимого); защитное копирование согласовано в [A.5.5.7](item-storage-system.md#a557-защитное-копирование); механизм тихого восстановления согласован в [A.5.5.8](item-storage-system.md#a558-тихое-восстановление); итоговый API — A.5.5.9, полный NBT-контракт и политика повреждённых данных — A.9.
+- Хранилище владеет ресурсами, не знает о внешних портах, мировых позициях или runtime. Фильтры и вместимость учитывают фактический ресурс. Валидация определения согласована в A.5.3; индексация согласована в A.5.5.2; вместимость и фильтрация согласованы в [A.5.5.3](item-storage-system.md#a553-вместимость-и-фильтрация); транзакционные операции наследуются согласно [A.5.5.4](item-storage-system.md#a554-транзакционные-операции); уведомления согласованы в [A.5.5.5](item-storage-system.md#a555-уведомления-об-изменениях); доверенная прямая запись согласована в [A.5.5.6](item-storage-system.md#a556-прямое-изменение-содержимого); защитное копирование согласовано в [A.5.5.7](item-storage-system.md#a557-защитное-копирование); механизм тихого восстановления согласован в [A.5.5.8](item-storage-system.md#a558-тихое-восстановление); [итоговый API и инварианты](item-storage-system.md#a559-итоговый-api-и-инварианты) согласованы; полный NBT-контракт и политика повреждённых данных — A.9.
 
 ### Маршруты (направление A.6)
 
