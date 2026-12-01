@@ -1,6 +1,6 @@
 # Предметы: слоты, маршруты и политика загрузки
 
-**Статус:** общая предметная архитектура, контракты десяти компонентов портов и четырёх компонентов хранилища спроектированы; общая подсистема не реализована. Coal использует существующий однослотовый инвентарь топлива. Целевой контракт Coal — [спецификация](../../generators/coal-generator-mk1.md). Точные API четырёх оставшихся компонентов и полный NBT-контракт ещё открыты.
+**Статус:** общая предметная архитектура, контракты двенадцати компонентов портов и четырёх компонентов хранилища спроектированы; общая подсистема не реализована. Coal использует существующий однослотовый инвентарь топлива. Целевой контракт Coal — [спецификация](../../generators/coal-generator-mk1.md). Точные API двух оставшихся компонентов и полный NBT-контракт ещё открыты.
 
 ADR: [002](../../decisions/AS-MACHINE-002.md), [004](../../decisions/AS-MACHINE-004.md), [006](../../decisions/AS-MACHINE-006.md), [007](../../decisions/AS-MACHINE-007.md), [020](../../decisions/AS-MACHINE-020.md), [030](../../decisions/AS-MACHINE-030.md).
 
@@ -86,7 +86,7 @@ common/item/
     └── MachineItemStorage
 ```
 
-18 компонентов — согласованная первоначальная структура, не перечень реализованных классов. Девять первых компонентов port/ и ItemPortRoute подробно спроектированы; их точные сигнатуры и инварианты — [item-port-system.md](item-port-system.md). ItemSlotId, ItemSlotRole, ItemSlotDefinition и MachineItemStorage детально согласованы в [спецификации хранилища](item-storage-system.md); оставшиеся четыре — предварительное архитектурное направление, не окончательные Java API.
+18 компонентов — согласованная первоначальная структура, не перечень реализованных классов. Девять компонентов правил/политик и три компонента маршрутизации подробно спроектированы; их точные сигнатуры и инварианты — [item-port-system.md](item-port-system.md). ItemSlotId, ItemSlotRole, ItemSlotDefinition и MachineItemStorage детально согласованы в [спецификации хранилища](item-storage-system.md); оставшиеся два — предварительное архитектурное направление, не окончательные Java API.
 
 | Группа | Компоненты | Состояние проектирования |
 |---|---|---|
@@ -94,7 +94,7 @@ common/item/
 | Правила | ItemPortRule, ItemPortRules | Точные контракты согласованы |
 | Политики и конфигурация | ItemPortPolicy, FixedItemPortPolicy, ConfigurableItemPortPolicy, ItemPortConfiguration, ItemPortPolicyFactory | Точные контракты согласованы |
 | Хранилище | ItemSlotId, ItemSlotRole, ItemSlotDefinition, MachineItemStorage | [спецификации хранилища](item-storage-system.md): четыре компонента спроектированы |
-| Маршруты | ItemPortRoute, ItemPortRouting, ItemPortRoutingValidator | [ItemPortRoute](item-port-system.md#itemportroute) спроектирован; Routing/Validator — предварительное направление |
+| Маршруты | ItemPortRoute, ItemPortRouting, ItemPortRoutingValidator | [Контракты маршрутизации](item-port-system.md#itemportroute) спроектированы |
 | Обработчики | ItemPortHandler, ItemEndpointHandler | Предварительное направление |
 
 <a id="хранилище-направление-a5"></a>
@@ -111,11 +111,11 @@ common/item/
 
 ### Маршруты
 
-[ItemPortRoute](item-port-system.md#itemportroute) — неизменяемое описание трёх упорядоченных списков ID слотов. Точные API ItemPortRouting и ItemPortRoutingValidator ещё открыты.
+[ItemPortRoute](item-port-system.md#itemportroute) — неизменяемое описание трёх упорядоченных списков ID слотов. [ItemPortRouting](item-port-system.md#itemportrouting) хранит проверенную карту; [ItemPortRoutingValidator](item-port-system.md#itemportroutingvalidator) проверяет определения, ID, роли и согласованность с правилами портов.
 
-INPUT ссылается на входные слоты; OUTPUT — только на выходные; SERVICE — на явно разрешённые входные. INPUT и SERVICE могут ссылаться на один и тот же слот. Валидатор проверяет неизвестные ID, дубликаты, совместимость ролей и согласованность маршрутов с допустимыми режимами; точная форма этих проверок ещё открыта.
+INPUT ссылается на входные слоты; OUTPUT — только на выходные; SERVICE — на явно разрешённые входные. INPUT и SERVICE могут ссылаться на один и тот же слот. Повторы внутри отдельного списка запрещены; разные порты могут ссылаться на один слот. Множество ID маршрутов совпадает с ID правил портов; списки INPUT/OUTPUT/SERVICE непусты ровно для разрешённых режимов. DISABLED не требует отдельного списка, а текущий режим не определяет статическую конфигурацию.
 
-Для [Coal Generator Mk I](../../generators/coal-generator-mk1.md) все пять Item-портов ведут INPUT/SERVICE к одному топливному слоту; outputSlots пуст. Конкретная сборка конфигурации маршрутизации и интеграция владельца ещё открыты.
+Для [Coal Generator Mk I](../../generators/coal-generator-mk1.md) все пять Item-портов ведут INPUT/SERVICE к одному топливному слоту; outputSlots пуст. Конкретная сборка владельца и интеграция ещё открыты.
 
 <a id="обработчики-направление-a7a8"></a>
 
