@@ -1,27 +1,29 @@
 # Генераторная подсистема
 
-**Статус:** базовый генератор этапа 9 реализован; целевое перераспределение ответственности A.3.6 согласовано, но не реализовано. Интеграция конкретных Coal/Lava впереди.  
+**Статус:** базовый генератор этапа 9 реализован; целевое перераспределение ответственности согласовано, но не реализовано. Интеграция конкретных Coal/Lava впереди.  
 **Область:** AbstractGeneratorBlockEntity, производственный тик, статистика, активный Push и производственные callbacks.  
 **Связанные решения:** [023](../decisions/AS-MACHINE-023.md), [024](../decisions/AS-MACHINE-024.md), [025](../decisions/AS-MACHINE-025.md), [028](../decisions/AS-MACHINE-028.md), [029](../decisions/AS-MACHINE-029.md).  
-**Источник:** согласованные контракты AS-MACHINE-023 и `common/energy/blockentity/AbstractGeneratorBlockEntity.java` на `ea96784dc0f42c6560fd2ba2e0a0c88ac23f3326`. Целевое распределение ответственности A.3.6 — по согласованным спецификациям и [сохранённому ADR 029, PR #8](https://github.com/Igor098/astral-space/blob/9cd0bcfc6568d950b60d207339ebf0f98db9c665/docs/architecture/machines/decisions/AS-MACHINE-029.md). Исторические разделы этапа 9 отмечены явно; производственные алгоритмы сохраняются.
+**Источник:** согласованные контракты AS-MACHINE-023 и `common/energy/blockentity/AbstractGeneratorBlockEntity.java` на `ea96784dc0f42c6560fd2ba2e0a0c88ac23f3326`. Целевое распределение ответственности — по согласованным спецификациям и [сохранённому ADR 029, PR #8](https://github.com/Igor098/astral-space/blob/9cd0bcfc6568d950b60d207339ebf0f98db9c665/docs/architecture/machines/decisions/AS-MACHINE-029.md). Исторические разделы этапа 9 отмечены явно; производственные алгоритмы сохраняются.
 
 ## Ответственность
 
 Генераторная база координирует производство и исходящий FE-контур над единственным EnergyComponent. Производственный процесс — Strategy, топливный цикл и конкретные ресурсы не принадлежат базе. Выходной контроллер, фабрика, бюджеты и транзакционные контракты — [energy-output-system.md](../resources/energy/energy-output-system.md). Общая FE-база — [energy-system.md](../resources/energy/energy-system.md). Генератор не создаёт INPUT-контур.
 
-## Целевая адаптация генератора (A.3.6)
+<a id="целевая-адаптация-генератора-a36"></a>
 
-Генератор остаётся специализированным наследником AbstractEnergyMachineBlockEntity. Полный перечень переносимых public/protected/private методов и полей, целевые конструкторы FE-базы и bind — [energy-system.md](../resources/energy/energy-system.md#целевой-контракт-общей-fe-базы-a36). Общие lifecycle callbacks final в [AbstractMachineBlockEntity](../core/machine-lifecycle.md); внутренний FE-участник принадлежит FE-базе. Генератор не дублирует карты портов, физические привязки, общий runtime и ориентацию. Сохраняются собственные GeneratorConfiguration, distribution, outputBudget, transferTracker, outputController, pushTransfer, generationProcess, currentProductionRate, redstoneController, serverTick, bindGenerationProcess, requireGenerationProcess, производство, поиск соседей/Push и редстоун API/hooks.
+## Целевая адаптация генератора
+
+Генератор остаётся специализированным наследником AbstractEnergyMachineBlockEntity. Полный перечень переносимых public/protected/private методов и полей, целевые конструкторы FE-базы и bind — [energy-system.md](../resources/energy/energy-system.md#целевой-контракт-общей-fe-базы). Общие lifecycle callbacks final в [AbstractMachineBlockEntity](../core/machine-lifecycle.md); внутренний FE-участник принадлежит FE-базе. Генератор не дублирует карты портов, физические привязки, общий runtime и ориентацию. Сохраняются собственные GeneratorConfiguration, distribution, outputBudget, transferTracker, outputController, pushTransfer, generationProcess, currentProductionRate, redstoneController, serverTick, bindGenerationProcess, requireGenerationProcess, производство, поиск соседей/Push и редстоун API/hooks.
 
 Целевая сборка: GeneratorConfiguration сохраняет проверку допустимых режимов и запрет INPUT; ёмкость, rules и topology передаются общей FE-базе. Она создаёт общие компоненты и регистрирует EnergyRuntimeParticipant. Генератор создаёт зависимые OUTPUT-компоненты через прежнюю фабрику и связывает EnergyPortOperations (диспетчер с отсутствующим INPUT) однократно через bindEnergyPortOperations. Не вводить общую EnergyMachineConfiguration. После super конкретная машина создаёт собственный процесс и специфические ресурсы; Item регистрируется после Energy. Сборка не обращается к миру, не открывает runtime и не выполняет передачу. validateRuntimeDependencies вызывает super и requireGenerationProcess, включая случай без серверного контекста.
 
-`synchronizeEnergyTransferPorts()` — переопределяемый hook общей FE-базы; в генераторе вызывает outputController.refreshAvailablePorts() без передачи и без требования OPEN. Выходной контур и алгоритмы распределения не переписываются; внутреннее согласование использует prepared, внешний доступ, serverTick, статистика, соседи и редстоун — ready. Полный контракт — [energy-port-system.md](../resources/energy/energy-port-system.md#целевой-runtime-и-физические-привязки-a36). Общие точки проверки структуры и физической доступности теперь принадлежат FE-базе; редстоун и производственные callbacks остаются специализированными.
+`synchronizeEnergyTransferPorts()` — переопределяемый hook общей FE-базы; в генераторе вызывает outputController.refreshAvailablePorts() без передачи и без требования OPEN. Выходной контур и алгоритмы распределения не переписываются; внутреннее согласование использует prepared, внешний доступ, serverTick, статистика, соседи и редстоун — ready. Полный контракт — [energy-port-system.md](../resources/energy/energy-port-system.md#целевой-runtime-и-физические-привязки). Общие точки проверки структуры и физической доступности теперь принадлежат FE-базе; редстоун и производственные callbacks остаются специализированными.
 
-Сохраняется разделение фактического изменения режима, доступности и физической идентичности. Обычные события вызывают transfer sync, согласование предоставления и необходимые внешние эффекты через общий механизм; точное имя helper и исключения обычных событий ещё открыты. Исторические сигнатуры, алгоритмы и порядок прежних callbacks ниже сохранены как описание реализации этапа 9 для сверки при переносе, не как второй целевой контракт. NBT-владение A.3.6.5 — [persistence-and-networking.md](../core/persistence-and-networking.md#целевой-контракт-сериализации-общей-машины-a365).
+Сохраняется разделение фактического изменения режима, доступности и физической идентичности. Обычные события вызывают transfer sync, согласование предоставления и необходимые внешние эффекты через общий механизм; точное имя helper и исключения обычных событий ещё открыты. Исторические сигнатуры, алгоритмы и порядок прежних callbacks ниже сохранены как описание реализации этапа 9 для сверки при переносе, не как второй целевой контракт. NBT-владение — [persistence-and-networking.md](../core/persistence-and-networking.md#целевой-контракт-сериализации-общей-машины).
 
 ## Конструирование и привязка процесса
 
-**Реализация этапа 9 до A.3.** Целевая сборка — выше.
+**Реализация этапа 9 до миграции.** Целевая сборка — выше.
 
 ```java
 protected AbstractGeneratorBlockEntity(
@@ -45,7 +47,7 @@ protected final void bindGenerationProcess(@NonNull GenerationProcess generation
 
 ## Серверный runtime и lifecycle
 
-**Исторический контракт этапа 9.** Цель — общий [machine-lifecycle.md](../core/machine-lifecycle.md) и FE-участник по A.3.6.4; прежние флаг и ручные callbacks генератора не переносить как есть.
+**Исторический контракт этапа 9.** Цель — общий [machine-lifecycle.md](../core/machine-lifecycle.md) и FE-участник по целевому runtime-контракту; прежние флаг и ручные callbacks генератора не переносить как есть.
 
 Реализация этапа 9 владеет приватным флагом energyRuntimeReady, изначально false; наследник не открывает его вручную. Не вводить отдельный initialized/firstTick для этого контракта.
 
@@ -60,7 +62,7 @@ protected final void bindGenerationProcess(@NonNull GenerationProcess generation
 
 ## API портов и точки расширения
 
-**Исторические сигнатуры этапа 9.** Публичные FE-сигнатуры сохраняются при переносе в FE-базу, общий lifecycle и facing переходят в общую BE; целевой protected API и перечень private-методов — [energy-system.md](../resources/energy/energy-system.md#целевой-контракт-общей-fe-базы-a36). Не переносить старые модификаторы lifecycle методов как целевые.
+**Исторические сигнатуры этапа 9.** Публичные FE-сигнатуры сохраняются при переносе в FE-базу, общий lifecycle и facing переходят в общую BE; целевой protected API и перечень private-методов — [energy-system.md](../resources/energy/energy-system.md#целевой-контракт-общей-fe-базы). Не переносить старые модификаторы lifecycle методов как целевые.
 
 Сигнатуры реализованного AbstractGeneratorBlockEntity (extends AbstractEnergyMachineBlockEntity, implements RedstoneControllable), дополнительно к производственным методам ниже:
 
@@ -99,7 +101,7 @@ protected void onEnergyPortConfigurationChanged(@NonNull EnergyPortId portId);
 
 ## Согласование портов и внешние эффекты
 
-**Исторический порядок этапа 9.** Сохраняемые инварианты: валидация, живые проверки, адресные события, dirty и визуальные эффекты по причине события, не на чтение; перенос владельца и алгоритма snapshot/публикации — A.3.6.4. Точный порядок и обработку исключений обычных изменений в новой архитектуре сверять при реализации; не считать старый порядок новым контрактом.
+**Исторический порядок этапа 9.** Сохраняемые инварианты: валидация, живые проверки, адресные события, dirty и визуальные эффекты по причине события, не на чтение; перенос владельца и алгоритма snapshot/публикации — по целевому runtime-контракту. Точный порядок и обработку исключений обычных изменений в новой архитектуре сверять при реализации; не считать старый порядок новым контрактом.
 
 getEnergyPortMode(id) валидирует аргумент и делегирует policy, без требования открытого runtime и без синхронизации клиента. changeEnergyPortMode(id, newMode) проверяет оба аргумента, затем runtime и наличие CONFIGURABLE; при закрытом runtime или FIXED возвращает false. Далее делегирует configuration.changeMode(id, newMode, policy). Физическая недоступность сама по себе не запрещает настройку. При запрете или неизменности callback и побочные эффекты отсутствуют.
 
@@ -120,7 +122,7 @@ onEnergyPortAvailabilityChanged() при открытом runtime согласу
 
 ## Сохранение и восстановление
 
-**Реализованный контракт этапа 9.** По целевому A.3.6.5 FE-база сохраняет energy и energy_ports, генератор — redstone_control_mode и generation_process; requireGenerationProcess() проверяется после null-проверки и до super save/load. Полный [целевой контракт](../core/persistence-and-networking.md#целевой-контракт-сериализации-общей-машины-a365) сохраняет формат, тихое восстановление и границы поддержки.
+**Реализованный контракт этапа 9.** По целевому контракту сериализации FE-база сохраняет energy и energy_ports, генератор — redstone_control_mode и generation_process; requireGenerationProcess() проверяется после null-проверки и до super save/load. Полный [целевой контракт](../core/persistence-and-networking.md#целевой-контракт-сериализации-общей-машины) сохраняет формат, тихое восстановление и границы поддержки.
 
 saveAdditional/loadAdditional валидируют аргумент и требуют привязанный процесс. Каждый уровень вызывает super и отвечает за собственное состояние: FE, настраиваемые порты, редстоун и необязательный PersistentGenerationProcess. Точный формат, строгие типы, fallback, тихое восстановление и границы клиентской сериализации — [persistence-and-networking.md](../core/persistence-and-networking.md). Runtime, карты handlers, бюджеты и статистика не сериализуются. Не поддерживается горячая внешняя модификация NBT работающего сервера. Отдельная миграция старых сохранений не требуется на текущем этапе.
 
@@ -219,7 +221,7 @@ onProductionTickCompleted() непосредственно вызывает fuel
 
 ## Серверный тик: FULL-TICK-OR-PAUSE
 
-Алгоритм производства этапа 9 сохраняется при адаптации A.3.6; проверка готовности FE использует унаследованный isEnergyRuntimeReady().
+Алгоритм производства этапа 9 сохраняется при адаптации общей FE-базы; проверка готовности FE использует унаследованный isEnergyRuntimeReady().
 
 ```java
 protected final void serverTick();
@@ -264,7 +266,9 @@ Fail-fast: при неполной записи после подготовки 
 
 RedstoneController ограничивает только производство через isRedstoneBlockingOperation(). Редстоун не закрывает Push/Pull, не определяет готовность структуры и не передаётся в EnergyComponent, FE-политику или GenerationProcess. Точный публичный контракт — [redstone-system.md](../core/redstone-system.md).
 
-### Поясняющий сценарий из подробного A.3
+<a id="поясняющий-сценарий-из-подробного-a3"></a>
+
+### Поясняющий сценарий
 
 #### 4. Работа уже открытой машины
 

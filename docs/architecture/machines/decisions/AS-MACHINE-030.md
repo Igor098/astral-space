@@ -2,9 +2,9 @@
 
 **Статус:** утверждено; целевая архитектура, реализация впереди.  
 **Область:** предметные хранилища, логические Item-порты, маршрутизация и физическая capability машин.  
-**Последнее согласование:** 2026-11-28 (10.1.6.A.2 и A.4).  
+**Последнее согласование:** 2026-11-28.  
 **Связанные решения:** [001](AS-MACHINE-001.md), [002](AS-MACHINE-002.md), [004](AS-MACHINE-004.md), [006](AS-MACHINE-006.md), [007](AS-MACHINE-007.md), [020](AS-MACHINE-020.md), [021](AS-MACHINE-021.md), [024](AS-MACHINE-024.md), [029](AS-MACHINE-029.md).  
-**Тематические описания:** [предметная подсистема](../resources/item/item-system.md), [техническая спецификация Item-портов](../resources/item/item-port-system.md), [техническая спецификация хранилища A.5](../resources/item/item-storage-system.md), [ресурсные подключения](../connections/resource-connections.md), [Coal Generator Mk I](../generators/coal-generator-mk1.md).  
+**Тематические описания:** [предметная подсистема](../resources/item/item-system.md), [техническая спецификация Item-портов](../resources/item/item-port-system.md), [техническая спецификация хранилища](../resources/item/item-storage-system.md), [ресурсные подключения](../connections/resource-connections.md), [Coal Generator Mk I](../generators/coal-generator-mk1.md).  
 **Происхождение:** [сохранённое решение PR #8, 9cd0bcf](https://github.com/Igor098/astral-space/blob/9cd0bcfc6568d950b60d207339ebf0f98db9c665/docs/architecture/machines/decisions/AS-MACHINE-030.md).
 
 ## Контекст
@@ -25,6 +25,6 @@ Coal нуждается в пассивном внешнем доступе к �
 
 ## Границы
 
-- Первоначальная структура из 18 компонентов и предварительные формы storage/routing/handlers приведены в [тематическом документе](../resources/item/item-system.md#целевая-архитектура-предметной-подсистемы-a2). Девять компонентов идентичности, правил, политики, конфигурации и фабрики детально согласованы в A.4; полные API — [item-port-system.md](../resources/item/item-port-system.md), тестовые сценарии — [матрица A.4.7](../test-matrix.md#a4--девять-item-компонентов), не в ADR.
-- Точные контракты ItemSlotId, ItemSlotRole, ItemSlotDefinition и MachineItemStorage приведены в [спецификации хранилища](../resources/item/item-storage-system.md). Маршруты, внешние индексы и обработчики, физическая привязка, Item-runtime и полный NBT-контракт ещё требуют проектирования. Общий lifecycle A.3 не означает готовность его предметной реализации.
+- Первоначальная структура из 18 компонентов и предварительные формы storage/routing/handlers приведены в [тематическом документе](../resources/item/item-system.md#целевая-архитектура-предметной-подсистемы). Девять компонентов идентичности, правил, политики, конфигурации и фабрики детально спроектированы; полные API — [item-port-system.md](../resources/item/item-port-system.md), тестовые сценарии — [матрица Item-портов](../test-matrix.md#a4--девять-item-компонентов), не в ADR.
+- Точные контракты ItemSlotId, ItemSlotRole, ItemSlotDefinition и MachineItemStorage приведены в [спецификации хранилища](../resources/item/item-storage-system.md). Маршруты, внешние индексы и обработчики, физическая привязка, Item-runtime и полный NBT-контракт ещё требуют проектирования. Общий lifecycle не означает готовность его предметной реализации.
 - АвтоВход/АвтоВыход, собственные трубы, Round Robin предметов, сети и сложные рецепты не входят в первое применение. Архитектурное решение не является доказательством наличия Java-кода или прохождения тестов.

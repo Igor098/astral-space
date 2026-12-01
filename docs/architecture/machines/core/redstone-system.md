@@ -2,7 +2,7 @@
 
 **Статус:** пять общих типов и интеграция базового генератора этапа 9 реализованы; результаты проверок подтверждены разработчиком. Существующий общий пакет и меню Coal/Lava уже работают со старым BE API; их миграция на RedstoneControllable и реальные управляющие хэтчи предстоят.  
 **Связанные решения:** [028](../decisions/AS-MACHINE-028.md), [023](../decisions/AS-MACHINE-023.md), [026](../decisions/AS-MACHINE-026.md), [027](../decisions/AS-MACHINE-027.md), [029](../decisions/AS-MACHINE-029.md).  
-**Источник:** согласованные контракты AS-MACHINE-028 и Java-классы common/machine/redstone на `a63c6fb226973885fa8fe237a55a8c0c51d8a7ef`. Целевое согласование с A.3 описано в разделе интеграции генератора; алгоритмы пяти общих типов не меняются.
+**Источник:** согласованные контракты AS-MACHINE-028 и Java-классы common/machine/redstone на `a63c6fb226973885fa8fe237a55a8c0c51d8a7ef`. Целевая интеграция с общим lifecycle описано в разделе интеграции генератора; алгоритмы пяти общих типов не меняются.
 
 ## Ответственность и состав
 
@@ -99,7 +99,7 @@ public final class RedstoneControlSerializer {
 
 ## Интеграция базового генератора
 
-В целевой архитектуре A.3 генератор сохраняет свой RedstoneController и API RedstoneControllable. Передаваемый supplier this::isEnergyRuntimeReady теперь унаследован от общей FE-базы и учитывает открытие всей машины, серверный контекст и согласование поворота. Prepared недостаточно для операций редстоун-контроля, требующих runtimeReady. Чтение сохранённого режима и тихое восстановление остаются независимыми от OPEN. Не добавлять RedstoneRuntimeParticipant, отдельный lifecycle-флаг в контроллер или обязательную редстоун-логику в общие BE/FE-базы. См. [общий lifecycle](machine-lifecycle.md) и [FE prepared/ready](../resources/energy/energy-port-system.md#целевой-runtime-и-физические-привязки-a36). Опциональность по ADR 028 и существующие алгоритмы сохраняются; изменение владельца FE-runtime ещё не реализовано.
+В целевой архитектуре генератор сохраняет свой RedstoneController и API RedstoneControllable. Передаваемый supplier this::isEnergyRuntimeReady теперь унаследован от общей FE-базы и учитывает открытие всей машины, серверный контекст и согласование поворота. Prepared недостаточно для операций редстоун-контроля, требующих runtimeReady. Чтение сохранённого режима и тихое восстановление остаются независимыми от OPEN. Не добавлять RedstoneRuntimeParticipant, отдельный lifecycle-флаг в контроллер или обязательную редстоун-логику в общие BE/FE-базы. См. [общий lifecycle](machine-lifecycle.md) и [FE prepared/ready](../resources/energy/energy-port-system.md#целевой-runtime-и-физические-привязки). Опциональность по ADR 028 и существующие алгоритмы сохраняются; изменение владельца FE-runtime ещё не реализовано.
 
 **Реализованный контракт этапа 9 и сохраняемая композиция:** AbstractGeneratorBlockEntity implements RedstoneControllable, владеет private final RedstoneController redstoneController. Создаёт его с this::isEnergyRuntimeReady, this::readRedstoneSignal, this::setChanged. Четыре публичных final метода интерфейса делегируют контроллеру. Нет второго поля режима и доступа к mutable-компоненту.
 
