@@ -54,6 +54,36 @@ public interface MachineRuntimeParticipant {
 
 <a id="a33-контракт-abstractmachineblockentity"></a>
 
+## MachineRuntimeContext
+
+Общий record в common.machine.lifecycle, один экземпляр на BE. Не координатор, не состояние runtime и не локатор компонентов.
+
+```java
+public record MachineRuntimeContext(
+    @NonNull BooleanSupplier serverContext,
+    @NonNull BooleanSupplier runtimeOpen,
+    @NonNull BooleanSupplier ownerPresent,
+    @NonNull Supplier<BlockPos> origin,
+    @NonNull Supplier<Direction> facing,
+    @NonNull Runnable markDirty,
+    @NonNull Consumer<Set<BlockPos>> capabilityInvalidator
+) {}
+```
+
+Все аргументы обязательны (NPE), конструктор не вызывает операции. Suppliers и callbacks — живые операции, не сохранённые значения. Координатор создаёт контекст при конструировании без обращения к миру, хранит private final runtimeContext, выдаёт через protected final getRuntimeContext().
+
+| Операция | Контракт |
+|---|---|
+| serverContext | hasServerContext(), без требования OPEN |
+| runtimeOpen | isMachineRuntimeOpen(), полный внешний допуск |
+| ownerPresent | Серверный контекст, загруженный чанк опорной BE, идентичность BE в мире, без force-load |
+| origin | getBlockPos(), мировая опорная позиция |
+| facing | getFacing(), текущая горизонтальная ориентация |
+| markDirty | setChanged() |
+| capabilityInvalidator | Общая публикация набора позиций для обычных ресурсных событий |
+
+ownerPresent не означает готовность структуры или доступность передачи; принадлежность удалённого endpoint проверяется отдельной ресурсной зависимостью. Lifecycle open/close/rotation использует только переданный collector; capabilityInvalidator — для обычных событий, не для самостоятельной публикации внутри lifecycle. Одна реализация публикации в координаторе, имя приватного helper не часть API. Energy/Item используют один контекст, Fluid — при миграции Lava. MachineRuntimeParticipant и порядок lifecycle не меняются.
+
 ## Контракт AbstractMachineBlockEntity
 
 Пакет `common.machine.blockentity`. Сигнатуры — спецификация, не компилируемая реализация.
@@ -63,6 +93,7 @@ protected AbstractMachineBlockEntity(
     BlockEntityType<?> type, BlockPos pos, BlockState blockState
 );
 protected final void registerRuntimeParticipant(@NonNull MachineRuntimeParticipant participant);
+protected final @NonNull MachineRuntimeContext getRuntimeContext();
 protected final boolean hasServerContext();
 protected final boolean isMachineRuntimeOpen();
 protected final @NonNull MachineRuntimeState getMachineRuntimeState();
@@ -79,6 +110,7 @@ public final void setBlockState(@NonNull BlockState blockState);
 
 - `runtimeState = CLOSED`.
 - `private final List<MachineRuntimeParticipant> runtimeParticipants` (`ArrayList`).
+- `private final MachineRuntimeContext runtimeContext`.
 - `participantRegistrationClosed = false`.
 - `lifecycleOperationInProgress`, `runtimeReopenBlocked`, `facingSynchronizationInProgress` — внутренние флаги, не дополнительные состояния enum.
 
@@ -121,13 +153,13 @@ Null участника — NPE, дубликат или поздняя реги
 - Централизованная инвалидация NeoForge по BlockPos, а не типу ресурса: LinkedHashSet, детерминированный порядок, `immutable()` при захвате; пустой набор/нет мира/клиент — no-op; не грузить чанки, пропускать незагруженные позиции. Доступна и в CLOSED. Попытаться обработать все позиции даже при ошибке, накопить suppressed.
 - При ошибке согласования или публикации при повороте аварийно закрыть все контуры в обратном порядке, объединить позиции поворота/закрытия, попытаться инвалидировать, пробросить первичную ошибку, не откатывать BlockState и не открывать автоматически. При неуспешной очистке запретить reopen.
 - Не инвалидировать только из-за изменения FE, количества топлива/предметов, burn time, визуального состояния, редстоуна, того же режима или неизменной физической доступности.
-- Item INPUT↔SERVICE не требует отдельной инвалидации при неизменном предоставлении: логический обработчик сохраняет индексы и чтения независимо от режима, [физический обработчик](../resources/item/item-port-system.md#itemendpointhandler) проверяет живой допуск. [Сборка Item-runtime](../resources/item/item-port-system.md#сборка-владельца-и-item-runtime) спроектирована; конкретный владелец Coal использует тот же координатор. Точное имя/видимость helper общей инвалидации для обычных ресурсных событий согласовать при реализации, алгоритм не дублировать. Реальные callbacks NeoForge проверить GameTest.
+- Item INPUT↔SERVICE не требует отдельной инвалидации при неизменном предоставлении: логический обработчик сохраняет индексы и чтения независимо от режима, [физический обработчик](../resources/item/item-port-system.md#itemendpointhandler) проверяет живой допуск. [Сборка Item-runtime](../resources/item/item-port-system.md#сборка-владельца-и-item-runtime) спроектирована; конкретный владелец Coal использует тот же координатор. Обычные ресурсные события используют capabilityInvalidator контекста, алгоритм не дублировать. Реальные callbacks NeoForge проверить GameTest.
 
-Уточнение видимости из сохранённого ADR 029: `runtimeState` — приватное состояние координатора. Имя и видимость общего helper инвалидации обычных ресурсных событий остаются открытыми, как указано выше; дополнительных публичных методов не вводится.
+Уточнение видимости из сохранённого ADR 029: `runtimeState` — приватное состояние координатора. Обычные события публикуются через контекст; имя приватного helper не часть API.
 
 ## Поясняющие сценарии
 
-Сценарии ниже иллюстрируют общий контракт. Названия `Energy.open`, `Item.open`, `publish` — сокращения для вызовов участников и централизованной публикации, а не новые методы публичного API. Item-участник условный, его конкретное устройство ещё открыто. Детали FE в схемах иллюстративны; точные контракты FE, тика, обработчиков и NBT остаются в соответствующих тематических спецификациях. Сохранены номера сценариев исходной технической спецификации для прослеживаемости; сценарии 4 (тик) и 5 (FE-handler) находятся в [генераторной спецификации](../generators/generator-system.md#серверный-тик-full-tick-or-pause) и [FE-привязках](../resources/energy/energy-port-system.md#целевой-runtime-и-физические-привязки).
+Сценарии ниже иллюстрируют общий контракт. Названия `Energy.open`, `Item.open`, `publish` — сокращения для вызовов участников и централизованной публикации, а не новые методы публичного API. Item-участник — самостоятельный компонент, контракт согласован. Детали FE в схемах иллюстративны; точные контракты FE, тика, обработчиков и NBT остаются в соответствующих тематических спецификациях. Сохранены номера сценариев исходной технической спецификации для прослеживаемости; сценарии 4 (тик) и 5 (FE-handler) находятся в [генераторной спецификации](../generators/generator-system.md#серверный-тик-full-tick-or-pause) и [FE-привязках](../resources/energy/energy-port-system.md#целевой-runtime-и-физические-привязки).
 
 ### 1. Что означает открытая машина
 
@@ -260,8 +292,8 @@ OPENING
 ## Границы проверки
 
 - Реальный порядок callbacks NeoForge, выгрузка и загрузка чанков, перезапуск, повторный вход через синхронные уведомления.
-- Точное устройство Item-участника, топология и сборка владельца ещё проектируются; логические операции определены в [ItemPortHandler](../resources/item/item-port-system.md#itemporthandler), физический допуск, отзыв и правила инвалидации — в [ItemEndpointHandler](../resources/item/item-port-system.md#itemendpointhandler).
-- Имя и видимость общего helper инвалидации обычных ресурсных событий. Не придумывать новый обязательный API ради этой поясняющей схемы.
+- Самостоятельный Item-участник, топология и сборка владельца согласованы; логические операции определены в [ItemPortHandler](../resources/item/item-port-system.md#itemporthandler), физический допуск, отзыв и правила инвалидации — в [ItemEndpointHandler](../resources/item/item-port-system.md#itemendpointhandler).
+- Обычные события используют контекст; реализация и регрессия общего helper впереди.
 - Границы NBT и клиентских update-путей; горячее внешнее восстановление работающего сервера не поддерживается.
 - Ошибки обычного ресурсного изменения, уже начатая транзакция при изменении доступности и фактические границы внешних эффектов требуют отдельного согласования, где это ещё открыто.
 - Повторить 202 исторических сценария общей FE-базы и генератора, затем полную регрессию. Новые проверки общего lifecycle — по сохранённой матрице; они пока не реализованы.

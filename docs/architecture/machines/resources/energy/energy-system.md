@@ -96,7 +96,7 @@ public int extract(@NonNull EnergyPortId portId, int amount, @NonNull Transactio
 
 ### Владение и перенос ответственности
 
-Не переписывать алгоритмы EnergyComponent, OutputFactory, контроллеров, dispatcher, tracker, budget, distributor, Push, логического/физического handler, rules/policy/topology, FuelCycle и RedstoneController. Общая FE-база наследует AbstractMachineBlockEntity и владеет общими портами и приватным вложенным нестатическим `EnergyRuntimeParticipant`. Это не отдельный универсальный менеджер и не участник генератора. Регистрировать даже для машины без портов.
+Не переписывать алгоритмы EnergyComponent, OutputFactory, контроллеров, dispatcher, tracker, budget, distributor, Push, логического/физического handler, rules/policy/topology, FuelCycle и RedstoneController. Общая FE-база наследует AbstractMachineBlockEntity и приватно владеет самостоятельным `EnergyRuntimeParticipant`, который содержит общую FE-инфраструктуру. Это не универсальный менеджер и не участник генератора. API FE-базы сохраняется через делегирование. Регистрировать даже для машины без портов.
 
 <a id="a362-конструирование-и-bind"></a>
 
@@ -113,7 +113,7 @@ protected AbstractEnergyMachineBlockEntity(
 protected final void bindEnergyPortOperations(@NonNull EnergyPortOperations operations);
 ```
 
-Capacity-only конструктор делегирует с FIXED пустыми rules и пустой topology. Поля: final energy, energyPortRules, energyPortTopology, energyPortPolicy; nullable final energyPortConfiguration; nullable Map<EnergyPortId, EnergyPortHandler> energyPortHandlers; final map energyEndpointBindings; map exposedEnergyPorts (изначально пустой); boolean energyRuntimePrepared = false.
+Capacity-only конструктор делегирует с FIXED пустыми rules и пустой topology. Собственное поле FE-базы: private final EnergyRuntimeParticipant energyParticipant. База создаёт его с getRuntimeContext() и ссылками на hooks, регистрирует после создания. Поля и API — [целевой FE-runtime](energy-port-system.md#energyruntimeparticipant).
 
 - Множества ID rules/topology должны совпадать. CONFIGURABLE на уровне владельца обязан разрешать DISABLED каждому порту (не менять EnergyPortRules/PolicyFactory); FIXED допускает любой одиночный режим. Это необходимо для безопасного восстановления.
 - Политика создаётся один раз; bind один раз после создания зависимых контроллеров, без мира, открытия или уведомлений.
@@ -130,7 +130,7 @@ Capacity-only конструктор делегирует с FIXED пустым�
 - Public final: `getStoredEnergy`, `getEnergyCapacity`, `getEnergyPortMode`, `changeEnergyPortMode`, `getEnergyHandlerForSide`, `getEnergyHandlerAt`.
 - Protected final: `getEnergyComponent`, `getEnergyPortPolicy`, `getEnergyPortRules`, `getEnergyPortTopology`, `isEnergyRuntimeReady`, `getCurrentGameTime`, `resolveEnergyPort`, `onEnergyPortAvailabilityChanged`, `onEnergyPortEndpointChanged`, `bindEnergyPortOperations`.
 - Protected hooks: `onEnergyChanged()`, `isStructureReady()` (true), `isEnergyPortPhysicallyAvailable(EnergyPortPoint)` (ZERO offset), `onEnergyPortConfigurationChanged(EnergyPortId)`, `synchronizeEnergyTransferPorts()` (no-op), `validateRuntimeDependencies()`.
-- Private: `EnergyEndpointBinding`, `EnergyRuntimeParticipant`, `createEnergyPortHandlers`, `isEnergyPortAvailable`, `isEnergyPortExposed`, `isEnergyEndpointValid`, `getOrCreateEnergyEndpointHandler`, `revokeMovedEnergyEndpointBindings`, `collectExposedEnergyPorts`, `collectChangedEnergyPortPositions`, `synchronizeExposedEnergyPorts`, `handleEnergyChanged`, `handleEnergyPortConfigurationChanged`, `saveEnergyPorts`, `loadEnergyPorts`. Точные сигнатуры сверять с исходником при переносе.
+- FE-база делегирует participant, включая bind, validateRuntimeDependencies (super сохраняется), save/load. getCurrentGameTime остаётся на BE; hooks сохраняются и передаются как callbacks. Приватная инфраструктура портов, EnergyEndpointBinding, prepared/ready, события, dirty и сериализация находятся в самостоятельном участнике. Точные сигнатуры переносимых private-методов сверять с исходником.
 
 Nullable side/handler, unknown mode DISABLED, null pos запрещён. getCurrentGameTime и внешние изменения требуют готовности. Карты и mutable configuration не раскрывать.
 

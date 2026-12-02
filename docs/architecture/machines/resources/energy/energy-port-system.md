@@ -309,13 +309,66 @@ public final class EnergyEndpointHandler implements EnergyHandler {
 
 ## Целевой runtime и физические привязки
 
-В целевой архитектуре владелец общих FE-портов — AbstractEnergyMachineBlockEntity; общий жизненный цикл, facing и публикация инвалидации принадлежат AbstractMachineBlockEntity. Конструкторы, однократный bind, поля и API владельца — [energy-system.md](energy-system.md#целевой-контракт-общей-fe-базы); общий координатор — [machine-lifecycle.md](../../core/machine-lifecycle.md). Следующий раздел сохраняет полный целевой контракт runtime.
+В целевой архитектуре общие FE-порты находятся в самостоятельном EnergyRuntimeParticipant, которым владеет AbstractEnergyMachineBlockEntity; общий жизненный цикл, facing и публикация инвалидации принадлежат AbstractMachineBlockEntity. Конструкторы, однократный bind, поля и API владельца — [energy-system.md](energy-system.md#целевой-контракт-общей-fe-базы); общий координатор — [machine-lifecycle.md](../../core/machine-lifecycle.md). Следующий раздел сохраняет полный целевой контракт runtime.
+
+### EnergyRuntimeParticipant
+
+Самостоятельный public final класс в common.energy.runtime, реализует MachineRuntimeParticipant. FE-база владеет экземпляром и сохраняет свои делегаты; участник не знает о генераторе, контроллерах направлений, Push, редстоуне или игровом времени.
+
+```java
+public EnergyRuntimeParticipant(
+    @NonNull MachineRuntimeContext context,
+    long capacity,
+    @NonNull EnergyPortRules portRules,
+    @NonNull EnergyPortTopology portTopology,
+    @NonNull BooleanSupplier structureReady,
+    @NonNull Predicate<EnergyPortPoint> portPhysicallyAvailable,
+    @NonNull BiPredicate<EnergyPortId, WorldPortPoint> endpointPresent,
+    @NonNull Runnable onEnergyChanged,
+    @NonNull Consumer<EnergyPortId> onConfigurationChanged,
+    @NonNull Runnable synchronizeTransferPorts
+);
+
+private final MachineRuntimeContext context;
+private final EnergyComponent energy;
+private final EnergyPortRules portRules;
+private final EnergyPortTopology portTopology;
+private final EnergyPortPolicy portPolicy;
+private final @Nullable EnergyPortConfiguration portConfiguration;
+private @Nullable Map<EnergyPortId, EnergyPortHandler> portHandlers;
+private final Map<EnergyPortId, EnergyEndpointBinding> endpointBindings;
+private Map<EnergyPortId, WorldPortPoint> exposedPorts;
+private boolean runtimePrepared = false;
+```
+
+Все зависимости и callbacks обязательны, кроме явно nullable состояния; capacity и правила проверяются по существующим контрактам. Предикаты/callbacks final. Конструктор не обращается к миру, не вызывает hooks, не открывает runtime. Создаёт EnergyComponent с callback dirty и onEnergyChanged, единственную policy/configuration; множества ID rules/topology совпадают, CONFIGURABLE требует DISABLED. Одноразовый bind после создания специализированных контроллеров: null-карта — объявленные несвязанные порты, пустая — нет портов (bind запрещён), непустая — связаны; повторный bind ISE. validateRuntimeDependencies проверяет bind даже без серверного контекста. EnergyEndpointBinding — приватный вложенный класс участника.
+
+```java
+public @NonNull EnergyComponent getEnergyComponent();
+public @NonNull EnergyPortRules getPortRules();
+public @NonNull EnergyPortTopology getPortTopology();
+public @NonNull EnergyPortPolicy getPortPolicy();
+public boolean isRuntimeReady();
+public void bindPortOperations(@NonNull EnergyPortOperations operations);
+public void validateRuntimeDependencies();
+public @NonNull EnergyPortMode getPortMode(@NonNull EnergyPortId portId);
+public boolean changePortMode(@NonNull EnergyPortId portId, @NonNull EnergyPortMode newMode);
+public @NonNull Optional<WorldPortPoint> resolvePort(@NonNull EnergyPortId portId);
+public @Nullable EnergyHandler getHandlerForSide(@Nullable Direction side);
+public @Nullable EnergyHandler getHandlerAt(@NonNull BlockPos worldPos, @Nullable Direction side);
+public void onPortAvailabilityChanged();
+public void onPortEndpointChanged(@NonNull EnergyPortId portId);
+public void save(@NonNull ValueOutput output);
+public void load(@NonNull ValueInput input);
+```
+
+Плюс три метода MachineRuntimeParticipant. getHandlerForSide использует context.origin; resolvePort — текущие origin/facing. Не раскрывать mutable configuration, карты и снимки. Prepared использует runtimePrepared && context.serverContext; ready дополнительно context.runtimeOpen. Физический допуск требует context.ownerPresent и endpointPresent наряду с идентичностью binding и актуальной топологией. portPhysicallyAvailable/structureReady — внутренняя доступность передачи, не физическая идентичность. Обычная инвалидация через context.capabilityInvalidator, lifecycle через collector. Dirty и hooks в прежнем порядке; synchronizeTransferPorts делегирует специализированному уровню, не требует OPEN при подготовке/закрытии, не выполняет передачу. save/load охватывают energy и energy_ports тихо, без изменения форматов. [FE-база и bind](energy-system.md#конструирование-и-bind).
 
 <a id="a364-подготовка-vs-внешний-допуск"></a>
 
 ### Подготовка vs внешний допуск
 
-`private isEnergyRuntimePrepared() = prepared + hasServerContext`; `protected final isEnergyRuntimeReady() = prepared + isMachineRuntimeOpen`.
+В участнике private isRuntimePrepared = runtimePrepared && context.serverContext; public isRuntimeReady = prepared && context.runtimeOpen. FE-база сохраняет protected final isEnergyRuntimeReady() как делегат.
 
 | Состояние | prepared | ready |
 |---|---|---|
@@ -347,7 +400,7 @@ EnergyRuntimeParticipant:
 
 В целевой внутренней доступности вместо старого runtime-флага используется prepared; для внешней выдачи и validity — ready. isStructureReady и наличие известной точки с isEnergyPortPhysicallyAvailable остаются отдельными условиями внутренней доступности, а режим проверяет policy. По умолчанию физически доступны точки с localOffset == BlockPos.ZERO по значению. Не изменять запас или конфигурацию при изменении ориентации.
 
-При обычных событиях сохраняются инварианты фактического изменения режима, адресного отзыва, согласования распределителя вне FE-транзакций и раздельных dirty/визуальных уведомлений. Точный контракт callback этапа 9 приведён в [generator-system.md](../../generators/generator-system.md#согласование-портов-и-внешние-эффекты); в целевом контракте владелец — FE-база, transfer sync делегируется специализированному hook, сборщик и публикация — общему механизму. Точный helper и границы ошибок обычных ресурсных событий остаются открытыми. Смена доступности не обещает rollback уже начатой передачи.
+При обычных событиях сохраняются инварианты фактического изменения режима, адресного отзыва, согласования распределителя вне FE-транзакций и раздельных dirty/визуальных уведомлений. Точный контракт callback этапа 9 приведён в [generator-system.md](../../generators/generator-system.md#согласование-портов-и-внешние-эффекты); в целевом контракте инфраструктура — самостоятельный FE-участник, FE-база владеет им, transfer sync делегируется специализированному hook, публикация — общему контексту. Границы ошибок обычных FE-событий в ранее не определённой части остаются открытыми. Смена доступности не обещает rollback уже начатой передачи.
 
 <a id="поясняющий-сценарий-из-подробного-a3"></a>
 
