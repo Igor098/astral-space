@@ -1,6 +1,6 @@
 # A.7 — ItemPortHandler
 
-**Статус:** согласовано владельцем («окей. Тогда так и сделаем, как в fluid»); ревью тематического коммита впереди.
+**Статус:** согласовано владельцем («окей. Тогда так и сделаем, как в fluid»); коммит [451085d](https://github.com/Igor098/astral-space/commit/451085dadf39191ecf3b9a6a67f422033d51bc17) просмотрен владельцем («посмотрел»).
 
 [Канонический контракт](../../../architecture/machines/resources/item/item-port-system.md#itemporthandler). Статическая сверка [FluidPortHandler](https://github.com/Igor098/astral-space/blob/d4dd363f17efd130c4faab2f258a61b0b04a990f/src/main/java/ru/greatdragonx/astralspace/common/fluid/port/FluidPortHandler.java), [ResourceHandler](https://github.com/neoforged/NeoForge/blob/bef35d56255d4cb4a3aa58e1f4c27b41c61d3000/src/main/java/net/neoforged/neoforge/transfer/ResourceHandler.java), [TransferPreconditions](https://github.com/neoforged/NeoForge/blob/bef35d56255d4cb4a3aa58e1f4c27b41c61d3000/src/main/java/net/neoforged/neoforge/transfer/TransferPreconditions.java), [ItemResource](https://github.com/neoforged/NeoForge/blob/bef35d56255d4cb4a3aa58e1f4c27b41c61d3000/src/main/java/net/neoforged/neoforge/transfer/item/ItemResource.java), ранее согласованных Item-контрактов. Сверена ревизия исходников NeoForge, ранее использованная для аудита целевой 21.11.45; Maven sources JAR побайтово не подтверждён, компиляции не было.
 
