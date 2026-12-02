@@ -167,7 +167,7 @@ public record EnergyPortPoint(
     @NonNull BlockPos localOffset,
     @NonNull Direction localOutwardFace
 ) {}
-// Вложенный record EnergyPortTopology:
+// Текущий код: вложенный record EnergyPortTopology; целевой общий тип — см. ниже:
 public record WorldPortPoint(
     @NonNull BlockPos worldPos,
     @NonNull Direction outwardFace
@@ -178,11 +178,13 @@ public record WorldPortPoint(
 - EnergyPortPoint содержит логический ID и локальные целочисленные координаты относительно NORTH; допускаются ZERO, отрицательные координаты, ненулевой Y и все шесть внешних граней. Сам record не проверяет уникальность в топологии.
 - WorldPortPoint описывает исключительно физическую пару мировых позиции и внешней грани; ID в нём нет. Сравнение record по значениям всех компонентов. Совпадение геометрии не доказывает актуальность привязки или принадлежность хэтча.
 
+Целевой контракт переносит вложенный EnergyPortTopology.WorldPortPoint в самостоятельный [WorldPortPoint](../../core/machine-lifecycle.md#worldportpoint) пакета common.machine. Сигнатуры resolvePort и потребители FE используют общий тип после миграции; поведение, геометрия, валидация и инварианты не изменяются. В текущих Java-исходниках и исторических разделах сохраняется вложенный тип до реализации; обновить импорты и выполнить FE-регрессию.
+
 ### EnergyPortTopology
 
 ```java
 public record EnergyPortTopology(@NonNull List<EnergyPortPoint> points) {
-    // Вложенный WorldPortPoint описан выше.
+    // В текущем коде вложенный WorldPortPoint; целевой тип — common.machine.WorldPortPoint.
     public @NonNull @Unmodifiable List<EnergyPortId> portIds();
     public @NonNull Optional<WorldPortPoint> resolvePort(
         @NonNull EnergyPortId portId,

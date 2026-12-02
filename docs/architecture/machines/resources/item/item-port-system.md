@@ -7,7 +7,7 @@
 
 ## Назначение и границы
 
-Каноническая техническая спецификация компонентов портов из [предметной архитектуры](item-system.md#целевая-архитектура-предметной-подсистемы). Переиспользуются принципы [FE-портов](../energy/energy-port-system.md), но Item-контракты самостоятельны. Сигнатуры ниже — согласованный API, не компилируемая реализация. Порядок жизненного цикла — [machine-lifecycle.md](../../core/machine-lifecycle.md); [Предметное хранилище](item-storage-system.md) спроектировано; маршрутизация и оба обработчика спроектированы; топология, Item-runtime и интеграция ещё проектируются. Не выводить из аналогии с FE новые методы или гарантии.
+Каноническая техническая спецификация компонентов портов из [предметной архитектуры](item-system.md#целевая-архитектура-предметной-подсистемы). Переиспользуются принципы [FE-портов](../energy/energy-port-system.md), но Item-контракты самостоятельны. Сигнатуры ниже — согласованный API, не компилируемая реализация. Порядок жизненного цикла — [machine-lifecycle.md](../../core/machine-lifecycle.md); [Предметное хранилище](item-storage-system.md) спроектировано; маршрутизация и оба обработчика спроектированы; топология и Item-runtime спроектированы; NBT и интеграция ещё проектируются. Не выводить из аналогии с FE новые методы или гарантии.
 
 <a id="a41-itemportid-и-itemportmode"></a>
 
@@ -81,7 +81,7 @@ public interface ItemPortPolicy {
 - getMode не зависит от доступности; неизвестный ID → DISABLED; isAvailable/canChangeMode → false. Null всех обязательных аргументов NPE.
 - isAvailable независимо от режима (DISABLED может быть физически доступен). canChangeMode независимо от доступности: FIXED всегда false, CONFIGURABLE membership, включая текущий режим.
 - Default-методы после проверки ID используют `isAvailable && getMode().allowsInsert/allowsExtract` с коротким замыканием. Политика не мутирует настройки, не передаёт ресурсы, не выбирает маршрут, не владеет миром/runtime/инвалидацией. Проверять динамически при каждой операции, не кешировать разрешения.
-- Нет hasPort/allowsService/универсального ResourcePortPolicy. Предикат доступности использует подготовленность Item-runtime, не исключительно OPEN; внешний endpoint проверяет полный допуск по [общему lifecycle](../../core/machine-lifecycle.md). Точный предикат доступности Item-runtime ещё открыт.
+- Нет hasPort/allowsService/универсального ResourcePortPolicy. Предикат доступности использует подготовленность Item-runtime, не исключительно OPEN; внешний endpoint проверяет полный допуск по [общему lifecycle](../../core/machine-lifecycle.md). Предикат определён в [сборке владельца](#сборка-владельца-и-item-runtime).
 
 <a id="a44-itemportconfiguration"></a>
 
@@ -116,7 +116,7 @@ changeMode:
 4. Записать новый режим.
 5. Синхронно вызвать адресный callback ровно один раз после записи, затем true.
 
-При исключении callback проброс, режим остаётся записан, автоматический откат/повтор отсутствуют. Обработка несогласованности инфраструктуры — владелец; точные реакции Item-runtime ещё открыты. Недоступность не запрещает допустимое изменение на уровне конфигурации (владелец проверяет runtime). Известный политике, но отсутствующий в карте ID можно добавить; установка ему DISABLED — no-op. Неизвестный политике ID отклоняется.
+При исключении callback проброс, режим остаётся записан, автоматический откат/повтор отсутствуют. Обработка несогласованности инфраструктуры — владелец; реакции определены в [контракте событий](#обычные-события-и-ошибки-callbacks). Недоступность не запрещает допустимое изменение на уровне конфигурации (владелец проверяет runtime). Известный политике, но отсутствующий в карте ID можно добавить; установка ему DISABLED — no-op. Неизвестный политике ID отклоняется.
 
 restoreModes:
 
@@ -202,7 +202,7 @@ public record ItemPortRoute(
 - Конструктор не удаляет повторы и не проверяет существование ID, роли слотов или допустимые режимы. Семантическая проверка принадлежит [ItemPortRoutingValidator](#itemportroutingvalidator). Один входной слот может одновременно присутствовать в inputSlots и serviceSlots.
 - Стандартные accessors, equals, hashCode и toString record; равенство учитывает содержимое и порядок списков. Дополнительные методы, поля и зависимости от хранилища/политики не нужны.
 - Маршрут не хранит предметы, не определяет текущий режим или доступность, не разрешает внутренние индексы и не выполняет передачу. Порядок внешних индексов и живые проверки принадлежат логическому обработчику.
-- Для Coal маршрут каждого из пяти Item-портов содержит один ID топливного слота в inputSlots и serviceSlots, outputSlots пуст. Конкретная сборка владельца остаётся предметом интеграции.
+- Для Coal маршрут каждого из пяти Item-портов содержит один ID топливного слота в inputSlots и serviceSlots, outputSlots пуст. Сборка владельца определена ниже; интеграция топлива и GUI ещё открыта.
 
 ## ItemPortRouting
 
@@ -332,7 +332,7 @@ public final class ItemPortHandler implements ResourceHandler<ItemResource> {
 
 **Без индекса.** Наследовать стандартные ResourceHandler.insert(resource, amount, transaction) и extract(resource, amount, transaction). Они проверяют непустой ресурс и неотрицательное количество, обходят внешние индексы в фиксированном порядке объединения, передают оставшееся количество индексной операции и останавливаются при выполнении запроса или исчерпании индексов. Не делегировать агрегатный вызов всему storage. Порядок обхода не пересортировывается по активному списку: общие INPUT/SERVICE-слоты сохраняют позицию первого появления. Живая проверка выполняется каждой индексной операцией; для amount=0 непустой обработчик может посетить первый индекс, но не обращается к storage/политике. У стандартных агрегатных методов нет отдельной проверки transaction на null при size()=0; не переопределять их только ради этой проверки. Активный корректный контекст текущего потока — предусловие вызывающего кода. Никаких собственных root/nested транзакций, commit/rollback, снимков, прямого set или уведомлений; исключения делегатов не преобразовывать в 0.
 
-**Границы.** ItemPortHandler не знает о мире, физической позиции, runtime, NBT и capability-кеше. Не выдавать raw storage или сам логический обработчик наружу в обход физической обёртки. Физический допуск, внешняя видимость, предоставление capability и инвалидация определены ниже в [ItemEndpointHandler](#itemendpointhandler); точная сборка владельца ещё проектируется. Дополнительные публичные методы не нужны.
+**Границы.** ItemPortHandler не знает о мире, физической позиции, runtime, NBT и capability-кеше. Не выдавать raw storage или сам логический обработчик наружу в обход физической обёртки. Физический допуск, внешняя видимость, предоставление capability и инвалидация определены ниже в [ItemEndpointHandler](#itemendpointhandler); сборка определена ниже. Дополнительные публичные методы не нужны.
 
 ## ItemEndpointHandler
 
@@ -384,7 +384,7 @@ Int-методы и агрегатные insert/extract наследовать �
 
 ### Физическая действительность и предоставление capability
 
-Разделять действительность привязки и доступность передачи. По аналогу FE validity, формируемая владельцем, проверяет готовность Item-runtime и общий внешний допуск, идентичность конкретной записи binding в карте (==), действительный серверный контекст, наличие загруженного чанка владельца, идентичность BE и равенство исходной мировой точки текущей по позиции и outwardFace. Не загружать чанки принудительно, не мутировать карты при проверке. Для удалённых точек специализированный владелец подтверждает принадлежность физического endpoint. Точные типы топологии, API владельца, условия prepared/ready и сборка участника определяются отдельно.
+Разделять действительность привязки и доступность передачи. По аналогу FE validity, формируемая владельцем, проверяет готовность Item-runtime и общий внешний допуск, идентичность конкретной записи binding в карте (==), действительный серверный контекст, наличие загруженного чанка владельца, идентичность BE и равенство исходной мировой точки текущей по позиции и outwardFace. Не загружать чанки принудительно, не мутировать карты при проверке. Для удалённых точек специализированный владелец подтверждает принадлежность физического endpoint. Точные типы топологии, API владельца, условия prepared/ready и сборка участника определены ниже.
 
 DISABLED сам по себе не отзывает binding и не делает физически действительную ссылку недействительной. Удерживаемая ссылка с true validity сохраняет логические индексы и прямые чтения даже при DISABLED или временной недоступности передачи, пока сохранён физический допуск; живая policy блокирует передачу. Если отсутствует сам физический допуск, действуют нейтральные результаты выше. Новая выдача capability требует ready, конкретной стороны, соответствующей физической точки и разрешения передачи по живой policy (allowsInsert или allowsExtract); иначе null. Выдавать только физический endpoint, не raw storage и не логический handler напрямую.
 
@@ -401,10 +401,149 @@ DISABLED сам по себе не отзывает binding и не делает
 | Перенос или физическая замена | Отозвана окончательно | Новая привязка при разрешении | Затронутые предоставляемые позиции, включая явную замену |
 | Закрытие runtime | Отозвана окончательно | Нет | Старые предоставляемые позиции |
 
-Поскольку ItemPortHandler не меняет индексы и чтения при смене режима, INPUT↔SERVICE не требует отдельной инвалидации. Не инвалидировать только из-за изменения содержимого или режима без изменения предоставления. При повороте сохранять равные мировые точки (например, TOP/BOTTOM Coal), отзывать переместившиеся даже при отключении. Позиции для общей публикации собирать по контракту [lifecycle](../../core/machine-lifecycle.md); не дублировать алгоритм. Инвалидация кеша не заменяет живую проверку удерживаемой ссылки. Точная сборка топологии, runtime и обработка ошибок обычных callbacks остаются открытыми.
+Поскольку ItemPortHandler не меняет индексы и чтения при смене режима, INPUT↔SERVICE не требует отдельной инвалидации. Не инвалидировать только из-за изменения содержимого или режима без изменения предоставления. При повороте сохранять равные мировые точки (например, TOP/BOTTOM Coal), отзывать переместившиеся даже при отключении. Позиции для общей публикации собирать по контракту [lifecycle](../../core/machine-lifecycle.md); не дублировать алгоритм. Инвалидация кеша не заменяет живую проверку удерживаемой ссылки. Сборка топологии, runtime и обработка ошибок обычных callbacks определены ниже.
+
+## ItemPortPoint и ItemPortTopology
+
+Топология — чистая геометрия, отдельная от правил, хранилища и runtime. Пакет `ru.greatdragonx.astralspace.common.item.port`. Мировой результат — общий [WorldPortPoint](../../core/machine-lifecycle.md#worldportpoint) из common.machine, не вложенный Item-тип.
+
+```java
+public record ItemPortPoint(
+    @NonNull ItemPortId portId,
+    @NonNull BlockPos localOffset,
+    @NonNull Direction localOutwardFace
+) {}
+
+public record ItemPortTopology(@NonNull List<ItemPortPoint> points) {
+    public @NonNull @Unmodifiable List<ItemPortId> portIds();
+
+    public @NonNull Optional<WorldPortPoint> resolvePort(
+        @NonNull ItemPortId portId,
+        @NonNull BlockPos origin,
+        @NonNull Direction facing
+    );
+
+    public @NonNull Optional<ItemPortId> findPort(
+        @NonNull BlockPos worldPos,
+        @NonNull Direction outwardFace,
+        @NonNull BlockPos origin,
+        @NonNull Direction facing
+    );
+}
+```
+
+- ItemPortPoint проверяет все аргументы на null (NPE), сохраняет localOffset.immutable(); локальная ориентация NORTH, любые целочисленные смещения и все шесть граней допустимы.
+- ItemPortTopology использует List.copyOf, допускает пустой список; null списка/элемента — NPE. Дубликат ID по equals или пары offset/face — IAE. Порядок объявления сохраняется, portIds() возвращает неизменяемый список. Уникальность проверяется только внутри Item; совпадение с точкой другого ресурса допустимо.
+- resolvePort и findPort валидируют все обязательные аргументы до поиска, даже при пустой топологии; null — NPE, вертикальный facing — IAE. Неизвестный ID или отсутствие точного совпадения позиции и грани — Optional.empty(). Мировая позиция относится к блоку порта, не соседу. Никакого кеша преобразования, доступа к миру или проверки policy.
+- Поворот относительно NORTH: NORTH (x,y,z), EAST (-z,y,x), SOUTH (-x,y,-z), WEST (z,y,-x); прибавить origin. Горизонтальные грани соответственно без изменения, clockwise, opposite, counterclockwise; UP/DOWN неизменны. Алгоритмы аналогичны FE; generic-топологию не вводить.
+
+## Сборка владельца и Item-runtime
+
+Владелец первого предметного контура — CoalGeneratorBlockEntity. Общая FE-база и общая генераторная база не знают о предметах. AbstractItemMachineBlockEntity и ItemRuntimeManager не вводить до появления реальных повторяющихся сценариев.
+
+```java
+private final MachineItemStorage itemStorage;
+private final ItemPortRules itemPortRules;
+private final ItemPortTopology itemPortTopology;
+private final ItemPortRouting itemPortRouting;
+private final ItemPortPolicy itemPortPolicy;
+private final @Nullable ItemPortConfiguration itemPortConfiguration;
+private final Map<ItemPortId, ItemPortHandler> itemPortHandlers;
+private final Map<ItemPortId, ItemEndpointBinding> itemEndpointBindings;
+private Map<ItemPortId, WorldPortPoint> exposedItemPorts;
+private boolean itemRuntimePrepared = false;
+```
+
+Обязательные зависимости не null. При сборке множества ID правил, маршрутизации и топологии полностью совпадают; CONFIGURABLE требует DISABLED у каждого порта, нарушение — IAE. Согласовать определения слотов и маршруты через ItemPortRoutingValidator; конфигурация null только для FIXED. Создать хранилище, правила, топологию, маршрутизацию, конфигурацию/политику и один логический handler на каждый ID; логическая карта неизменяема, bindings — приватная изменяемая карта, исходно пустая, exposed — исходно пустой неизменяемый снимок. Дополнительный bindOperations не нужен. Регистрировать ItemRuntimeParticipant только после инициализации предметных зависимостей.
+
+### Подготовка и внешний допуск
+
+```java
+private boolean isItemRuntimePrepared();
+private boolean isItemRuntimeReady();
+```
+
+Prepared = itemRuntimePrepared && hasServerContext(); Ready = isItemRuntimePrepared() && isMachineRuntimeOpen(). Внутренний предикат доступности использует prepared, готовность структуры, известную физическую точку и физическую доступность; режим проверяет policy. Для одноблочного Coal допустимы точки с ZERO offset. Для внешней выдачи, validity и изменения настройки требуется ready.
+
+| Состояние при серверном контексте | Prepared | Ready |
+|---|---|---|
+| CLOSED | false | false |
+| OPENING после подготовки Item | true | false |
+| OPEN | true | true |
+| Согласование поворота | true | false |
+| CLOSING до Item.close | true | false |
+| После Item.close | false | false |
+
+### Участник жизненного цикла
+
+```java
+private final class ItemRuntimeParticipant implements MachineRuntimeParticipant {
+    @Override public void open(@NonNull Consumer<BlockPos> capabilityChanges);
+    @Override public void close(@NonNull Consumer<BlockPos> capabilityChanges);
+    @Override public void onFacingChanged(
+        @NonNull Direction previousFacing,
+        @NonNull Direction currentFacing,
+        @NonNull Consumer<BlockPos> capabilityChanges
+    );
+}
+```
+
+- open: установить prepared, вычислить снимок предоставляемых точек, сообщить позиции collector. Без самостоятельной публикации в мир.
+- close: снять prepared, сообщить старые предоставляемые позиции, очистить bindings и snapshot. Продолжить очистку при исключении одного шага; передать первичное/suppressed координатору по общему lifecycle. Не очищать предметы, конфигурацию и логические handlers.
+- onFacingChanged: BlockState уже обновлён; отозвать bindings без равной текущей мировой точки (даже отключённые), сохранить остальные, согласовать snapshot и сообщить позиции. Не снимать prepared.
+- Снимок строится по rules и живому allowsInsert || allowsExtract, не по запасу и не по наличию созданной привязки. Для разрешённого порта отсутствие ожидаемой геометрии — нарушение инварианта (ISE). Сравнивать старую и новую точки по значениям; сообщать появление, исчезновение, перенос, смену грани и явную замену по [общему lifecycle](../../core/machine-lifecycle.md#поворот-и-централизованная-инвалидация). Дедупликация по BlockPos; не дублировать общий алгоритм публикации. Item не требует согласования контроллеров передачи.
+
+### API владельца и физические привязки
+
+```java
+public @NonNull ItemPortMode getItemPortMode(@NonNull ItemPortId portId);
+public boolean changeItemPortMode(@NonNull ItemPortId portId, @NonNull ItemPortMode newMode);
+public @Nullable ResourceHandler<ItemResource> getItemHandlerForSide(@Nullable Direction side);
+public @Nullable ResourceHandler<ItemResource> getItemHandlerAt(
+    @NonNull BlockPos worldPos, @Nullable Direction side
+);
+
+private final class ItemEndpointBinding {
+    private final ItemPortId portId;
+    private final WorldPortPoint worldPoint;
+    private final ItemEndpointHandler handler;
+}
+```
+
+Чтение режима через policy не требует OPEN. Изменение требует ready и конфигурируемой политики; обязательные аргументы проверяются на null, фактическое изменение определяется контрактом ItemPortConfiguration. getItemHandlerForSide делегирует getItemHandlerAt(getBlockPos(), side). Проверить worldPos на null, ready, side, обратный поиск в топологии и живое предоставление. Штатный отказ — null. При успехе переиспользовать binding с равной мировой точкой либо создать новый с логическим delegate (отсутствие ожидаемого handler — ISE). Само создание binding не инвалидирует мир.
+
+BooleanSupplier физического обработчика замыкает конкретный binding; проверка `itemEndpointBindings.get(binding.portId) == binding` обязательна наряду с остальными проверками [ItemEndpointHandler](#itemendpointhandler). Удаление/замена записи навсегда отзывает старую ссылку. Не смешивать идентичность binding с равенством WorldPortPoint.
+
+Регистрация на конкретном BE type:
+
+```java
+event.registerBlockEntity(
+    Capabilities.Item.BLOCK,
+    EnergyBlockEntities.COAL_GENERATOR_BLOCK_ENTITY.get(),
+    CoalGeneratorBlockEntity::getItemHandlerForSide
+);
+```
+
+### Обычные события и ошибки callbacks
+
+```java
+private void handleItemChanged();
+private void handleItemPortConfigurationChanged(@NonNull ItemPortId portId);
+private void onItemPortAvailabilityChanged();
+private void onItemPortEndpointChanged(@NonNull ItemPortId portId);
+```
+
+| Событие | Dirty | Согласование предоставления |
+|---|---|---|
+| Подтверждённое изменение предметов | Да | Нет |
+| Фактическое изменение режима | Да | Да |
+| Изменение доступности | Не обязательно | Да |
+| Замена физической точки | Не обязательно | Да, с отзывом binding |
+
+Учитывать root commit хранилища; одинаковый режим не вызывает callback. При явной замене отозвать binding даже при той же геометрии; сообщить затронутые предоставляемые позиции. Обычные события используют локальный сборщик и общую публикацию AbstractMachineBlockEntity, без самостоятельной lifecycle-публикации. Сначала отметить изменённое постоянное состояние setChanged(), затем согласовать новый snapshot; сохранить успешно вычисленный snapshot до публикации инвалидации. При ошибке вычисления сохранить прежний snapshot для последующего контролируемого согласования. Исключения не подавлять; записанный режим или подтверждённое изменение предметов не откатываются автоматически. Не обещать автоматический повтор, rollback инфраструктуры или изменение FE-контракта. Визуальные и клиентские эффекты определяются отдельно при интеграции Coal.
 
 ## Границы дальнейшей интеграции и проверки
 
-- Четырнадцать компонентов портов и четыре компонента [хранилища](item-storage-system.md) спроектированы: все 18 исходных компонентов [предметной архитектуры](item-system.md#целевая-архитектура-предметной-подсистемы). Топология, сборка владельца, подготовленность Item-runtime, обычные ресурсные события и NBT ещё проектируются; Java-реализация впереди.
+- Четырнадцать компонентов портов и четыре компонента [хранилища](item-storage-system.md) спроектированы: все 18 исходных компонентов [предметной архитектуры](item-system.md#целевая-архитектура-предметной-подсистемы). Дополнительно спроектированы ItemPortPoint, ItemPortTopology и общий WorldPortPoint, сборка владельца и Item-runtime; NBT и конкретная интеграция ещё открыты, Java-реализация впереди.
 - В [Coal Generator Mk I](../../generators/coal-generator-mk1.md) разрешены INPUT/SERVICE/DISABLED, не OUTPUT; это ограничение конкретной машины, не универсальная семантика ItemPortMode.
 - Предусмотрены девять независимых JUnit 5 классов в common/item/port, 196 проектных сценариев и обязательная регрессия энергетических аналогов. Полная матрица — [матрица Item-портов](../../test-matrix.md#a4--девять-item-компонентов). Происхождение ID — [сохранённая матрица PR #8](https://github.com/Igor098/astral-space/blob/9cd0bcfc6568d950b60d207339ebf0f98db9c665/docs/architecture/machines/coal-stage10-test-matrix.md). Наличие спецификации не означает наличия Java-кода, тестов или нового результата их выполнения.
