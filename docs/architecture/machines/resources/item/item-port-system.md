@@ -1,13 +1,13 @@
 # Предметные порты (Item)
 
-**Статус:** технические контракты двенадцати компонентов Item-портов спроектированы; Java-реализация и тесты впереди.  
-**Область:** common/item/port: идентичность, режимы, правила, политики, конфигурация, фабрика и маршрутизация.  
+**Статус:** технические контракты тринадцати компонентов Item-портов спроектированы; Java-реализация и тесты впереди.  
+**Область:** common/item/port: идентичность, режимы, правила, политики, конфигурация, фабрика, маршрутизация и логический обработчик.  
 **Связанные решения:** [AS-MACHINE-030](../../decisions/AS-MACHINE-030.md), [AS-MACHINE-029](../../decisions/AS-MACHINE-029.md), [AS-MACHINE-024](../../decisions/AS-MACHINE-024.md).  
 **Источник:** [сохранённое решение PR #8, 9cd0bcf](https://github.com/Igor098/astral-space/blob/9cd0bcfc6568d950b60d207339ebf0f98db9c665/docs/architecture/machines/decisions/AS-MACHINE-030.md) и сохранённая техническая спецификация.
 
 ## Назначение и границы
 
-Каноническая техническая спецификация компонентов портов из [предметной архитектуры](item-system.md#целевая-архитектура-предметной-подсистемы). Переиспользуются принципы [FE-портов](../energy/energy-port-system.md), но Item-контракты самостоятельны. Сигнатуры ниже — согласованный API, не компилируемая реализация. Порядок жизненного цикла — [machine-lifecycle.md](../../core/machine-lifecycle.md); [Предметное хранилище](item-storage-system.md) спроектировано; маршрутизация спроектирована; обработчики, Item-runtime и физическая интеграция ещё проектируются. Не выводить из аналогии с FE новые методы или гарантии.
+Каноническая техническая спецификация компонентов портов из [предметной архитектуры](item-system.md#целевая-архитектура-предметной-подсистемы). Переиспользуются принципы [FE-портов](../energy/energy-port-system.md), но Item-контракты самостоятельны. Сигнатуры ниже — согласованный API, не компилируемая реализация. Порядок жизненного цикла — [machine-lifecycle.md](../../core/machine-lifecycle.md); [Предметное хранилище](item-storage-system.md) спроектировано; маршрутизация и логический обработчик спроектированы; физический обработчик, Item-runtime и интеграция ещё проектируются. Не выводить из аналогии с FE новые методы или гарантии.
 
 <a id="a41-itemportid-и-itemportmode"></a>
 
@@ -277,8 +277,65 @@ Null обязательного аргумента, ключа/значения 
 
 Для Coal пять зарегистрированных портов имеют allowedModes INPUT/SERVICE/DISABLED, inputSlots и serviceSlots содержат один и тот же ID топливного слота, outputSlots пуст. Четыре порта с defaultMode DISABLED всё равно имеют оба разрешённых маршрута; FRONT отсутствует в правилах и карте. Конкретный код интеграции остаётся открытым.
 
+## ItemPortHandler
+
+Логический предметный обработчик одного порта. Пакет `ru.greatdragonx.astralspace.common.item.port`. Основа — [FluidPortHandler](https://github.com/Igor098/astral-space/blob/d4dd363f17efd130c4faab2f258a61b0b04a990f/src/main/java/ru/greatdragonx/astralspace/common/fluid/port/FluidPortHandler.java); платформенный контракт — [ResourceHandler](https://github.com/neoforged/NeoForge/blob/bef35d56255d4cb4a3aa58e1f4c27b41c61d3000/src/main/java/net/neoforged/neoforge/transfer/ResourceHandler.java). Стабильное сопоставление внешних индексов с внутренними слотами, прямые чтения и динамические ограничения передачи сохраняются по аналогии с Fluid. Не смешивать логическую маршрутизацию с физической привязкой.
+
+```java
+public final class ItemPortHandler implements ResourceHandler<ItemResource> {
+    private final ItemPortId portId;
+    private final ItemPortPolicy policy;
+    private final MachineItemStorage storage;
+    private final ItemPortRoute route;
+    private final List<ItemSlotId> slotIds;
+    private final int[] slotIndices;
+
+    public ItemPortHandler(
+        @NonNull ItemPortId portId,
+        @NonNull ItemPortPolicy policy,
+        @NonNull ItemPortRouting routing,
+        @NonNull MachineItemStorage storage
+    );
+
+    @Override public int size();
+    @Override public ItemResource getResource(int index);
+    @Override public long getAmountAsLong(int index);
+    @Override public long getCapacityAsLong(int index, @NonNull ItemResource resource);
+    @Override public boolean isValid(int index, @NonNull ItemResource resource);
+    @Override public int insert(
+        int index, @NonNull ItemResource resource, int amount,
+        @NonNull TransactionContext transaction
+    );
+    @Override public int extract(
+        int index, @NonNull ItemResource resource, int amount,
+        @NonNull TransactionContext transaction
+    );
+}
+```
+
+**Создание и индексы.** Все аргументы обязательны; null → NullPointerException. Найти маршрут по portId через routing.findRoute; отсутствующий маршрут → IllegalArgumentException. Собрать объединение inputSlots, outputSlots, serviceSlots в этом порядке через LinkedHashSet, исключая повторы с сохранением первого появления, и сохранить неизменяемый список (List.copyOf). Каждый ID разрешить через storage.findSlotIndex в соответствующий внутренний индекс; неизвестный ID → IllegalArgumentException. Массив не выдаётся наружу и после создания не изменяется. Пустой зарегистрированный маршрут допустим. Routing не сохраняется в полях. Конструктор не запрашивает текущий режим, доступность, фильтры или содержимое; согласованность экземпляров правил, маршрутизации и storage обеспечивает владелец, без дополнительных getters. Смена режима, содержимого и доступности не пересобирает индексы.
+
+Пример: inputSlots=[ore, coal], outputSlots=[result], serviceSlots=[coal]; внешние индексы 0=ore, 1=coal, 2=result. При внутреннем порядке [result, upgrade, coal, ore] массив slotIndices=[3, 2, 0]. upgrade вообще не представлен этим портом. Для Coal INPUT/SERVICE ведут в один и тот же слот, size()=1 независимо от логического режима.
+
+**Чтения.** size() возвращает число уникальных слотов всех списков маршрута, не число активных слотов. getResource, getAmountAsLong, getCapacityAsLong, isValid напрямую делегируют соответствующему внутреннему индексу. Не проверять policy.isAvailable/getMode при чтениях; не скрывать неактивные маршруты, не подменять реальные ресурс/количество/вместимость на EMPTY/0 из-за режима или доступности. Это относится к логическому обработчику, не к внешней capability. isValid — фильтр слота, не разрешение на вставку; результат может быть true в OUTPUT, SERVICE или DISABLED. Для корректного индекса EMPTY в isValid → false, в getCapacityAsLong — общий hint вместимости по контракту storage. Не добавлять собственных фильтров/проверок вместимости и не кешировать их результаты. Некорректный внешний индекс (включая isValid) → IndexOutOfBoundsException; null ресурса в чтениях с корректным индексом → NullPointerException. Встроенные int-методы чтения количества/вместимости не переопределять.
+
+**Передача.** Для индексной операции проверить внешний индекс, обязательные аргументы (ресурс и транзакция), непустой ресурс и неотрицательное количество (TransferPreconditions.checkNonEmptyNonNegative). Некорректный индекс → IndexOutOfBoundsException, null → NullPointerException, пустой ресурс/отрицательное количество → IllegalArgumentException, включая запрещённый режим и нулевой запрос. После проверок amount=0 возвращает 0 без обращения к политике и storage. При нескольких ошибках отдельный приоритет между всеми ошибками не гарантируется. Для положительного количества проверить isAvailable(portId), при false вернуть 0, иначе получить getMode(portId) один раз и выбрать разрешение по таблице.
+
+| Текущий режим | Вставка | Извлечение |
+|---|---|---|
+| INPUT | Только ID из inputSlots | Нет |
+| OUTPUT | Нет | Только ID из outputSlots |
+| SERVICE | Нет | Только ID из serviceSlots |
+| DISABLED | Нет | Нет |
+
+Проверка по ID соответствующего внешнего индекса, не по роли или порядку слотов. Не кешировать разрешения и не запрашивать getMode повторно через allowsInsert/allowsExtract. Запрещённая операция → 0 без обращения к storage. Разрешённая → соответствующий индексный insert/extract в storage с исходными resource, amount и TransactionContext. Вернуть фактическое количество; частичные операции допустимы. Не выполнять дополнительные проверки фильтра, совместимости ресурса, вместимости или количества сверх требований API; storage отвечает за них. В частности, извлечение ранее сохранённого ресурса не зависит от текущего фильтра вставки.
+
+**Без индекса.** Наследовать стандартные ResourceHandler.insert(resource, amount, transaction) и extract(resource, amount, transaction). Они проверяют непустой ресурс и неотрицательное количество, обходят внешние индексы в фиксированном порядке объединения, передают оставшееся количество индексной операции и останавливаются при выполнении запроса или исчерпании индексов. Не делегировать агрегатный вызов всему storage. Порядок обхода не пересортировывается по активному списку: общие INPUT/SERVICE-слоты сохраняют позицию первого появления. Живая проверка выполняется каждой индексной операцией; для amount=0 непустой обработчик может посетить первый индекс, но не обращается к storage/политике. У стандартных агрегатных методов нет отдельной проверки transaction на null при size()=0; не переопределять их только ради этой проверки. Активный корректный контекст текущего потока — предусловие вызывающего кода. Никаких собственных root/nested транзакций, commit/rollback, снимков, прямого set или уведомлений; исключения делегатов не преобразовывать в 0.
+
+**Границы.** ItemPortHandler не знает о мире, физической позиции, runtime, NBT и capability-кеше. Не выдавать raw storage или сам логический обработчик наружу в обход физической обёртки. Точный контракт ItemEndpointHandler, видимость при отсутствии физического допуска, предоставление capability и политика инвалидации при смене режимов остаются предметом физического контура. Дополнительные публичные методы не нужны.
+
 ## Границы дальнейшей интеграции и проверки
 
-- Двенадцать компонентов портов и четыре компонента [хранилища](item-storage-system.md) спроектированы; оставшиеся два компонента — предварительное направление [предметной архитектуры](item-system.md#целевая-архитектура-предметной-подсистемы). Контракты владельца, подготовленности Item-runtime, обычных ресурсных событий, физических endpoints и NBT не считаются утверждёнными реализациями.
+- Тринадцать компонентов портов и четыре компонента [хранилища](item-storage-system.md) спроектированы; оставшийся ItemEndpointHandler — предварительное направление [предметной архитектуры](item-system.md#целевая-архитектура-предметной-подсистемы). Контракты владельца, подготовленности Item-runtime, обычных ресурсных событий, физических endpoints и NBT не считаются утверждёнными реализациями.
 - В [Coal Generator Mk I](../../generators/coal-generator-mk1.md) разрешены INPUT/SERVICE/DISABLED, не OUTPUT; это ограничение конкретной машины, не универсальная семантика ItemPortMode.
 - Предусмотрены девять независимых JUnit 5 классов в common/item/port, 196 проектных сценариев и обязательная регрессия энергетических аналогов. Полная матрица — [матрица Item-портов](../../test-matrix.md#a4--девять-item-компонентов). Происхождение ID — [сохранённая матрица PR #8](https://github.com/Igor098/astral-space/blob/9cd0bcfc6568d950b60d207339ebf0f98db9c665/docs/architecture/machines/coal-stage10-test-matrix.md). Наличие спецификации не означает наличия Java-кода, тестов или нового результата их выполнения.
