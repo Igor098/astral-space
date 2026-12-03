@@ -122,7 +122,7 @@ public static @NonNull OptionalLong readStrictLong(@NonNull ValueInput input, @N
 
 ### Сериализация
 
-AbstractMachineBlockEntity не сохраняет lifecycle. FE-база владеет:
+AbstractMachineBlockEntity не сохраняет lifecycle. FE-база делегирует EnergyRuntimeParticipant.save/load для:
 
 ```text
 energy
@@ -138,9 +138,37 @@ Generator сохраняет `redstone_control_mode` и `generation_process` д�
 - Тихий restoreModes без dirty/callback/world/refresh/invalidation/open. `requireGenerationProcess` до super save/load (после проверки null), чтобы ошибка обязательной зависимости не меняла сохранение/восстановление частично.
 - Не сериализовать runtime, bindings/snapshots, бюджеты, историю, статистику, rules/topology/capacity. NBT-восстановление предполагается CLOSED, горячее внешнее восстановление не поддерживается; не вводить жёсткий guard loadAdditional до проверки реальных Minecraft/update путей. Сохранение при OPEN допустимо вне незавершённых ресурсных транзакций; эти границы требуют интеграционной проверки.
 
-Сохраняемые и временные данные разделены по владельцам. Общая BE не сериализует runtime. FE-база использует прежний строгий алгоритм чтения и полную карту defaults из контракта 9.15 ниже, без изменения EnergyPortRules/PolicyFactory; обязанность разрешать DISABLED лежит на владельце CONFIGURABLE. Генератор продолжает делегировать сохранение процесса только PersistentGenerationProcess; правила пары fuel_cycle и редстоун fallback IGNORE не меняются. saveAdditional/loadAdditional не final, каждый уровень отвечает за собственное состояние. На клиенте полная сериализация не открывает runtime; частичные пакеты не подавать в полное восстановление. Не утверждать жёсткий запрет loadAdditional при OPEN до проверки фактических Minecraft/update путей.
+Сохраняемые и временные данные разделены по владельцам. Общая BE не сериализует runtime. EnergyRuntimeParticipant использует прежний строгий алгоритм чтения и полную карту defaults из контракта 9.15 ниже, без изменения EnergyPortRules/PolicyFactory; обязанность разрешать DISABLED лежит на владельце CONFIGURABLE. Генератор продолжает делегировать сохранение процесса только PersistentGenerationProcess; правила пары fuel_cycle и редстоун fallback IGNORE не меняются. saveAdditional/loadAdditional не final, каждый уровень отвечает за собственное состояние. На клиенте полная сериализация не открывает runtime; частичные пакеты не подавать в полное восстановление. Не утверждать жёсткий запрет loadAdditional при OPEN до проверки фактических Minecraft/update путей.
 
 Целевое дерево владельцев и API — [energy-system.md](../resources/energy/energy-system.md#целевой-контракт-общей-fe-базы), [machine-lifecycle.md](machine-lifecycle.md). Исторический алгоритм ниже сохраняется для реализации и регрессии; прежний владелец energy_ports не является альтернативной целью.
+
+## Сохранение предметного контура
+
+Целевой контракт CoalGeneratorBlockEntity, реализация впереди. Каждый уровень BE вызывает super.saveAdditional/loadAdditional и отвечает за собственное состояние. FE и генераторные форматы не меняются. Coal владеет ItemRuntimeParticipant: участник сохраняет/восстанавливает item_ports, Coal выбирает ключ и делегирует содержимое хранилищу через getStorage().
+
+| Ключ | Формат |
+|---|---|
+| item_ports | CompoundTag: строковый portId.value() → StringTag mode.name() |
+| fuel_inventory | CompoundTag стандартной сериализации MachineItemStorage |
+| fuel_inventory.stacks | Позиционный список ItemStack через унаследованный codec NeoForge (ItemStack.OPTIONAL_CODEC); пустые слоты сохраняются |
+
+```java
+// ItemRuntimeParticipant
+private static final String ITEM_PORTS_KEY = "item_ports";
+public void savePorts(@NonNull ValueOutput output);
+public void loadPorts(@NonNull ValueInput input);
+
+// CoalGeneratorBlockEntity
+private static final String FUEL_INVENTORY_KEY = "fuel_inventory";
+private void saveFuelInventory(@NonNull ValueOutput output);
+private void loadFuelInventory(@NonNull ValueInput input);
+```
+
+**Режимы.** CONFIGURABLE сохраняет snapshot() по ID и name(), не ordinal; пустая конфигурация без записей портов. FIXED не пишет и игнорирует пользовательские режимы. При загрузке каждый раз сформировать полную карту из defaultModes(), независимо от прежнего состояния. Читать исходный Tag через ExtraCodecs.NBT, как в FE. Отсутствующая секция или ключ — default; присутствующая секция не CompoundTag — все DISABLED; присутствующая запись не StringTag, неизвестное имя либо запрещённый политикой режим — DISABLED конкретного порта. Строгое valueOf без trim или числовых преобразований, неизвестные ID игнорировать. Однократно restoreModes с выбранными значениями и policy, без callback. DISABLED гарантируется при сборке CONFIGURABLE-владельца. Не менять существующую merge-семантику restoreModes.
+
+**Содержимое.** saveFuelInventory вызывает itemParticipant.getStorage().serialize(output.child(FUEL_INVENTORY_KEY)); используется наследуемый VALUE_IO_KEY "stacks". loadFuelInventory различает отсутствие секции и неверный тип через чтение исходного Tag. Отсутствие — no-op (новая BE остаётся пустой); неверный тип — предупреждение и no-op; CompoundTag — делегировать deserialize для дочерней секции с исходным контекстом регистров. Не подменять повреждённую секцию пустым вводом. [Контракт MachineItemStorage](../resources/item/item-storage-system.md#тихое-восстановление) проверяет успешное декодирование всего списка и точный размер, применяет защитные копии через super.setStacks, без фильтра и clamp. Неуспех оставляет прежнее содержимое, предупреждение в лог; отдельное резервирование исходного NBT, специальное исключение, блокировка GUI/capability/цикла и дополнительные состояния не вводятся. При следующем сохранении записывается текущее содержимое, даже если исходный повреждённый или несовместимый список был отклонён. Восстановление повреждённых миров и миграция неопубликованных форматов не поддерживаются.
+
+**Границы.** Восстановление тихое, до открытия серверного runtime, без незавершённых транзакций, dirty, callbacks, инвалидации, визуальных событий и запуска процесса; onLoad согласует runtime после восстановления всех уровней. Сохранение OPEN допустимо вне незавершённых транзакций. Не вводить жёсткий guard loadAdditional до проверки реальных клиентских путей, горячая внешняя модификация не поддерживается. Не сериализовать определения/маршруты, топологию, runtime, handlers, bindings, snapshot и вычисленную доступность. front_state, меню, сетевые/update-пути и топливная интеграция определены в [Coal-спецификации](../generators/coal-generator-mk1.md#сохранение-gui-сеть-и-визуализация). Реальные round-trip с компонентами, ошибки декодирования и размер, клиентские пути и регрессии требуют тестов.
 
 ## Окончательный формат и контракт восстановления генератора (9.15, 2026-11-27)
 
@@ -201,7 +229,7 @@ Coal читает FE через getIntOr и restoreStoredEnergy; два топл
 
 ## Целевая интеграция Coal
 
-Lava — эталон GUI, сети, клиентской синхронизации и динамической модели; новая общая архитектура — серверный эталон. Полный конкретный контракт, предварительные секции Item/front_state, Set-запрос, коды меню, FE LOW/HIGH, ResourceHandlerSlot и открытые вопросы — [coal-generator-mk1.md](../generators/coal-generator-mk1.md#сохранение-gui-сеть-и-визуализация). Существующие форматы меню/пакетов ниже — исходное состояние, не утверждённые индексы будущего Coal. Сохранять отдельные каналы меню и визуализации; не дублировать содержимое слота в ContainerData, не путать числовой codec меню с NBT или сетевым codec. Новые Item-коды, точные индексы и числовые диапазоны требуют согласования; полного исходного аудита 10.1.5 нет.
+Lava — эталон GUI, сети, клиентской синхронизации и динамической модели; новая общая архитектура — серверный эталон. [Согласованный контракт Coal](../generators/coal-generator-mk1.md#сохранение-gui-сеть-и-визуализация): front_state enum.name()/OFF fallback, полный updateTag, Set-запрос, ResourceHandlerSlot, 21 поле ContainerData без LOW/HIGH при полном int канале NeoForge. Существующие форматы ниже — исходное состояние, не целевые индексы. Сохранять отдельные каналы меню и визуализации; не дублировать слот в ContainerData. Целевой MachinePortDataCodec: null=-1, DISABLED=0, INPUT=1, OUTPUT=2, SERVICE=3 (Fluid/Item); изменить Energy, добавить encodeItem/decodeItem, Fluid без изменений. Неверный код IAE. Проверить все потребители, в том числе Lava; её текущую раскладку LOW/HIGH пока сохранить. Поддержка полного int подтверждена исходником AdvancedContainerSetDataPayload и ServerPlayer patch, фактическую доступность канала и начальную/последующую синхронизацию проверить в модифицированном клиенте. Не вводить новый payload для числовых полей. Полного исторического аудита 10.1.5 нет.
 
 ## Реализованный сетевой контур Coal/Lava
 
@@ -232,7 +260,7 @@ MachinePortDataCodec в common/machine/serialization задаёт независ
 | TOP | 4 | — | — | SERVICE | 3 |
 | BOTTOM | 5 | — | — | — | — |
 
-Три пары encode/decodeSide/Energy/Fluid — статические методы. encodeSide отклоняет null, encodeEnergy/Fluid кодируют null как -1. Декодирование неизвестного числа — IAE. Отсутствие порта отличается от DISABLED. Режим редстоуна в старых меню читается по индексу enum с fallback IGNORE при выходе за диапазон; сигнал и блокировка — отдельные значения. Не переносить числовые коды из меню в NBT. Item-кодек, новый формат Coal и его размеры определяются отдельно.
+Три пары encode/decodeSide/Energy/Fluid — статические методы. encodeSide отклоняет null, encodeEnergy/Fluid кодируют null как -1. Декодирование неизвестного числа — IAE. Отсутствие порта отличается от DISABLED. Режим редстоуна в старых меню читается по индексу enum с fallback IGNORE при выходе за диапазон; сигнал и блокировка — отдельные значения. Не переносить числовые коды из меню в NBT. Целевые Item-коды, изменённые FE-коды и формат Coal согласованы выше; таблица описывает исходную реализацию.
 
 ### Запросы клиента
 

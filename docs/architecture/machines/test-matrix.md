@@ -1,8 +1,8 @@
 # Матрица проектных и регрессионных тестов
 
-**Актуализировано:** 2026-11-28.  
+**Актуализировано:** 2026-12-03.  
 **Сверка:** `4274cf9f61fc1a1654791c172c87af64e1276b33`.  
-**Область:** исторические результаты этапа 9, существующие машины и проектные требования A.3.7/A.4.7 этапа 10.
+**Область:** исторические результаты этапа 9, существующие машины и проектные требования A.3.7/A.4.7/A.5–A.9 этапа 10.
 
 Матрица сохраняет стабильные ID архитектурных сценариев. ID требований (например GEN-01) не является ID исполнения (например G33). Состояние требований определяет раздел покрытия, а не дата их первичного согласования.
 
@@ -973,6 +973,345 @@ GEN-STRUCT-01–06 проверены в части тестового насл�
 
 **Итого A.4.7:** 196 уникальных ID в 9 группах. Формулировки раскрыты по согласованному [техническому контракту Item-портов](resources/item/item-port-system.md); идентификаторы и смысл исходных сценариев сохранены. Проверять публичный контракт, исключения, неизменяемость, short-circuit, отсутствие лишних вызовов зависимостей, адресность/порядок callbacks и независимость экземпляров фабрики. Допустимы параметризованные тесты/assertAll, без reflection и искусственных production hooks. GameTest физической интеграции и владельца — позднее. 141 существующий тестовый метод энергетических аналогов — обязательная регрессия, затем полная проектная. Новые Item-классы и тесты не созданы.
 
+### A.5–A.9 — предметное хранилище, runtime и интеграция Coal
+
+[ADR 030](decisions/AS-MACHINE-030.md), [ADR 029](decisions/AS-MACHINE-029.md). Источники: [A.5](https://github.com/Igor098/astral-space/tree/76b40b938487c46660b958bcf4f067555b9fd688/docs/_work/a5-item-storage/proposals), [A.6](https://github.com/Igor098/astral-space/tree/72acfeb1a36982d85f9c5cdbeeb3ecfeff2e54a2/docs/_work/a6-item-routing/proposals), [A.7–A.9 и композиция](https://github.com/Igor098/astral-space/tree/a019bf4018d1f1cb06fa17253e8a8f82d413876b/docs/_work/a7-a10-item-system/proposals). Ниже проектные требования; не результаты выполнения. Сохранять отдельные проверки независимых Item-компонентов, а общие lifecycle/FE/топливные сценарии переиспользовать по существующим ID. Фикстуры: реальные NeoForge ItemResource/ItemStack с компонентами, MachineItemStorage, контролируемые предикаты/callbacks, корректные root/nested TransactionContext, реальные ValueInput/ValueOutput; для физической интеграции — тестовая машина с самостоятельными участниками и реальный Coal. Проверки меню/сети/модели требуют модифицированного клиента и соответствующего уровня интеграции, не подменять проверку канала unit-тестом codec. Не добавлять reflection, production hooks ради тестов, искусственные повреждённые состояния вне согласованных контрактов или гарантии произвольного reentry. Конкретные визуальные ресурсы и миграция Lava/Fluid — отдельно.
+
+#### ISID (6)
+
+**ItemSlotIdTest.**
+
+| ID | Проверка | ADR / источник |
+|---|---|---|
+| ISID-01 | Корректная непустая строка сохраняется без нормализации, включая внутренние пробелы и регистр. | 030, [хранилище](resources/item/item-storage-system.md) |
+| ISID-02 | Null value отклоняется с NullPointerException. | 030, [хранилище](resources/item/item-storage-system.md) |
+| ISID-03 | Пустая и пробельная строка отклоняются с IllegalArgumentException. | 030, [хранилище](resources/item/item-storage-system.md) |
+| ISID-04 | Начальные и конечные пробельные символы, включая Unicode по правилам Java strip, отклоняются с IllegalArgumentException. | 030, [хранилище](resources/item/item-storage-system.md) |
+| ISID-05 | Равные значения дают равные ItemSlotId и hashCode; разные значения не равны. | 030, [хранилище](resources/item/item-storage-system.md) |
+| ISID-06 | ItemSlotId не равен ItemPortId или FluidTankId с той же строкой. | 030, [хранилище](resources/item/item-storage-system.md) |
+
+#### ISROLE (1)
+
+**ItemSlotRoleTest.**
+
+| ID | Проверка | ADR / источник |
+|---|---|---|
+| ISROLE-01 | ItemSlotRole содержит ровно INPUT и OUTPUT, без SERVICE, DISABLED и BIDIRECTIONAL; роли слотов не подменяют ItemPortMode. | 030, [хранилище](resources/item/item-storage-system.md) |
+
+#### ISDEF (7)
+
+**ItemSlotDefinitionTest.**
+
+| ID | Проверка | ADR / источник |
+|---|---|---|
+| ISDEF-01 | Record сохраняет ID, роль, capacity и переданный экземпляр acceptedItem. | 030, [хранилище](resources/item/item-storage-system.md) |
+| ISDEF-02 | Обе роли INPUT/OUTPUT допустимы. | 030, [хранилище](resources/item/item-storage-system.md) |
+| ISDEF-03 | Null id, role или acceptedItem отклоняется с NullPointerException. | 030, [хранилище](resources/item/item-storage-system.md) |
+| ISDEF-04 | Нулевая и отрицательная capacity (включая Integer.MIN_VALUE) отклоняются с IllegalArgumentException. | 030, [хранилище](resources/item/item-storage-system.md) |
+| ISDEF-05 | Минимальная и максимальная положительная int capacity допустимы. | 030, [хранилище](resources/item/item-storage-system.md) |
+| ISDEF-06 | Конструктор не вызывает предикат. | 030, [хранилище](resources/item/item-storage-system.md) |
+| ISDEF-07 | Равенство и hashCode соответствуют значениям компонентов record. | 030, [хранилище](resources/item/item-storage-system.md) |
+
+#### IST (56)
+
+**MachineItemStorageTest.**
+
+| ID | Проверка | ADR / источник |
+|---|---|---|
+| IST-01 | Конструирование одного и нескольких слотов создаёт соответствующее фиксированное число пустых слотов. | 030, [хранилище](resources/item/item-storage-system.md) |
+| IST-02 | Null списка, элемента или changeListener отклоняется с NullPointerException. | 030, [хранилище](resources/item/item-storage-system.md) |
+| IST-03 | Пустой список отклоняется с IllegalArgumentException. | 030, [хранилище](resources/item/item-storage-system.md) |
+| IST-04 | Повтор ID определения отклоняется независимо от остальных полей. | 030, [хранилище](resources/item/item-storage-system.md) |
+| IST-05 | Изменение исходного списка не меняет порядок, размер или определения хранилища. | 030, [хранилище](resources/item/item-storage-system.md) |
+| IST-06 | Конструктор не вызывает фильтры или changeListener. | 030, [хранилище](resources/item/item-storage-system.md) |
+| IST-07 | findSlotIndex возвращает индекс по порядку определения, включая пустой слот и равный ID другого экземпляра. | 030, [хранилище](resources/item/item-storage-system.md) |
+| IST-08 | Неизвестный ID даёт OptionalInt.empty(); null отклоняется с NullPointerException. | 030, [хранилище](resources/item/item-storage-system.md) |
+| IST-09 | Поиск не зависит от содержимого и не вызывает фильтр, callback или мутации. | 030, [хранилище](resources/item/item-storage-system.md) |
+| IST-10 | getResource/getAmountAsLong для некорректного индекса отклоняются по контракту базового класса. | 030, [хранилище](resources/item/item-storage-system.md) |
+| IST-11 | Публичная вместимость учитывает индивидуальную настроенную capacity, включая 1. | 030, [хранилище](resources/item/item-storage-system.md) |
+| IST-12 | Вместимость непустого допустимого ресурса ограничена меньшим из настроенной capacity, max stack size с Data Components и абсолютного лимита платформы. | 030, [хранилище](resources/item/item-storage-system.md) |
+| IST-13 | EMPTY возвращает общую вместимость без вызова фильтра. | 030, [хранилище](resources/item/item-storage-system.md) |
+| IST-14 | Запрещённый непустой ресурс имеет публичную вместимость 0. | 030, [хранилище](resources/item/item-storage-system.md) |
+| IST-15 | Вместимость не зависит от текущего количества, заполнения, совпадения ресурса или роли; int-вариант согласован с long. | 030, [хранилище](resources/item/item-storage-system.md) |
+| IST-16 | Публичная вместимость отклоняет некорректный индекс и null при корректном индексе. | 030, [хранилище](resources/item/item-storage-system.md) |
+| IST-17 | isValid использует индивидуальный фильтр и возвращает его фактический результат. | 030, [хранилище](resources/item/item-storage-system.md) |
+| IST-18 | isValid некорректного индекса возвращает false без вызова фильтра; при корректном индексе null → NPE. | 030, [хранилище](resources/item/item-storage-system.md) |
+| IST-19 | isValid для EMPTY возвращает false без вызова фильтра. | 030, [хранилище](resources/item/item-storage-system.md) |
+| IST-20 | isValid корректного непустого ресурса вызывает предикат ровно один раз; изменение результата предиката отражается без кеширования. | 030, [хранилище](resources/item/item-storage-system.md) |
+| IST-21 | Исключение фильтра пробрасывается. | 030, [хранилище](resources/item/item-storage-system.md) |
+| IST-22 | isValid не зависит от роли и фактического содержимого; запросы не меняют состояние и не уведомляют. | 030, [хранилище](resources/item/item-storage-system.md) |
+| IST-23 | Индексная вставка допустимого ресурса возвращает принятое количество и сохраняет ресурс с компонентами. | 030, [хранилище](resources/item/item-storage-system.md) |
+| IST-24 | Частичная вставка ограничена свободной вместимостью; заполненный слот возвращает 0. | 030, [хранилище](resources/item/item-storage-system.md) |
+| IST-25 | Несовпадение предмета или Data Components блокирует вставку без изменений. | 030, [хранилище](resources/item/item-storage-system.md) |
+| IST-26 | Запрещающий фильтр блокирует вставку. | 030, [хранилище](resources/item/item-storage-system.md) |
+| IST-27 | После опустошения слот допускает другой допустимый ресурс. | 030, [хранилище](resources/item/item-storage-system.md) |
+| IST-28 | Нулевой запрос вставки не изменяет содержимое; при необходимости учитывается базовая проверка фильтра, её исключение не подавляется. | 030, [хранилище](resources/item/item-storage-system.md) |
+| IST-29 | Индексное извлечение возвращает минимум запроса и имеющегося количества, включая частичное и полное извлечение. | 030, [хранилище](resources/item/item-storage-system.md) |
+| IST-30 | Извлечение несовпадающего ресурса (включая компоненты) или из пустого слота возвращает 0. | 030, [хранилище](resources/item/item-storage-system.md) |
+| IST-31 | Извлечение ранее допустимого ресурса после изменения фильтра не вызывает фильтр и не ограничивается новой вместимостью. | 030, [хранилище](resources/item/item-storage-system.md) |
+| IST-32 | Нулевое извлечение не меняет состояние. | 030, [хранилище](resources/item/item-storage-system.md) |
+| IST-33 | Агрегатная вставка обходит слоты по порядку, пропускает несовместимые, полные и запрещённые, останавливается после выполнения запроса. | 030, [хранилище](resources/item/item-storage-system.md) |
+| IST-34 | Агрегатное извлечение обходит слоты по порядку, пропускает несовпадающие, останавливается после выполнения запроса. | 030, [хранилище](resources/item/item-storage-system.md) |
+| IST-35 | Агрегатные методы возвращают фактический частичный или нулевой результат, передают остаток количества в том же контексте. | 030, [хранилище](resources/item/item-storage-system.md) |
+| IST-36 | Внутренние вставка и извлечение не ограничиваются INPUT/OUTPUT ролью. | 030, [хранилище](resources/item/item-storage-system.md) |
+| IST-37 | Индексные передачи отклоняют negative amount, EMPTY, null ресурса и некорректный индекс по контракту NeoForge. | 030, [хранилище](resources/item/item-storage-system.md) |
+| IST-38 | Предварительные изменения видны внутри транзакции; подтверждение root сохраняет вставку/извлечение и вызывает уведомление после подтверждения. | 030, [хранилище](resources/item/item-storage-system.md) |
+| IST-39 | Rollback вставки/извлечения, в том числе нескольких слотов, восстанавливает исходное содержимое без уведомлений. | 030, [хранилище](resources/item/item-storage-system.md) |
+| IST-40 | Commit вложенной транзакции до root commit не уведомляет; rollback root отменяет изменения вложенной. | 030, [хранилище](resources/item/item-storage-system.md) |
+| IST-41 | Commit вложенной и root сохраняет изменения и уведомляет после root commit. | 030, [хранилище](resources/item/item-storage-system.md) |
+| IST-42 | Rollback вложенной при commit root отменяет только её изменения и не уведомляет для изменённого только в ней слота. | 030, [хранилище](resources/item/item-storage-system.md) |
+| IST-43 | Несколько подтверждённых мутаций одного индекса дают одно уведомление; разные индексы — отдельные, без требования порядка. | 030, [хранилище](resources/item/item-storage-system.md) |
+| IST-44 | Подтверждённые мутации с возвратом к исходному содержимому всё равно уведомляют. | 030, [хранилище](resources/item/item-storage-system.md) |
+| IST-45 | Отказ передачи, нулевой запрос или отсутствие мутации не уведомляют. | 030, [хранилище](resources/item/item-storage-system.md) |
+| IST-46 | Callback может читать подтверждённое состояние; обычное исключение пробрасывается механизмом NeoForge без отката данных, остальные запланированные callbacks обрабатываются. | 030, [хранилище](resources/item/item-storage-system.md) |
+| IST-47 | Доверенный set устанавливает, увеличивает, уменьшает и заменяет содержимое; остальные слоты, размер и индексы не меняются. | 030, [хранилище](resources/item/item-storage-system.md) |
+| IST-48 | set очищает через EMPTY/0 и непустой ресурс/0. | 030, [хранилище](resources/item/item-storage-system.md) |
+| IST-49 | set уведомляет сразу даже при идентичной перезаписи или повторной очистке; исключение callback не откатывает запись. | 030, [хранилище](resources/item/item-storage-system.md) |
+| IST-50 | set отклоняет negative amount, EMPTY с положительным количеством, null и некорректный индекс по базовому API. | 030, [хранилище](resources/item/item-storage-system.md) |
+| IST-51 | set не вызывает фильтр и не ограничивает вместимость; проверка границы доверия не объявляет произвольную запись штатной. | 030, [хранилище](resources/item/item-storage-system.md) |
+| IST-52 | copyToList сохраняет порядок, размер, ресурсы, компоненты, количество и пустые слоты. | 030, [хранилище](resources/item/item-storage-system.md) |
+| IST-53 | Замена элемента копии, изменение количества или компонентов непустого скопированного стака не меняет хранилище. | 030, [хранилище](resources/item/item-storage-system.md) |
+| IST-54 | Последующие мутации хранилища не меняют снимок; две копии независимы. | 030, [хранилище](resources/item/item-storage-system.md) |
+| IST-55 | copyToList не вызывает фильтр/уведомления; снимок предварительного состояния внутри транзакции не откатывается вместе с хранилищем. | 030, [хранилище](resources/item/item-storage-system.md) |
+| IST-56 | Преобразование ItemResource в стак не предоставляет изменяемой ссылки на внутреннее содержимое; изменение количества/компонентов полученного стака не влияет на storage. | 030, [хранилище](resources/item/item-storage-system.md) |
+
+#### IRT (23)
+
+**ItemPortRouteTest, ItemPortRoutingTest и ItemPortRoutingValidatorTest.**
+
+| ID | Проверка | ADR / источник |
+|---|---|---|
+| IRT-01 | ItemPortRoute сохраняет три списка и порядок, включая общую ссылку INPUT/SERVICE и пустой OUTPUT. | 030, [Item-порты](resources/item/item-port-system.md) |
+| IRT-02 | Пустой список каждого направления и три пустых списка допустимы. | 030, [Item-порты](resources/item/item-port-system.md) |
+| IRT-03 | Null каждого списка и его элемента отклоняется с NullPointerException. | 030, [Item-порты](resources/item/item-port-system.md) |
+| IRT-04 | Исходные списки копируются; accessors неизменяемы. | 030, [Item-порты](resources/item/item-port-system.md) |
+| IRT-05 | Record сохраняет повторы внутри/между списками без семантической валидации. | 030, [Item-порты](resources/item/item-port-system.md) |
+| IRT-06 | Равенство/hashCode ItemPortRoute учитывают значения и порядок всех списков. | 030, [Item-порты](resources/item/item-port-system.md) |
+| IRT-07 | Создание route не проверяет существование слотов, роли и политику. | 030, [Item-порты](resources/item/item-port-system.md) |
+| IRT-08 | Routing сохраняет защитную неизменяемую карту и порядок списков. | 030, [Item-порты](resources/item/item-port-system.md) |
+| IRT-09 | findRoute/hasRoute ищут по равному ID, неизвестный ID даёт empty/false, null → NPE. | 030, [Item-порты](resources/item/item-port-system.md) |
+| IRT-10 | Зарегистрированный пустой маршрут считается существующим. | 030, [Item-порты](resources/item/item-port-system.md) |
+| IRT-11 | Пустые правила с пустой картой маршрутов допустимы. | 030, [Item-порты](resources/item/item-port-system.md) |
+| IRT-12 | Null обязательных аргументов Routing/Validator, ключа/значения карты и элемента definitions отклоняется с NPE. | 030, [Item-порты](resources/item/item-port-system.md) |
+| IRT-13 | Дубликат ID определения, включая неиспользуемое, отклоняется с IAE. | 030, [Item-порты](resources/item/item-port-system.md) |
+| IRT-14 | Неизвестный ID слота или повтор ID внутри каждого отдельного списка отклоняется с IAE. | 030, [Item-порты](resources/item/item-port-system.md) |
+| IRT-15 | Несовместимая роль слота в INPUT/OUTPUT/SERVICE отклоняется с IAE; SERVICE допускает только INPUT. | 030, [Item-порты](resources/item/item-port-system.md) |
+| IRT-16 | Общая ссылка INPUT/SERVICE на INPUT-слот и несколько портов на один слот допустимы; неиспользуемый слот допустим. | 030, [Item-порты](resources/item/item-port-system.md) |
+| IRT-17 | Отсутствующий маршрут известного порта или неизвестный правилам порт отклоняется; пустые и непустые множества ID не могут рассогласоваться. | 030, [Item-порты](resources/item/item-port-system.md) |
+| IRT-18 | Для каждого INPUT/OUTPUT/SERVICE разрешённый режим требует непустого списка, запрещённый — пустого. | 030, [Item-порты](resources/item/item-port-system.md) |
+| IRT-19 | FIXED DISABLED с полностью пустым маршрутом и корректные другие FIXED допустимы. | 030, [Item-порты](resources/item/item-port-system.md) |
+| IRT-20 | CONFIGURABLE с default DISABLED требует маршруты всех разрешённых активных режимов, а не только default. | 030, [Item-порты](resources/item/item-port-system.md) |
+| IRT-21 | Низкоуровневый Routing допускает согласованные rules без DISABLED; сборка участника проверяет это отдельно. | 030, [Item-порты](resources/item/item-port-system.md) |
+| IRT-22 | Пять портов Coal ведут INPUT/SERVICE к одному fuel-слоту, OUTPUT пуст, FRONT отсутствует. | 030, [Item-порты](resources/item/item-port-system.md) |
+| IRT-23 | Валидация не вызывает предикаты/провайдеры/callbacks, не меняет исходные коллекции и не проверяет физическую топологию. | 030, [Item-порты](resources/item/item-port-system.md) |
+
+#### IPH (24)
+
+**ItemPortHandlerTest.**
+
+| ID | Проверка | ADR / источник |
+|---|---|---|
+| IPH-01 | Конструктор проверяет null каждой зависимости, неизвестный маршрут и отсутствующий ID в storage; пустой зарегистрированный маршрут допустим. | 030, [Item-порты](resources/item/item-port-system.md) |
+| IPH-02 | При создании обработчика не читается содержимое и не вызываются policy/фильтр. | 030, [Item-порты](resources/item/item-port-system.md) |
+| IPH-03 | Внешние индексы — объединение INPUT, OUTPUT, SERVICE с первым появлением ID, без повторов и непредставленных слотов, независимо от порядка storage. | 030, [Item-порты](resources/item/item-port-system.md) |
+| IPH-04 | size и соответствие индексов стабильны при смене режима, доступности и содержимого. | 030, [Item-порты](resources/item/item-port-system.md) |
+| IPH-05 | getResource/getAmountAsLong передают чтения по точному индексу для всех режимов и недоступности, включая пустые слоты и компоненты. | 030, [Item-порты](resources/item/item-port-system.md) |
+| IPH-06 | getCapacityAsLong/isValid делегируют без проверки policy; EMPTY hint/false и запрещённая вместимость 0 сохраняются. | 030, [Item-порты](resources/item/item-port-system.md) |
+| IPH-07 | Int-варианты чтения используют стандартную семантику ResourceHandler. | 030, [Item-порты](resources/item/item-port-system.md) |
+| IPH-08 | isValid отражает живой фильтр и его исключения, не означает право передачи. | 030, [Item-порты](resources/item/item-port-system.md) |
+| IPH-09 | Все индексные методы отклоняют некорректный внешний индекс, включая isValid. | 030, [Item-порты](resources/item/item-port-system.md) |
+| IPH-10 | Null ресурса/контекста, EMPTY и отрицательный amount отклоняются по контракту передачи, в том числе при запрещённом режиме. | 030, [Item-порты](resources/item/item-port-system.md) |
+| IPH-11 | Нулевой amount после проверки аргументов и индекса возвращает 0 без policy/storage. | 030, [Item-порты](resources/item/item-port-system.md) |
+| IPH-12 | Вставка разрешена только доступному INPUT и индексу inputSlots. | 030, [Item-порты](resources/item/item-port-system.md) |
+| IPH-13 | Извлечение разрешено только доступному OUTPUT из outputSlots или SERVICE из serviceSlots, включая общий INPUT/SERVICE слот. | 030, [Item-порты](resources/item/item-port-system.md) |
+| IPH-14 | DISABLED, неизвестный эффективный режим, недоступность и неподходящий маршрут блокируют передачу. | 030, [Item-порты](resources/item/item-port-system.md) |
+| IPH-15 | Недоступность замыкает проверку режима; при доступной положительной операции getMode вызывается ровно один раз. | 030, [Item-порты](resources/item/item-port-system.md) |
+| IPH-16 | Смена режима/доступности на том же обработчике учитывается без кеширования; отказ не вызывает storage. | 030, [Item-порты](resources/item/item-port-system.md) |
+| IPH-17 | Исключения policy и делегата пробрасываются. | 030, [Item-порты](resources/item/item-port-system.md) |
+| IPH-18 | Разрешённая операция делегирует точный индекс, исходный ресурс, amount и тот же TransactionContext, включая частичный результат. | 030, [Item-порты](resources/item/item-port-system.md) |
+| IPH-19 | Фильтр, вместимость, совпадение компонентов и извлечение ранее сохранённого ресурса после смены фильтра определяются storage. | 030, [Item-порты](resources/item/item-port-system.md) |
+| IPH-20 | Агрегатные методы используют стабильный внешний порядок, включая пересечение SERVICE, пропускают запрещённые индексы, передают остаток и останавливаются при полном результате. | 030, [Item-порты](resources/item/item-port-system.md) |
+| IPH-21 | Агрегатные методы возвращают частичный/нулевой результат, поддерживают пустой handler и не обходят непредставленные слоты storage. | 030, [Item-порты](resources/item/item-port-system.md) |
+| IPH-22 | Стандартные aggregate EMPTY/negative проверки сохраняются; при size=0 null transaction отдельно не проверяется. | 030, [Item-порты](resources/item/item-port-system.md) |
+| IPH-23 | Root/nested commit и rollback над реальным storage через handler сохраняют предварительную видимость, не создают собственную транзакцию/журнал или callback. | 030, [Item-порты](resources/item/item-port-system.md) |
+| IPH-24 | Пять логических обработчиков Coal имеют один внешний индекс на общее топливо; режимы INPUT/SERVICE/DISABLED не изменяют прямые чтения. | 030, [Item-порты](resources/item/item-port-system.md) |
+
+#### IEH (10)
+
+**ItemEndpointHandlerTest.**
+
+| ID | Проверка | ADR / источник |
+|---|---|---|
+| IEH-01 | Конструктор отклоняет null delegate/validity и не вызывает их. | 030, [Item-порты](resources/item/item-port-system.md) |
+| IEH-02 | При true validity все семь методов точно делегируют индексы, ресурсы, amount, TransactionContext и результаты; int-варианты наследуются. | 030, [Item-порты](resources/item/item-port-system.md) |
+| IEH-03 | При false validity size=0, getResource=EMPTY, amount/capacity=0, isValid=false, insert/extract=0; delegate не вызывается, в том числе для ранее полученного индекса. | 030, [Item-порты](resources/item/item-port-system.md) |
+| IEH-04 | Живой validity допускает временное отключение и восстановление без кеширования; исключения validity/delegate пробрасываются. | 030, [Item-порты](resources/item/item-port-system.md) |
+| IEH-05 | Null ресурса в чтениях и null ресурса/контекста, EMPTY/negative в передаче отклоняются независимо от допуска. | 030, [Item-порты](resources/item/item-port-system.md) |
+| IEH-06 | Нулевой amount после обязательных проверок возвращает 0 без validity/delegate. | 030, [Item-порты](resources/item/item-port-system.md) |
+| IEH-07 | При true validity некорректный индекс обрабатывается delegate. | 030, [Item-порты](resources/item/item-port-system.md) |
+| IEH-08 | Агрегатные операции обходят только индексы обёртки, повторно проверяют validity и передают тот же контекст, включая частичный результат. | 030, [Item-порты](resources/item/item-port-system.md) |
+| IEH-09 | Пустая обёртка сохраняет стандартную aggregate-проверку EMPTY/negative и отсутствие отдельной проверки transaction при size=0. | 030, [Item-порты](resources/item/item-port-system.md) |
+| IEH-10 | Root commit/rollback через физическую обёртку и реальный storage не обходят транзакционный контракт. | 030, [Item-порты](resources/item/item-port-system.md) |
+
+#### ITOP (10)
+
+**WorldPortPointTest, ItemPortPointTest и ItemPortTopologyTest.**
+
+| ID | Проверка | ADR / источник |
+|---|---|---|
+| ITOP-01 | WorldPortPoint проверяет null позиции/грани, копирует MutableBlockPos, допускает все шесть граней и сравнивается по позиции и грани. | 030, [Item-порты](resources/item/item-port-system.md) |
+| ITOP-02 | Равные WorldPortPoint из независимых ресурсных контуров не объединяют их идентичности или настройки. | 030, [Item-порты](resources/item/item-port-system.md) |
+| ITOP-03 | ItemPortPoint проверяет null аргументов, копирует mutable offset, допускает отрицательные координаты, ненулевой Y и все грани. | 030, [Item-порты](resources/item/item-port-system.md) |
+| ITOP-04 | Топология копирует список, сохраняет неизменяемый порядок points/portIds, допускает пустой список и отклоняет null списка/элемента. | 030, [Item-порты](resources/item/item-port-system.md) |
+| ITOP-05 | Повтор ID или пары offset/face отклоняется с IAE; одинаковый offset с разными гранями допустим. | 030, [Item-порты](resources/item/item-port-system.md) |
+| ITOP-06 | resolvePort/findPort согласованы для всех 24 комбинаций горизонтального facing и localOutwardFace, включая отрицательные и вертикальные смещения. | 030, [Item-порты](resources/item/item-port-system.md) |
+| ITOP-07 | Поворот и перенос origin нескольких точек преобразуют точные мировые координаты и грань, не меняя логический ID. | 030, [Item-порты](resources/item/item-port-system.md) |
+| ITOP-08 | Обратный поиск требует совпадения позиции и outwardFace; неизвестный ID/точка и пустая топология возвращают empty. | 030, [Item-порты](resources/item/item-port-system.md) |
+| ITOP-09 | Обязательные аргументы проверяются до поиска, включая пустую топологию; UP/DOWN facing отклоняются с IAE. | 030, [Item-порты](resources/item/item-port-system.md) |
+| ITOP-10 | Перенос WorldPortPoint в общий пакет сохраняет поведение EnergyPortTopology и её существующих потребителей. | 030, [Item-порты](resources/item/item-port-system.md) |
+
+#### MCTX (8)
+
+**MachineRuntimeContextTest; общая композиция участников.**
+
+| ID | Проверка | ADR / источник |
+|---|---|---|
+| MCTX-01 | Null каждой обязательной операции контекста отклоняется с NPE. | 029, [lifecycle](core/machine-lifecycle.md) |
+| MCTX-02 | Создание контекста не вызывает suppliers/callbacks и не обращается к миру. | 029, [lifecycle](core/machine-lifecycle.md) |
+| MCTX-03 | На одну машину создаётся один экземпляр контекста, доступный её участникам; разные машины независимы. | 029, [lifecycle](core/machine-lifecycle.md) |
+| MCTX-04 | serverContext/runtimeOpen/origin/facing читают актуальное состояние владельца, а не сохранённые значения. | 029, [lifecycle](core/machine-lifecycle.md) |
+| MCTX-05 | ownerPresent проверяет серверный контекст, загруженный чанк и идентичность BE без force-load или мутаций. | 029, [lifecycle](core/machine-lifecycle.md) |
+| MCTX-06 | markDirty делегирует setChanged; capabilityInvalidator публикует набор позиций общим координатором для обычных событий. | 029, [lifecycle](core/machine-lifecycle.md) |
+| MCTX-07 | FE-база делегирует одному самостоятельному EnergyRuntimeParticipant прежние constructors, API, hooks, bind и NBT; проверить E-U/E-B/E-L/E-P/E-H/E-N без изменения их ID. | 029, [lifecycle](core/machine-lifecycle.md) |
+| MCTX-08 | Energy и Item используют общий контекст и collector, но независимые ресурсные зависимости; lifecycle не вызывает обычный capabilityInvalidator напрямую. | 029, [lifecycle](core/machine-lifecycle.md) |
+
+#### IRP (29)
+
+**ItemRuntimeParticipantTest и GameTest реального Item-runtime.**
+
+| ID | Проверка | ADR / источник |
+|---|---|---|
+| IRP-01 | Участник создаёт storage/routing из одного набора definitions, одну policy/configuration и постоянные логические handlers; null обязательной зависимости отклоняется. | 030, [Item-порты](resources/item/item-port-system.md) |
+| IRP-02 | Рассогласование любого из множеств ID rules/routes/topology и CONFIGURABLE без DISABLED отклоняются с IAE. | 030, [Item-порты](resources/item/item-port-system.md) |
+| IRP-03 | FIXED не имеет изменяемой конфигурации; корректный пустой набор портов допустим при корректном storage. | 030, [Item-порты](resources/item/item-port-system.md) |
+| IRP-04 | Конструктор не обращается к миру, не вызывает предикаты/hooks и не открывает runtime; регистрация после сборки. | 030, [Item-порты](resources/item/item-port-system.md) |
+| IRP-05 | Два участника из общих неизменяемых правил имеют независимые storage, настройки и физические привязки. | 030, [Item-порты](resources/item/item-port-system.md) |
+| IRP-06 | Prepared и ready различаются при OPENING, OPEN, повороте, CLOSING, CLOSED и без server context; внутренняя доступность использует prepared, структуру и физическую доступность. | 030, [Item-порты](resources/item/item-port-system.md) |
+| IRP-07 | Чтение режима не требует OPEN; changePortMode требует ready и CONFIGURABLE, проверяет null/неизвестный ID/запрет/повтор. | 030, [Item-порты](resources/item/item-port-system.md) |
+| IRP-08 | getHandlerForSide использует origin, getHandlerAt требует ready, сторону, точку и живое предоставление; null worldPos отклоняется, штатный отказ возвращает null. | 030, [Item-порты](resources/item/item-port-system.md) |
+| IRP-09 | Новая выдача предоставляет только физический endpoint, не raw storage и не логический handler. | 030, [Item-порты](resources/item/item-port-system.md) |
+| IRP-10 | Одинаковая действительная точка переиспользует binding; создание binding не инвалидирует. | 030, [Item-порты](resources/item/item-port-system.md) |
+| IRP-11 | Validity проверяет ready, identity записи, server/ownerPresent, актуальную WorldPortPoint и принадлежность endpoint; не мутирует карты и не грузит чанки. | 030, [Item-порты](resources/item/item-port-system.md) |
+| IRP-12 | Временная потеря физического допуска даёт нейтральные результаты и может восстановиться при сохранённой идентичности. | 030, [Item-порты](resources/item/item-port-system.md) |
+| IRP-13 | DISABLED скрывает новую выдачу, блокирует операции, но физически действительная удерживаемая ссылка сохраняет прямые чтения и индексы. | 030, [Item-порты](resources/item/item-port-system.md) |
+| IRP-14 | INPUT↔SERVICE сохраняет binding без инвалидации при неизменном предоставлении; DISABLED↔активный режим инвалидирует появление/исчезновение, не отзывает binding. | 030, [Item-порты](resources/item/item-port-system.md) |
+| IRP-15 | Изменение доступности согласует snapshot; инвалидация только при изменении предоставления, без автоматического окончательного отзыва. | 030, [Item-порты](resources/item/item-port-system.md) |
+| IRP-16 | Явная физическая замена отзывает старую запись даже при той же геометрии, сообщает затронутые предоставляемые позиции; старая ссылка не оживает. | 030, [Item-порты](resources/item/item-port-system.md) |
+| IRP-17 | Поворот сохраняет равные точки TOP/BOTTOM, отзывает перемещённые горизонтальные bindings, включая отключённые; возврат ориентации не оживляет старую ссылку. | 030, [Item-порты](resources/item/item-port-system.md) |
+| IRP-18 | Open устанавливает prepared и сообщает предоставляемые позиции collector даже после ранее закешированного null, без самостоятельной публикации. | 030, [Item-порты](resources/item/item-port-system.md) |
+| IRP-19 | Close снимает prepared, сообщает старые позиции, очищает bindings/snapshot; при повторном открытии старые ссылки не восстанавливаются. | 030, [Item-порты](resources/item/item-port-system.md) |
+| IRP-20 | Open/close/rotation сохраняют storage, конфигурацию и логические handlers, не запускают FE transfer sync; при сбое очистки соблюдать общий lifecycle M-E. | 030, [Item-порты](resources/item/item-port-system.md) |
+| IRP-21 | Реальные удаление, замена BE, выгрузка/загрузка и поворот проверяют удерживаемые ссылки и capability cache без force-load. | 030, [Item-порты](resources/item/item-port-system.md) |
+| IRP-22 | Два ресурсных контура на одной позиции используют независимые режимы/handlers; общие позиции collector дедуплицируются координатором (MR-G). | 030, [Item-порты](resources/item/item-port-system.md) |
+| IRP-23 | Подтверждённое изменение предметов отмечает dirty после root commit, не на rollback; не согласует предоставление из-за содержимого. | 030, [Item-порты](resources/item/item-port-system.md) |
+| IRP-24 | Фактическая смена режима вызывает dirty до согласования, сохраняет новый snapshot до публикации и вызывает адресный hook; no-op не вызывает эффектов. | 030, [Item-порты](resources/item/item-port-system.md) |
+| IRP-25 | Snapshot существует независимо от запросов handler; обычные события используют общий capabilityInvalidator, lifecycle — collector. | 030, [Item-порты](resources/item/item-port-system.md) |
+| IRP-26 | При ошибке вычисления сохраняется прежний snapshot; ошибка пробрасывается, уже записанное состояние не откатывается, контролируемое согласование возможно. | 030, [Item-порты](resources/item/item-port-system.md) |
+| IRP-27 | При ошибке публикации сохранён новый snapshot, данные не откатываются; автоматического retry нет. | 030, [Item-порты](resources/item/item-port-system.md) |
+| IRP-28 | Изменение Item не запускает лишнее FE-согласование; общая инвалидация позиции может затронуть оба типа capability. | 030, [Item-порты](resources/item/item-port-system.md) |
+| IRP-29 | Реальный Item-участник в общей машине сохраняет порядок регистрации/открытия/закрытия и общий внешний gate; M-L/M-R/M-C/M-F и MR-G регрессируют без новых общих дублей. | 030, [Item-порты](resources/item/item-port-system.md) |
+
+#### INBT (15)
+
+**MachineItemStorage и ItemRuntimeParticipant: сериализация, восстановление и интеграция владельца.**
+
+| ID | Проверка | ADR / источник |
+|---|---|---|
+| INBT-01 | Штатный serialize/deserialize через реальный ValueOutput/ValueInput и стандартный stacks codec сохраняет размер, порядок, ресурсы, количество, Data Components и пустые слоты. | 030, [сохранение](core/persistence-and-networking.md#сохранение-предметного-контура) |
+| INBT-02 | После восстановления сохраняются ID/индексы и корректность журналов: обычная передача, commit и rollback работают. | 030, [сохранение](core/persistence-and-networking.md#сохранение-предметного-контура) |
+| INBT-03 | Корректный список сохраняет ранее допустимый ресурс и сверхлимитное количество без фильтра/clamp; извлечение возможно, увеличение сверхлимитного количества запрещено. | 030, [сохранение](core/persistence-and-networking.md#сохранение-предметного-контура) |
+| INBT-04 | Восстановление не разделяет изменяемые ссылки на непустые стаки и не вызывает фильтр, callback или собственную транзакцию. | 030, [сохранение](core/persistence-and-networking.md#сохранение-предметного-контура) |
+| INBT-05 | Null input отклоняется с NPE; несовместимый меньший/больший список не применяется, предупреждение содержит фактический и ожидаемый размер. | 030, [сохранение](core/persistence-and-networking.md#сохранение-предметного-контура) |
+| INBT-06 | Отсутствующий stacks в переданной секции, неверный тип, недекодируемый или частичный список сохраняют прежнее содержимое и фиксируют предупреждение. | 030, [сохранение](core/persistence-and-networking.md#сохранение-предметного-контура) |
+| INBT-07 | Отсутствующая fuel_inventory оставляет прежнее содержимое (новый storage пуст); неверный тип секции — no-op с предупреждением. | 030, [сохранение](core/persistence-and-networking.md#сохранение-предметного-контура) |
+| INBT-08 | Следующее обычное сохранение записывает текущее содержимое; резервного NBT и блокировки runtime из-за неприменённых повреждённых данных нет. | 030, [сохранение](core/persistence-and-networking.md#сохранение-предметного-контура) |
+| INBT-09 | CONFIGURABLE item_ports сохраняется по логическим ID и mode.name(), FIXED не пишет и игнорирует секцию; пустые правила не создают записей. | 030, [сохранение](core/persistence-and-networking.md#сохранение-предметного-контура) |
+| INBT-10 | Каждое восстановление CONFIGURABLE начинается с полной карты defaults, независимо от прежнего состояния; отсутствие секции/ключа даёт default. | 030, [сохранение](core/persistence-and-networking.md#сохранение-предметного-контура) |
+| INBT-11 | Неверный тип секции даёт DISABLED для всех портов; неверный тип записи, неизвестное имя, неверный регистр или запрещённый режим — DISABLED только данного порта. | 030, [сохранение](core/persistence-and-networking.md#сохранение-предметного-контура) |
+| INBT-12 | Неизвестные ID игнорируются; корректные записи и FE независимы; restoreModes вызывается тихо. | 030, [сохранение](core/persistence-and-networking.md#сохранение-предметного-контура) |
+| INBT-13 | Полный load до открытия не вызывает dirty, callbacks, FE sync, capability invalidation, модель, сеть или старт производства; super/делегирование по уровням сохраняются. | 030, [сохранение](core/persistence-and-networking.md#сохранение-предметного-контура) |
+| INBT-14 | Runtime, bindings, snapshot, определения и вычисленная доступность не сериализуются; штатный onLoad согласует после восстановления всех уровней. | 030, [сохранение](core/persistence-and-networking.md#сохранение-предметного-контура) |
+| INBT-15 | Реальная выгрузка/загрузка и перезапуск сохраняют штатные данные; сохранение OPEN выполняется вне незавершённых транзакций. Горячий restore не объявлять поддержанным. | 030, [сохранение](core/persistence-and-networking.md#сохранение-предметного-контура) |
+
+#### CG-G (10)
+
+**GameTest интеграции Coal Generator Mk I.**
+
+| ID | Проверка | ADR / источник |
+|---|---|---|
+| CG-G-01 | Coal использует согласованные 40000 FE, 40 FE/t и 80 FE/t, общие FE/генераторную базы и собственный ItemRuntimeParticipant; пять портов каждого ресурса и независимые defaults по спецификации, FRONT отсутствует. | 023, 025, 030, [Coal](generators/coal-generator-mk1.md) |
+| CG-G-02 | Один fuel-слот INPUT с вместимостью 64 и эффективным ограничением стака; единый процесс/цикл, нет второго набора счётчиков и старого OUTPUT_* источника истины. | 023, 025, 030, [Coal](generators/coal-generator-mk1.md) |
+| CG-G-03 | FuelValues допускает положительный burn time с учётом ресурса/компонентов, включая положительный int больше 32767; пустой, недопустимый, неположительный и crafting remainder (ведро лавы) отклоняются. | 023, 025, 030, [Coal](generators/coal-generator-mk1.md) |
+| CG-G-04 | Фильтр без level отклоняет ресурс; потребление требует серверного контекста и повторяет те же проверки, в том числе при изменении пригодности топлива. | 023, 025, 030, [Coal](generators/coal-generator-mk1.md) |
+| CG-G-05 | Успешная подготовка Coal извлекает ровно один предмет и запускает оплаченный цикл в одном root commit; отказ/rollback не списывает предмет, не запускает цикл и не уведомляет. | 023, 025, 030, [Coal](generators/coal-generator-mk1.md) |
+| CG-G-06 | На реальном Coal применяются FC-03/FC-04/FC-06/FC-13, GEN-02/GEN-04/GEN-06 и RS-GEN-01: полная порция FE, пауза/возобновление, нет нового топлива при редстоуне или недостатке места, сохранение оплаченного цикла. | 023, 025, 030, [Coal](generators/coal-generator-mk1.md) |
+| CG-G-07 | Все пять Item capability используют одну ёмкость, INPUT вставляет, SERVICE извлекает неиспользованное топливо, DISABLED запрещает новую выдачу; FRONT отсутствует. | 023, 025, 030, [Coal](generators/coal-generator-mk1.md) |
+| CG-G-08 | FE и Item на одной грани независимо настраиваются и работают через реальные capability; поворот/замена/выгрузка сохраняют инварианты IRP. | 023, 025, 030, [Coal](generators/coal-generator-mk1.md) |
+| CG-G-09 | Полный round-trip Coal сохраняет FE, оба набора портов, редстоун, fuel_cycle, fuel_inventory и front_state; после загрузки продолжается оплаченный цикл без повторного расхода. | 023, 025, 030, [Coal](generators/coal-generator-mk1.md) |
+| CG-G-10 | Сохранение не содержит прежних burnTime/burnDuration и маски FE-выходов; старые неопубликованные форматы не мигрируются. | 023, 025, 030, [Coal](generators/coal-generator-mk1.md) |
+
+#### CG-M (8)
+
+**CoalGeneratorMenu: интеграционные проверки ResourceHandlerSlot.**
+
+| ID | Проверка | ADR / источник |
+|---|---|---|
+| CG-M-01 | Серверное меню использует storage участника и доверенный setter, клиентское — независимый однослотовый handler; индексы 0, [1,28), [28,37) соответствуют топливу, инвентарю и хотбару. | 030, [Coal](generators/coal-generator-mk1.md#сохранение-gui-сеть-и-визуализация) |
+| CG-M-02 | Ручная вставка допустимого топлива соблюдает эффективную вместимость, включая частичное заполнение; запрещённое топливо и crafting remainder не принимаются. | 030, [Coal](generators/coal-generator-mk1.md#сохранение-gui-сеть-и-визуализация) |
+| CG-M-03 | Полное/частичное извлечение, в том числе топлива, переставшего проходить фильтр, не требует пригодности ресурса. | 030, [Coal](generators/coal-generator-mk1.md#сохранение-gui-сеть-и-визуализация) |
+| CG-M-04 | Обмен предметами через GUI соблюдает фильтр/вместимость и сохраняет количество без потерь/дублирования. | 030, [Coal](generators/coal-generator-mk1.md#сохранение-gui-сеть-и-визуализация) |
+| CG-M-05 | Shift-click из топлива в [1,37) reverse=true, из инвентаря/хотбара в [0,1) reverse=false: полный/частичный перенос, заполненная цель, неподходящий или пустой предмет, штатное обновление и onTake. | 030, [Coal](generators/coal-generator-mk1.md#сохранение-gui-сеть-и-визуализация) |
+| CG-M-06 | Ручные операции не зависят от режимов внешних портов, включая все DISABLED; capability не обходит фильтр/маршруты через set. | 030, [Coal](generators/coal-generator-mk1.md#сохранение-gui-сеть-и-визуализация) |
+| CG-M-07 | ResourceHandlerSlot не нарушает предусловия доверенного set; фактическая запись уведомляет, симуляция/rollback не уведомляют. | 030, [Coal](generators/coal-generator-mk1.md#сохранение-gui-сеть-и-визуализация) |
+| CG-M-08 | Клиентская копия и стандартная синхронизация слота сохраняют предметы, количество и компоненты без зависимости от серверного фильтра; содержимое не дублируется в ContainerData. | 030, [Coal](generators/coal-generator-mk1.md#сохранение-gui-сеть-и-визуализация) |
+
+#### CG-N (12)
+
+**MachinePortDataCodec, Set payload и числовая/клиентская синхронизация.**
+
+| ID | Проверка | ADR / источник |
+|---|---|---|
+| CG-N-01 | encodeSide/decodeSide сохраняют явные 0..5 и ошибки неизвестных кодов; null side отклоняется. | 030, [Coal](generators/coal-generator-mk1.md#сохранение-gui-сеть-и-визуализация) |
+| CG-N-02 | encodeItem/decodeItem обратимы для null=-1, DISABLED=0, INPUT=1, OUTPUT=2, SERVICE=3; неизвестный код отклоняется с IAE. | 030, [Coal](generators/coal-generator-mk1.md#сохранение-gui-сеть-и-визуализация) |
+| CG-N-03 | Обновлённый Energy codec имеет null=-1, DISABLED=0, INPUT=1, OUTPUT=2, не принимает SERVICE; Fluid без изменений; проверить существующих потребителей, включая Lava. | 030, [Coal](generators/coal-generator-mk1.md#сохранение-gui-сеть-и-визуализация) |
+| CG-N-04 | ContainerData содержит ровно 21 поле и согласованные индексы; порт FRONT=-1, DISABLED=0, независимые режимы; редстоун mode с fallback IGNORE и отдельные серверные флаги 0/1. | 030, [Coal](generators/coal-generator-mk1.md#сохранение-gui-сеть-и-визуализация) |
+| CG-N-05 | Реальный согласованный канал NeoForge передаёт 32768, 40000, Integer.MAX_VALUE и -1 без усечения при начальном открытии и последующих обновлениях меню; отсутствие подтверждения блокирует принятие int-контракта. | 030, [Coal](generators/coal-generator-mk1.md#сохранение-gui-сеть-и-визуализация) |
+| CG-N-06 | SetCoalGeneratorPortModePayload round-trip сохраняет side, type и modeId в пределах stringUtf8(32). | 030, [Coal](generators/coal-generator-mk1.md#сохранение-gui-сеть-и-визуализация) |
+| CG-N-07 | Handler проверяет ServerPlayer, тип открытого меню, stillValid и актуальную BE нужного типа на серверном игровом потоке. | 030, [Coal](generators/coal-generator-mk1.md#сохранение-gui-сеть-и-визуализация) |
+| CG-N-08 | ENERGY принимает disabled/output, ITEM disabled/input/service; FLUID/GAS, неверный режим, FRONT и запрещённая настройка отклоняются без мутации. | 030, [Coal](generators/coal-generator-mk1.md#сохранение-gui-сеть-и-визуализация) |
+| CG-N-09 | Повторный Set no-op, закрытый runtime отклоняет изменение; успешное изменение делегируется владельцу, не карте напрямую и не вызывает лишнего согласования другого ресурса. | 030, [Coal](generators/coal-generator-mk1.md#сохранение-gui-сеть-и-визуализация) |
+| CG-N-10 | Общий RedstoneConfigurableMenu и SetMachineRedstoneModePayload/Handler делегируют changeRedstoneControlMode; клиент использует подтверждённые серверные значения. | 030, [Coal](generators/coal-generator-mk1.md#сохранение-gui-сеть-и-визуализация) |
+| CG-N-11 | getUpdateTag/getUpdatePacket передают полный согласованный формат; клиентское восстановление не открывает runtime и не запускает FE/топливные операции. | 030, [Coal](generators/coal-generator-mk1.md#сохранение-gui-сеть-и-визуализация) |
+| CG-N-12 | Начальный handleUpdateTag обновляет ModelData; onDataPacket сравнивает набор VisualPort и frontState до/после super, обновляет модель и клиентский блок при фактическом изменении, без лишних уведомлений при совпадении. | 030, [Coal](generators/coal-generator-mk1.md#сохранение-gui-сеть-и-визуализация) |
+
+#### CG-V (9)
+
+**Coal: лицевая панель, модель в мире и клиентский GUI.**
+
+| ID | Проверка | ADR / источник |
+|---|---|---|
+| CG-V-01 | OFF при остановке, RUNNING_LOW_FUEL при производстве и totalBurnTime <8000, RUNNING_NORMAL при >=8000; проверить 7999 и 8000. | 030, [Coal](generators/coal-generator-mk1.md#сохранение-gui-сеть-и-визуализация) |
+| CG-V-02 | Расчёт remainingTicks + fuelCount * burnTime выполняется в long; непригодное топливо не включается в запас. | 030, [Coal](generators/coal-generator-mk1.md#сохранение-gui-сеть-и-визуализация) |
+| CG-V-03 | onProductionStateUpdated учитывает изменение запаса при неизменном producing; dirty и визуальное уведомление только при фактическом изменении frontState. | 030, [Coal](generators/coal-generator-mk1.md#сохранение-gui-сеть-и-визуализация) |
+| CG-V-04 | front_state сохраняется строкой name(); отсутствие, неверный тип или неизвестное имя → OFF, восстановление тихое. | 030, [Coal](generators/coal-generator-mk1.md#сохранение-gui-сеть-и-визуализация) |
+| CG-V-05 | Приоритет GUI: REDSTONE_DISABLED, BUFFER_FULL при свободном месте <40 FE, RUNNING/LOW_FUEL по frontState; OFF fallback по remainingTicks не считается доказательством производства. | 030, [Coal](generators/coal-generator-mk1.md#сохранение-gui-сеть-и-визуализация) |
+| CG-V-06 | Полосы энергии/горения корректны на границах, в том числе Integer.MAX_VALUE длительности, без int overflow. | 030, [Coal](generators/coal-generator-mk1.md#сохранение-gui-сеть-и-визуализация) |
+| CG-V-07 | ModelData мира содержит frontState и настроенные активные Energy/Item VisualPort независимо от закрытого клиентского runtime; FRONT/DISABLED не отображают разъёмы. | 030, [Coal](generators/coal-generator-mk1.md#сохранение-gui-сеть-и-визуализация) |
+| CG-V-08 | GuiSideConfigTab показывает независимые подтверждённые режимы и допустимые варианты по логической стороне; FRONT без entries. | 030, [Coal](generators/coal-generator-mk1.md#сохранение-gui-сеть-и-визуализация) |
+| CG-V-09 | Обычное 3D-превью вращается и подсвечивает сторону, не требует ModelData или новых сетевых полей; настроенные динамические разъёмы в preview не являются требованием. | 030, [Coal](generators/coal-generator-mk1.md#сохранение-gui-сеть-и-визуализация) |
+
+**Итого A.5–A.9:** 228 уникальных новых ID в 15 группах. Все 561 ранее существующий ID сохранены; всего 789 ID требований в матрице, из них 608 проектных сценариев этапа 10. Число ID не равно числу методов или выполненных тестов. Обязательные регрессии: существующие 202 генераторные/FE проверки и 141 метод энергетических аналогов Item, существующие Fluid/Coal/Lava, EnergyPortTopology/EndpointHandler, MachinePortDataCodec и его потребители, затем полный прогон проекта. Проверить потребителей copyToList перед реализацией; конкретную миграцию Fluid не включать в текущий объём. Ссылки на общие ID — не дополнительные дублирующие сценарии. Новые тесты ещё не написаны и не запускались.
+
 ## Рекомендуемые уровни
 
 1. **Unit:** идентичности, политики слотов/баков/маршрутов, расписания, модель операции.
@@ -982,4 +1321,4 @@ GEN-STRUCT-01–06 проверены в части тестового насл�
 
 При проектировании тестов использовать реальные подтверждающие транзакции/rollback и проверять, что `simulate`/транзакционный контекст не производит неожиданных мутаций.
 
-Нагрузочное профилирование больших массивов машин, надёжная доставка событий хэтча и безопасный момент внешней инвалидации не подтверждены. Для будущих мультиблоков тесты относятся к целевой интеграции, а не к уже реализованным хэтчам. Сценарии A.3.7 и A.4.7 включены выше. Кандидаты проверок A.5 сохранены в [постоянном плане](implementation-plan.md#1016a--предметная-подсистема); окончательные ID для A.5–A.9 и конкретной интеграции формируются в A.10.
+Нагрузочное профилирование больших массивов машин, надёжная доставка событий хэтча и безопасный момент внешней инвалидации не подтверждены. Для будущих мультиблоков тесты относятся к целевой интеграции, а не к уже реализованным хэтчам. Сценарии A.3.7 и A.4.7 включены выше. Сценарии A.5–A.9 и интеграции Coal включены выше; согласование матрицы и аудит относятся к A.10, реализация и выполнение впереди.

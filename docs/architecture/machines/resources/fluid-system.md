@@ -133,9 +133,56 @@ getResource, getAmountAsLong, getCapacityAsLong и isValid делегируют 
 - changeFluidPortMode проверяет ненулевые side/mode и серверный Level, неизвестная сторона — false; делегирует конфигурации. saveFluidPorts сохраняет строковые имена в fluid_ports по логическим ID; loadFluidPorts читает известные ID, пропускает отсутствующее/неизвестное имя, restoreModes пропускает недопустимый режим. Сохраняется fluid_storage через serialize/deserialize. Это действующий старый формат восстановления, не новый строгий fail-closed контракт FE.
 - Проверки Lava (37 GameTest, ранее подтверждённых разработчиком) включают Fluid INPUT/SERVICE, резервуар, топливный цикл, FE и NBT. В дереве имеются 13 классов Fluid unit-тестов. Новый прогон при переносе не выполнялся; общая матрица и происхождение результатов — [test-matrix.md](../test-matrix.md).
 
+## Целевой Fluid-runtime при миграции Lava
+
+Согласованное направление, не реализация и не расширение текущей миграции Coal. Существующие 14 типов и их реализованная семантика выше описывают текущий код. При миграции Lava привести Fluid ближе к Item, сохраняя собственную семантику, включая BIDIRECTIONAL, ёмкости mB, маршруты и топливные правила. Точные контракты новых/изменяемых классов и регрессии уточнить перед миграцией.
+
+Семь дополнительных типов: FluidPortRule, FluidPortRules, FluidPortPolicyFactory, FluidPortPoint, FluidPortTopology, FluidEndpointHandler (common.fluid.port), FluidRuntimeParticipant (common.fluid.runtime). Итого 21 ресурсный тип; общие WorldPortPoint и MachineRuntimeContext отдельно. Не вводить generic runtime или топологию. FluidPortPoint/Topology используют общую мировую точку и те же геометрические принципы; FluidEndpointHandler — физическая обёртка ResourceHandler<FluidResource>.
+
+```java
+public final class FluidRuntimeParticipant implements MachineRuntimeParticipant {
+    public FluidRuntimeParticipant(
+        @NonNull MachineRuntimeContext context,
+        @NonNull List<FluidTankDefinition> tankDefinitions,
+        @NonNull FluidPortRules portRules,
+        @NonNull FluidPortTopology portTopology,
+        @NonNull Map<FluidPortId, FluidPortRoute> routes,
+        @NonNull BooleanSupplier structureReady,
+        @NonNull Predicate<FluidPortPoint> portPhysicallyAvailable,
+        @NonNull BiPredicate<FluidPortId, WorldPortPoint> endpointPresent,
+        @NonNull Consumer<FluidPortId> onConfigurationChanged
+    );
+    public @NonNull MachineFluidStorage getStorage();
+    public @NonNull FluidPortMode getPortMode(@NonNull FluidPortId portId);
+    public boolean changePortMode(@NonNull FluidPortId portId, @NonNull FluidPortMode newMode);
+    public @Nullable ResourceHandler<FluidResource> getHandlerForSide(@Nullable Direction side);
+    public @Nullable ResourceHandler<FluidResource> getHandlerAt(@NonNull BlockPos worldPos, @Nullable Direction side);
+    public void onPortAvailabilityChanged();
+    public void onPortEndpointChanged(@NonNull FluidPortId portId);
+    public void savePorts(@NonNull ValueOutput output);
+    public void loadPorts(@NonNull ValueInput input);
+    // open, close, onFacingChanged — MachineRuntimeParticipant
+}
+```
+
+Целевая форма API, подробные проверки и реализация относятся к миграции Lava. Участник владеет storage, rules/topology/routing/policy/configuration, постоянными логическими handlers, ленивыми bindings и snapshot, prepared; использует общий контекст, ресурсные предикаты, адресный callback. Без bindOperations. Lava владеет экземпляром и регистрирует после FE; не дублирует инфраструктуру и не меняет иерархию.
+
+| Адаптация | Цель |
+|---|---|
+| FluidPortConfiguration | Consumer<FluidPortId> вместо Runnable, тихое restoreModes |
+| FluidPortRule/Rules/PolicyFactory | Аналогичная Item сборка FIXED/CONFIGURABLE, DISABLED обязателен при сборке CONFIGURABLE |
+| FluidPortRouting/Validator | Согласованность rules/routes/topology, разрешённых режимов и уникальность ID внутри списков, сохранить роли баков |
+| FluidPortHandler | Существующая логическая семантика, стабильные индексы, живые policy и транзакции |
+| MachineFluidStorage | Фиксированный размер при тихом восстановлении, без отдельного резервного NBT |
+| FluidEndpointHandler/Topology | Физический допуск и идентичность, отдельные от передачи |
+
+Целевой внешний доступ — по Item: DISABLED скрывает новую выдачу, но не отзывает физически действительную удерживаемую ссылку; живая policy блокирует передачу, чтения сохраняются при физическом допуске. Перенос, замена и закрытие окончательно отзывают binding; временная недоступность может восстановиться; INPUT↔SERVICE не инвалидирует при неизменном предоставлении. Это осознанное изменение текущего Lava и требует регрессии. Сохранять независимые FE/Fluid эффекты, общий collector и централизованную публикацию. Не добавлять Fluid-сети/автовыход заранее.
+
+NBT: сохранить fluid_ports и fluid_storage.stacks; режимы привести к строгому FE/Item восстановлению (defaults, повреждение/запрет → DISABLED), фиксированное число баков, тихое применение корректного списка; несовместимые/недекодируемые данные не применять, предупреждение без резервирования. Выбор ключа хранилища остаётся за Lava; участник сериализует режимы. Точный контракт кодека и восстановления, GUI, визуализация, реальные хэтчи и регрессии — при миграции Lava.
+
 ## Жидкостное топливо Lava Generator
 
-`MachineFluidStorage` и правила расходования конкретной жидкости принадлежат **Lava Generator**. Общая энергетическая база не содержит ни резервуаров, ни Fluid-портов. При будущей миграции на реализованный общий `FuelCycleGenerationProcess` Lava предоставит реализацию `FuelConsumption.tryConsume(TransactionContext)`, которая в предоставленной NeoForge-транзакции извлекает **всю порцию топлива** и сообщает положительную длительность. Частичное извлечение либо ошибка должны откатываться вместе с попыткой запуска `FuelCycleComponent` при неподтверждённой корневой транзакции. Исходные Fluid-алгоритмы не переписываются ради общего процесса.
+В текущем коде `MachineFluidStorage` принадлежит Lava Generator; в целевой архитектуре Lava владеет FluidRuntimeParticipant, который содержит хранилище. Правила расходования конкретной жидкости остаются за Lava. Общая энергетическая база не содержит ни резервуаров, ни Fluid-портов. При будущей миграции на реализованный общий `FuelCycleGenerationProcess` Lava предоставит реализацию `FuelConsumption.tryConsume(TransactionContext)`, которая в предоставленной NeoForge-транзакции извлекает **всю порцию топлива** и сообщает положительную длительность. Частичное извлечение либо ошибка должны откатываться вместе с попыткой запуска `FuelCycleComponent` при неподтверждённой корневой транзакции. Исходные Fluid-алгоритмы не переписываются ради общего процесса.
 
 **Технический долг Lava Generator в `main`:** `EnergyPortConfiguration` и `FluidPortConfiguration` используют общий `onPortConfigurationChanged()`, который вызывает `syncAvailableEnergyPorts()`, `setChanged()`, инвалидацию capabilities, `sendBlockUpdated()` и `updateNeighborsAt()`. Поэтому изменение Fluid-конфигурации вызывает лишнее FE-согласование. При миграции разделить FE- и Fluid-реакции, сохранив нужные эффекты конкретной машины.
 
