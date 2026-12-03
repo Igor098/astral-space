@@ -206,7 +206,7 @@ Minecraft / NeoForge
           → energyRuntimePrepared = true
           → synchronizeEnergyTransferPorts()
           → synchronizeExposedEnergyPorts(..., collector)
-      → Item.open(collector)    [будущий участник]
+      → Item.open(collector)    [согласованный, не реализован]
       → OPEN
       → публикация объединённых позиций
 ```
@@ -235,7 +235,7 @@ setBlockState(newState)
   → Energy.onFacingChanged(old, new, collector)
       → отозвать перемещённые привязки
       → согласовать доступные выходы и снимок
-  → Item.onFacingChanged(old, new, collector)  [будущий участник]
+  → Item.onFacingChanged(old, new, collector)  [согласованный, не реализован]
   → facingSynchronizationInProgress = false
   → публикация объединённых позиций
 ```
@@ -259,7 +259,7 @@ setBlockState(newState)
 ```text
 onChunkUnloaded() / setRemoved()
   → CLOSING: внешний доступ немедленно закрыт
-  → Item.close(collector)    [будущий участник]
+  → Item.close(collector)    [согласованный, не реализован]
   → Energy.close(collector)
       → prepared = false
       → сообщить прежние предоставляемые позиции
