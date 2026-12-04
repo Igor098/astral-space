@@ -25,6 +25,7 @@ import ru.greatdragonx.astralspace.common.energy.generation.GenerationProcess;
 import ru.greatdragonx.astralspace.common.energy.generation.GeneratorConfiguration;
 import ru.greatdragonx.astralspace.common.energy.generation.PersistentGenerationProcess;
 import ru.greatdragonx.astralspace.common.energy.port.*;
+import ru.greatdragonx.astralspace.common.machine.WorldPortPoint;
 import ru.greatdragonx.astralspace.common.machine.redstone.RedstoneControlMode;
 import ru.greatdragonx.astralspace.common.machine.redstone.RedstoneControlSerializer;
 import ru.greatdragonx.astralspace.common.machine.redstone.RedstoneControllable;
@@ -307,8 +308,7 @@ public abstract class AbstractGeneratorBlockEntity extends
      * <p>Не является источником истины для проверки
      * разрешения энергетических операций.</p>
      */
-    private Map<EnergyPortId, EnergyPortTopology.WorldPortPoint> exposedEnergyPorts =
-        Collections.emptyMap();
+    private Map<EnergyPortId, WorldPortPoint> exposedEnergyPorts = Collections.emptyMap();
 
     /**
      * Контроллер редстоун-управления генератором,
@@ -392,7 +392,7 @@ public abstract class AbstractGeneratorBlockEntity extends
          * Мировая позиция и внешняя сторона порта,
          * к которым относится данная физическая привязка.
          */
-        private final EnergyPortTopology.WorldPortPoint worldPoint;
+        private final WorldPortPoint worldPoint;
         /**
          * Внешний энергетический обработчик,
          * проверяющий актуальность данной привязки
@@ -422,7 +422,7 @@ public abstract class AbstractGeneratorBlockEntity extends
          */
         private EnergyEndpointBinding(
             @NonNull EnergyPortId portId,
-            EnergyPortTopology.@NonNull WorldPortPoint worldPoint,
+            @NonNull WorldPortPoint worldPoint,
             @NonNull EnergyPortHandler delegate
         )
         {
@@ -925,10 +925,7 @@ public abstract class AbstractGeneratorBlockEntity extends
             return null;
         }
 
-        EnergyPortTopology.WorldPortPoint worldPoint = new EnergyPortTopology.WorldPortPoint(
-            worldPos,
-            side
-        );
+        WorldPortPoint worldPoint = new WorldPortPoint(worldPos, side);
 
         return this.getOrCreateEnergyEndpointHandler(portId, worldPoint);
     }
@@ -1647,7 +1644,7 @@ public abstract class AbstractGeneratorBlockEntity extends
 
         this.energyEndpointBindings.remove(portId);
 
-        EnergyPortTopology.WorldPortPoint previousPoint = this.exposedEnergyPorts.get(portId);
+        WorldPortPoint previousPoint = this.exposedEnergyPorts.get(portId);
         Set<BlockPos> additionalPositions = previousPoint == null ? Collections.emptySet() : Set.of(
             previousPoint.worldPos());
 
@@ -1747,7 +1744,7 @@ public abstract class AbstractGeneratorBlockEntity extends
      * @throws NullPointerException если {@code portId}
      *                              равен {@code null}
      */
-    private @NonNull Optional<EnergyPortTopology.WorldPortPoint> resolveEnergyPort(
+    private @NonNull Optional<WorldPortPoint> resolveEnergyPort(
         @NonNull EnergyPortId portId
     )
     {
@@ -2065,8 +2062,7 @@ public abstract class AbstractGeneratorBlockEntity extends
             return false;
         }
 
-        Optional<EnergyPortTopology.WorldPortPoint> currentPoint =
-            this.resolveEnergyPort(binding.portId);
+        Optional<WorldPortPoint> currentPoint = this.resolveEnergyPort(binding.portId);
 
         return currentPoint.filter(binding.worldPoint::equals).isPresent();
     }
@@ -2278,19 +2274,19 @@ public abstract class AbstractGeneratorBlockEntity extends
      *                               разрешить в мировую
      *                               точку подключения
      */
-    private @NonNull @Unmodifiable Map<EnergyPortId, EnergyPortTopology.WorldPortPoint> collectExposedEnergyPorts() {
+    private @NonNull @Unmodifiable Map<EnergyPortId, WorldPortPoint> collectExposedEnergyPorts() {
         if (!this.isEnergyRuntimeReady()) {
             return Collections.emptyMap();
         }
 
-        Map<EnergyPortId, EnergyPortTopology.WorldPortPoint> points = new HashMap<>();
+        Map<EnergyPortId, WorldPortPoint> points = new HashMap<>();
 
         for (EnergyPortId portId : this.configuration.portRules().portIds()) {
             if (!this.energyPortPolicy.allowsExtract(portId)) {
                 continue;
             }
 
-            EnergyPortTopology.WorldPortPoint worldPoint =
+            WorldPortPoint worldPoint =
                 this.resolveEnergyPort(portId).orElseThrow(() -> new IllegalStateException(
                     "Unable to resolve world point for energy port: " + portId));
 
@@ -2342,8 +2338,8 @@ public abstract class AbstractGeneratorBlockEntity extends
      *                              равен {@code null}
      */
     private static @NonNull @Unmodifiable Set<BlockPos> collectChangedEnergyPortPositions(
-        @NonNull Map<EnergyPortId, EnergyPortTopology.WorldPortPoint> previous,
-        @NonNull Map<EnergyPortId, EnergyPortTopology.WorldPortPoint> current
+        @NonNull Map<EnergyPortId, WorldPortPoint> previous,
+        @NonNull Map<EnergyPortId, WorldPortPoint> current
     )
     {
         Objects.requireNonNull(previous, "previous cannot be null");
@@ -2355,8 +2351,8 @@ public abstract class AbstractGeneratorBlockEntity extends
         Set<BlockPos> changedPositions = new HashSet<>();
 
         for (EnergyPortId portId : energyPortIds) {
-            EnergyPortTopology.WorldPortPoint previousPoint = previous.get(portId);
-            EnergyPortTopology.WorldPortPoint currentPoint = current.get(portId);
+            WorldPortPoint previousPoint = previous.get(portId);
+            WorldPortPoint currentPoint = current.get(portId);
 
             if (Objects.equals(previousPoint, currentPoint)) {
                 continue;
@@ -2413,7 +2409,7 @@ public abstract class AbstractGeneratorBlockEntity extends
      */
     private @NonNull EnergyEndpointHandler getOrCreateEnergyEndpointHandler(
         @NonNull EnergyPortId portId,
-        EnergyPortTopology.@NonNull WorldPortPoint worldPoint
+        @NonNull WorldPortPoint worldPoint
     )
     {
         Objects.requireNonNull(portId, "portId cannot be null");
@@ -2552,12 +2548,12 @@ public abstract class AbstractGeneratorBlockEntity extends
             return null;
         }
 
-        Optional<EnergyPortTopology.WorldPortPoint> pointOptional = this.resolveEnergyPort(portId);
+        Optional<WorldPortPoint> pointOptional = this.resolveEnergyPort(portId);
         if (pointOptional.isEmpty()) {
             return null;
         }
 
-        EnergyPortTopology.WorldPortPoint point = pointOptional.get();
+        WorldPortPoint point = pointOptional.get();
 
         BlockPos neighborPos = point.worldPos().relative(point.outwardFace());
 
@@ -2830,8 +2826,7 @@ public abstract class AbstractGeneratorBlockEntity extends
             return;
         }
 
-        Map<EnergyPortId, EnergyPortTopology.WorldPortPoint> current =
-            this.collectExposedEnergyPorts();
+        Map<EnergyPortId, WorldPortPoint> current = this.collectExposedEnergyPorts();
 
         Set<BlockPos> changedPositions =
             new HashSet<>(collectChangedEnergyPortPositions(this.exposedEnergyPorts, current));
@@ -2899,8 +2894,7 @@ public abstract class AbstractGeneratorBlockEntity extends
             EnergyPortId portId = entry.getKey();
             EnergyEndpointBinding binding = entry.getValue();
 
-            Optional<EnergyPortTopology.WorldPortPoint> currentPoint =
-                this.resolveEnergyPort(portId);
+            Optional<WorldPortPoint> currentPoint = this.resolveEnergyPort(portId);
 
             return currentPoint.filter(binding.worldPoint::equals).isEmpty();
         });
