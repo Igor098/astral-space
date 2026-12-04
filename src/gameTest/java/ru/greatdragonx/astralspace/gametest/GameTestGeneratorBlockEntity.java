@@ -6,7 +6,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
 import org.jspecify.annotations.NonNull;
-import ru.greatdragonx.astralspace.common.energy.blockentity.AbstractGeneratorBlockEntity;
+import ru.greatdragonx.astralspace.common.energy.blockentities.AbstractGeneratorBlockEntity;
 import ru.greatdragonx.astralspace.common.energy.generation.GeneratorConfiguration;
 import ru.greatdragonx.astralspace.common.energy.generation.GeneratorEnergySpec;
 import ru.greatdragonx.astralspace.common.energy.generation.PersistentGenerationProcess;
@@ -149,8 +149,7 @@ final class GameTestGeneratorBlockEntity extends AbstractGeneratorBlockEntity {
 
     @Override
     protected void onProductionStateUpdated(boolean producing) {
-        events.add("producing:" +
-            producing);
+        events.add("producing:" + producing);
     }
 
     final class RecordingProcess implements PersistentGenerationProcess {

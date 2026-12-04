@@ -26,7 +26,8 @@ import java.util.stream.Stream;
 import static net.minecraft.core.Direction.*;
 import static org.junit.jupiter.api.Assertions.*;
 import static ru.greatdragonx.astralspace.common.energy.port.EnergyPortMode.*;
-import static ru.greatdragonx.astralspace.common.energy.port.EnergyPortRules.ConfigurationType.*;
+import static ru.greatdragonx.astralspace.common.energy.port.EnergyPortRules.ConfigurationType.CONFIGURABLE;
+import static ru.greatdragonx.astralspace.common.energy.port.EnergyPortRules.ConfigurationType.FIXED;
 
 class EnergyRuntimeParticipantTest {
     private static final long CAPACITY = 10_000L;
@@ -37,14 +38,17 @@ class EnergyRuntimeParticipantTest {
     private static final BlockPos BACK_POS = new BlockPos(100, 64, 201);
     private static final BlockPos ROTATED_BACK_POS = new BlockPos(99, 64, 200);
     private static final Set<EnergyPortMode> ALL_MODES = Set.of(INPUT, OUTPUT, DISABLED);
-    private static final EnergyPortTopology TOPOLOGY = new EnergyPortTopology(List.of(
-        new EnergyPortPoint(BACK, new BlockPos(0, 0, 1), SOUTH),
-        new EnergyPortPoint(TOP, BlockPos.ZERO, UP)
-    ));
-    private static final EnergyPortRules RULES = new EnergyPortRules(CONFIGURABLE, List.of(
+    private static final EnergyPortTopology TOPOLOGY =
+        new EnergyPortTopology(List.of(
+            new EnergyPortPoint(BACK, new BlockPos(0, 0, 1), SOUTH),
+            new EnergyPortPoint(TOP, BlockPos.ZERO, UP)
+        ));
+    private static final EnergyPortRules RULES = new EnergyPortRules(
+        CONFIGURABLE, List.of(
         new EnergyPortRule(BACK, OUTPUT, ALL_MODES),
         new EnergyPortRule(TOP, INPUT, Set.of(INPUT, DISABLED))
-    ));
+    )
+    );
 
     @Test
     void shouldConstructWithoutAccessingContextOrInvokingCallbacks() {
@@ -68,21 +72,25 @@ class EnergyRuntimeParticipantTest {
         Fixture f = new Fixture();
         assertThrows(IllegalArgumentException.class, () -> f.create(0L, RULES, TOPOLOGY));
         assertThrows(IllegalArgumentException.class, () -> f.create(-1L, RULES, TOPOLOGY));
-        assertThrows(IllegalArgumentException.class, () -> f.create(
-            CAPACITY, RULES, new EnergyPortTopology(List.of())
-        ));
-        assertThrows(IllegalArgumentException.class, () -> f.create(
-            CAPACITY, new EnergyPortRules(FIXED, List.of()), TOPOLOGY
-        ));
+        assertThrows(
+            IllegalArgumentException.class,
+            () -> f.create(CAPACITY, RULES, new EnergyPortTopology(List.of()))
+        );
+        assertThrows(
+            IllegalArgumentException.class,
+            () -> f.create(CAPACITY, new EnergyPortRules(FIXED, List.of()), TOPOLOGY)
+        );
         assertTrue(f.events.isEmpty());
     }
 
     @Test
     void shouldRejectConfigurablePortWithoutDisabledMode() {
-        EnergyPortRules rules = new EnergyPortRules(CONFIGURABLE, List.of(
+        EnergyPortRules rules = new EnergyPortRules(
+            CONFIGURABLE, List.of(
             new EnergyPortRule(BACK, INPUT, Set.of(INPUT, OUTPUT)),
             new EnergyPortRule(TOP, INPUT, Set.of(INPUT, DISABLED))
-        ));
+        )
+        );
         assertThrows(IllegalArgumentException.class, () -> new Fixture(rules, TOPOLOGY));
     }
 
@@ -90,36 +98,95 @@ class EnergyRuntimeParticipantTest {
     void shouldRejectNullConstructorDependencies() {
         Fixture f = new Fixture();
         assertAll(
-            () -> assertThrows(NullPointerException.class, () -> new EnergyRuntimeParticipant(
-                null, CAPACITY, RULES, TOPOLOGY, () -> true, p -> true, (id, p) -> true,
-                () -> {}, id -> {}, () -> {}
-            )),
-            () -> assertThrows(NullPointerException.class, () -> f.create(CAPACITY, null, TOPOLOGY)),
+            () -> assertThrows(
+                NullPointerException.class,
+                () -> new EnergyRuntimeParticipant(
+                    null, CAPACITY, RULES, TOPOLOGY, () -> true, p -> true, (id, p) -> true, () -> {
+                }, id -> {
+                }, () -> {
+                }
+                )
+            ),
+            () -> assertThrows(
+                NullPointerException.class,
+                () -> f.create(CAPACITY, null, TOPOLOGY)
+            ),
             () -> assertThrows(NullPointerException.class, () -> f.create(CAPACITY, RULES, null)),
-            () -> assertThrows(NullPointerException.class, () -> new EnergyRuntimeParticipant(
-                f.context, CAPACITY, RULES, TOPOLOGY, null, p -> true, (id, p) -> true,
-                () -> {}, id -> {}, () -> {}
-            )),
-            () -> assertThrows(NullPointerException.class, () -> new EnergyRuntimeParticipant(
-                f.context, CAPACITY, RULES, TOPOLOGY, () -> true, null, (id, p) -> true,
-                () -> {}, id -> {}, () -> {}
-            )),
-            () -> assertThrows(NullPointerException.class, () -> new EnergyRuntimeParticipant(
-                f.context, CAPACITY, RULES, TOPOLOGY, () -> true, p -> true, null,
-                () -> {}, id -> {}, () -> {}
-            )),
-            () -> assertThrows(NullPointerException.class, () -> new EnergyRuntimeParticipant(
-                f.context, CAPACITY, RULES, TOPOLOGY, () -> true, p -> true, (id, p) -> true,
-                null, id -> {}, () -> {}
-            )),
-            () -> assertThrows(NullPointerException.class, () -> new EnergyRuntimeParticipant(
-                f.context, CAPACITY, RULES, TOPOLOGY, () -> true, p -> true, (id, p) -> true,
-                () -> {}, null, () -> {}
-            )),
-            () -> assertThrows(NullPointerException.class, () -> new EnergyRuntimeParticipant(
-                f.context, CAPACITY, RULES, TOPOLOGY, () -> true, p -> true, (id, p) -> true,
-                () -> {}, id -> {}, null
-            ))
+            () -> assertThrows(
+                NullPointerException.class,
+                () -> new EnergyRuntimeParticipant(
+                    f.context, CAPACITY, RULES, TOPOLOGY, null, p -> true, (id, p) -> true, () -> {
+                }, id -> {
+                }, () -> {
+                }
+                )
+            ),
+            () -> assertThrows(
+                NullPointerException.class,
+                () -> new EnergyRuntimeParticipant(
+                    f.context, CAPACITY, RULES, TOPOLOGY, () -> true, null, (id, p) -> true, () -> {
+                }, id -> {
+                }, () -> {
+                }
+                )
+            ),
+            () -> assertThrows(
+                NullPointerException.class,
+                () -> new EnergyRuntimeParticipant(
+                    f.context, CAPACITY, RULES, TOPOLOGY, () -> true, p -> true, null, () -> {
+                }, id -> {
+                }, () -> {
+                }
+                )
+            ),
+            () -> assertThrows(
+                NullPointerException.class, () -> new EnergyRuntimeParticipant(
+                    f.context,
+                    CAPACITY,
+                    RULES,
+                    TOPOLOGY,
+                    () -> true,
+                    p -> true,
+                    (id, p) -> true,
+                    null,
+                    id -> {
+                    },
+                    () -> {
+                    }
+                )
+            ),
+            () -> assertThrows(
+                NullPointerException.class, () -> new EnergyRuntimeParticipant(
+                    f.context,
+                    CAPACITY,
+                    RULES,
+                    TOPOLOGY,
+                    () -> true,
+                    p -> true,
+                    (id, p) -> true,
+                    () -> {
+                    },
+                    null,
+                    () -> {
+                    }
+                )
+            ),
+            () -> assertThrows(
+                NullPointerException.class, () -> new EnergyRuntimeParticipant(
+                    f.context,
+                    CAPACITY,
+                    RULES,
+                    TOPOLOGY,
+                    () -> true,
+                    p -> true,
+                    (id, p) -> true,
+                    () -> {
+                    },
+                    id -> {
+                    },
+                    null
+                )
+            )
         );
         assertEquals(0, f.contextReads);
         assertTrue(f.events.isEmpty());
@@ -136,10 +203,14 @@ class EnergyRuntimeParticipantTest {
         f.bind();
 
         assertDoesNotThrow(f.participant::validateRuntimeDependencies);
-        assertThrows(IllegalStateException.class, () -> f.participant.bindPortOperations(f.operations));
-        assertThrows(IllegalStateException.class, () -> f.participant.bindPortOperations(
-            new ComponentOperations(f.participant.getEnergyComponent())
-        ));
+        assertThrows(
+            IllegalStateException.class,
+            () -> f.participant.bindPortOperations(f.operations)
+        );
+        assertThrows(
+            IllegalStateException.class,
+            () -> f.participant.bindPortOperations(new ComponentOperations(f.participant.getEnergyComponent()))
+        );
         assertFalse(f.participant.isRuntimeReady());
         assertNull(f.participant.getHandlerAt(BACK_POS, SOUTH));
         assertTrue(f.events.isEmpty());
@@ -149,7 +220,8 @@ class EnergyRuntimeParticipantTest {
     @Test
     void shouldOpenAndCloseEmptyFixedContourWithoutBinding() {
         Fixture f = new Fixture(
-            new EnergyPortRules(FIXED, List.of()), new EnergyPortTopology(List.of())
+            new EnergyPortRules(FIXED, List.of()),
+            new EnergyPortTopology(List.of())
         );
         assertDoesNotThrow(f.participant::validateRuntimeDependencies);
         assertThrows(IllegalStateException.class, f::bind);
@@ -166,10 +238,14 @@ class EnergyRuntimeParticipantTest {
 
     @Test
     void shouldSupportFixedInputAndOutputWithoutConfigurationChanges() {
-        Fixture f = new Fixture(new EnergyPortRules(FIXED, List.of(
-            new EnergyPortRule(BACK, OUTPUT, Set.of(OUTPUT)),
-            new EnergyPortRule(TOP, INPUT, Set.of(INPUT))
-        )), TOPOLOGY);
+        Fixture f = new Fixture(
+            new EnergyPortRules(
+                FIXED, List.of(
+                new EnergyPortRule(BACK, OUTPUT, Set.of(OUTPUT)),
+                new EnergyPortRule(TOP, INPUT, Set.of(INPUT))
+            )
+            ), TOPOLOGY
+        );
         f.bind();
         f.open();
         assertNotNull(f.handler(BACK));
@@ -240,8 +316,10 @@ class EnergyRuntimeParticipantTest {
     @Test
     void shouldResolveWorldPointsAndRejectUnsupportedCapabilityQueries() {
         Fixture f = opened();
-        assertEquals(Optional.of(new WorldPortPoint(BACK_POS, SOUTH)),
-            f.participant.resolvePort(BACK));
+        assertEquals(
+            Optional.of(new WorldPortPoint(BACK_POS, SOUTH)),
+            f.participant.resolvePort(BACK)
+        );
         assertEquals(Optional.empty(), f.participant.resolvePort(UNKNOWN));
         assertSame(f.handler(TOP), f.participant.getHandlerForSide(UP));
         assertNull(f.participant.getHandlerForSide(SOUTH));
@@ -314,7 +392,10 @@ class EnergyRuntimeParticipantTest {
         assertTrue(f.participant.changePortMode(BACK, DISABLED));
         assertNull(f.handler(BACK));
         assertEquals(List.of(List.of(BACK_POS)), f.invalidations);
-        assertEquals(List.of("dirty", "sync", "invalidate", "configuration:" + BACK.value()), f.events);
+        assertEquals(
+            List.of("dirty", "sync", "invalidate", "configuration:" + BACK.value()),
+            f.events
+        );
         assertEquals(500L, handler.getAmountAsLong());
         assertEquals(CAPACITY, handler.getCapacityAsLong());
         try (Transaction tx = Transaction.openRoot()) {
@@ -527,10 +608,12 @@ class EnergyRuntimeParticipantTest {
 
     @Test
     void shouldDeduplicateChangedPositionsAcrossDifferentPorts() {
-        Fixture f = new Fixture(RULES, new EnergyPortTopology(List.of(
+        Fixture f = new Fixture(
+            RULES, new EnergyPortTopology(List.of(
             new EnergyPortPoint(BACK, BlockPos.ZERO, SOUTH),
             new EnergyPortPoint(TOP, BlockPos.ZERO, UP)
-        )));
+        ))
+        );
         f.bind();
         f.open();
         assertEquals(List.of(ORIGIN), f.lifecyclePositions);
@@ -596,8 +679,13 @@ class EnergyRuntimeParticipantTest {
         RuntimeException failure = new IllegalStateException("transfer sync failed");
         f.syncFailure = failure;
 
-        assertSame(failure, assertThrows(IllegalStateException.class,
-            () -> f.participant.open(f.lifecyclePositions::add)));
+        assertSame(
+            failure,
+            assertThrows(
+                IllegalStateException.class,
+                () -> f.participant.open(f.lifecyclePositions::add)
+            )
+        );
         assertTrue(f.participant.getPortPolicy().allowsExtract(BACK));
         assertFalse(f.participant.isRuntimeReady());
 
@@ -618,12 +706,16 @@ class EnergyRuntimeParticipantTest {
         f.syncFailure = secondary;
         f.runtimeOpen = false;
 
-        assertSame(primary, assertThrows(IllegalStateException.class, () -> f.participant.close(pos -> {
-            f.lifecyclePositions.add(pos);
-            if (pos.equals(BACK_POS)) {
-                throw primary;
-            }
-        })));
+        assertSame(
+            primary, assertThrows(
+                IllegalStateException.class, () -> f.participant.close(pos -> {
+                    f.lifecyclePositions.add(pos);
+                    if (pos.equals(BACK_POS)) {
+                        throw primary;
+                    }
+                })
+            )
+        );
 
         assertArrayEquals(new Throwable[]{secondary}, primary.getSuppressed());
         assertEquals(List.of(BACK_POS, ORIGIN), f.lifecyclePositions);
@@ -647,9 +739,13 @@ class EnergyRuntimeParticipantTest {
         RuntimeException failure = new IllegalStateException("shared failure");
         f.syncFailure = failure;
         f.runtimeOpen = false;
-        assertSame(failure, assertThrows(IllegalStateException.class, () -> f.participant.close(pos -> {
-            throw failure;
-        })));
+        assertSame(
+            failure, assertThrows(
+                IllegalStateException.class, () -> f.participant.close(pos -> {
+                    throw failure;
+                })
+            )
+        );
         assertEquals(0, failure.getSuppressed().length);
         assertFalse(f.participant.getPortPolicy().allowsExtract(BACK));
     }
@@ -687,7 +783,10 @@ class EnergyRuntimeParticipantTest {
         assertEquals(2, root.size());
         CompoundTag energy = assertInstanceOf(CompoundTag.class, root.get("energy"));
         assertEquals(1, energy.size());
-        assertEquals(6_000L, assertInstanceOf(LongTag.class, energy.get("stored_energy")).longValue());
+        assertEquals(
+            6_000L,
+            assertInstanceOf(LongTag.class, energy.get("stored_energy")).longValue()
+        );
         CompoundTag ports = assertInstanceOf(CompoundTag.class, root.get("energy_ports"));
         assertEquals(2, ports.size());
         assertEquals(StringTag.valueOf("INPUT"), ports.get(BACK.value()));
@@ -721,8 +820,10 @@ class EnergyRuntimeParticipantTest {
             energy.putLong("stored_energy", value);
             root.put("energy", energy);
             f.load(root);
-            assertEquals(Math.max(0L, Math.min(value, CAPACITY)),
-                f.participant.getEnergyComponent().getStoredEnergy());
+            assertEquals(
+                Math.max(0L, Math.min(value, CAPACITY)),
+                f.participant.getEnergyComponent().getStoredEnergy()
+            );
         }
 
         CompoundTag root = new CompoundTag();
@@ -774,8 +875,10 @@ class EnergyRuntimeParticipantTest {
     void shouldDisablePortsForInvalidStoredModeNamesTypesAndForbiddenModes() {
         Fixture f = new Fixture();
         for (var invalid : List.of(
-            StringTag.valueOf("output"), StringTag.valueOf(" OUTPUT"),
-            StringTag.valueOf("UNKNOWN"), IntTag.valueOf(2)
+            StringTag.valueOf("output"),
+            StringTag.valueOf(" OUTPUT"),
+            StringTag.valueOf("UNKNOWN"),
+            IntTag.valueOf(2)
         )) {
             CompoundTag root = new CompoundTag();
             CompoundTag ports = new CompoundTag();
@@ -838,19 +941,28 @@ class EnergyRuntimeParticipantTest {
         Throwable syncFailure;
 
         final MachineRuntimeContext context = new MachineRuntimeContext(
-            () -> { contextReads++; return serverContext; },
-            () -> { contextReads++; return runtimeOpen; },
-            () -> { contextReads++; return ownerPresent; },
-            () -> { contextReads++; return ORIGIN; },
-            () -> { contextReads++; return facing; },
-            () -> events.add("dirty"),
-            positions -> {
-                // The machine-level invalidator treats an empty set as a no-op.
-                if (!positions.isEmpty()) {
-                    invalidations.add(List.copyOf(positions));
-                    events.add("invalidate");
-                }
+            () -> {
+                contextReads++;
+                return serverContext;
+            }, () -> {
+            contextReads++;
+            return runtimeOpen;
+        }, () -> {
+            contextReads++;
+            return ownerPresent;
+        }, () -> {
+            contextReads++;
+            return ORIGIN;
+        }, () -> {
+            contextReads++;
+            return facing;
+        }, () -> events.add("dirty"), positions -> {
+            // The machine-level invalidator treats an empty set as a no-op.
+            if (!positions.isEmpty()) {
+                invalidations.add(List.copyOf(positions));
+                events.add("invalidate");
             }
+        }
         );
 
         Fixture() {
@@ -862,12 +974,29 @@ class EnergyRuntimeParticipantTest {
             operations = new ComponentOperations(participant.getEnergyComponent());
         }
 
-        EnergyRuntimeParticipant create(long capacity, EnergyPortRules rules, EnergyPortTopology topology) {
+        EnergyRuntimeParticipant create(
+            long capacity,
+            EnergyPortRules rules,
+            EnergyPortTopology topology
+        )
+        {
             return new EnergyRuntimeParticipant(
-                context, capacity, rules, topology,
-                () -> { contextReads++; return structureReady; },
-                point -> { contextReads++; return !unavailable.contains(point.portId()); },
-                (id, point) -> { contextReads++; return !absent.contains(id); },
+                context,
+                capacity,
+                rules,
+                topology,
+                () -> {
+                    contextReads++;
+                    return structureReady;
+                },
+                point -> {
+                    contextReads++;
+                    return !unavailable.contains(point.portId());
+                },
+                (id, point) -> {
+                    contextReads++;
+                    return !absent.contains(id);
+                },
                 () -> events.add("energy"),
                 id -> events.add("configuration:" + id.value()),
                 this::sync
@@ -876,8 +1005,11 @@ class EnergyRuntimeParticipantTest {
 
         void sync() {
             events.add("sync");
-            transferSnapshots.add(participant.getPortRules().portIds().stream()
-                .filter(participant.getPortPolicy()::allowsExtract).toList());
+            transferSnapshots.add(participant.getPortRules()
+                .portIds()
+                .stream()
+                .filter(participant.getPortPolicy()::allowsExtract)
+                .toList());
             if (syncFailure instanceof RuntimeException exception) {
                 throw exception;
             }
@@ -957,13 +1089,23 @@ class EnergyRuntimeParticipantTest {
         }
 
         @Override
-        public int insert(@NonNull EnergyPortId portId, int amount, @NonNull TransactionContext transaction) {
+        public int insert(
+            @NonNull EnergyPortId portId,
+            int amount,
+            @NonNull TransactionContext transaction
+        )
+        {
             calls.add(portId);
             return energy.insertEnergy(amount, transaction);
         }
 
         @Override
-        public int extract(@NonNull EnergyPortId portId, int amount, @NonNull TransactionContext transaction) {
+        public int extract(
+            @NonNull EnergyPortId portId,
+            int amount,
+            @NonNull TransactionContext transaction
+        )
+        {
             calls.add(portId);
             return energy.extractEnergy(amount, transaction);
         }

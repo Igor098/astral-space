@@ -1,4 +1,4 @@
-package ru.greatdragonx.astralspace.common.energy.blockentity;
+package ru.greatdragonx.astralspace.common.energy.blockentities;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -519,10 +519,7 @@ class AbstractGeneratorBlockEntityTest {
     void u18_handlerForSideIsAbsent() {
         TestGenerator g = generator();
         for (Direction side : Direction.values())
-            assertNull(
-                g.getEnergyHandlerForSide(side),
-                side.name()
-            );
+            assertNull(g.getEnergyHandlerForSide(side), side.name());
         assertSilent(g);
     }
 
@@ -708,10 +705,11 @@ class AbstractGeneratorBlockEntityTest {
             Direction.SOUTH,
             Direction.WEST
         )) {
-            BlockState state = Blocks.FURNACE.defaultBlockState().setValue(
-                BlockStateProperties.HORIZONTAL_FACING,
-                facing
-            );
+            BlockState state =
+                Blocks.FURNACE.defaultBlockState().setValue(
+                    BlockStateProperties.HORIZONTAL_FACING,
+                    facing
+                );
             TestGenerator g = new TestGenerator(configurable(), BlockEntityType.FURNACE, state);
             assertSame(facing, g.getFacing());
             assertSilent(g);
