@@ -8,8 +8,8 @@
 | Energy: общий WorldPortPoint и самостоятельный участник | Реализация, Javadoc и самостоятельные проверки завершены |
 | Energy: адаптация FE-базы | Реализация, Javadoc, статическое ревью и существующая регрессия завершены |
 | Energy: адаптация генераторной базы | Реализация, Javadoc, статическое ревью и существующая регрессия завершены |
-| Energy: дополнительные интеграционные проверки | Следующий блок |
-| Полная регрессия и ревью | При завершении ветки |
+| Energy: дополнительные интеграционные проверки | Завершены; аудит покрытия и ограничения ниже |
+| Полная регрессия и ревью | Следующий блок: clean build и полный GameTest |
 
 ## 1. Machine Core — checkpoint 2026-12-03
 
@@ -71,14 +71,67 @@
 
 - [b88866c](https://github.com/Igor098/astral-space/commit/b88866c3f0877efd31f91790c831c0d8f83490eb) — AbstractGeneratorBlockEntity передаёт ёмкость, rules и topology в FE-базу, использует общий EnergyComponent и policy, создаёт прежние специализированные контроллеры, привязывает dispatcher только при наличии портов. Проверка зависимостей: super, затем requireGenerationProcess; synchronizeEnergyTransferPorts делегирует refreshAvailablePorts без требования OPEN. Удалено дублирование lifecycle, bindings, policy, конфигурации, snapshot и FE NBT. Сохранены алгоритмы производства, Push/Pull, распределения, бюджета и редстоуна, секции redstone_control_mode и generation_process. Статическое ревью завершено.
 - [3074d68](https://github.com/Igor098/astral-space/commit/3074d680504e24c213bcfb1c21e74588bfbd743a) — актуализация Javadoc и удаление лишних импортов; функциональный код не изменён.
-- При первом запуске compileTestJava выявлены три обращения к protected getFacing() из AbstractGeneratorBlockEntityTest после переноса метода в другой пакет. Предложено использовать обёртку в тестовом наследнике TestGenerator, не менять protected final production API. Владелец сообщил об исправлении и успешном полном прогоне JUnit; точное число тестов не предоставлено. На момент checkpoint исправление ещё не видно в удалённой ветке, её head до документационного коммита — 3074d68. Владелец должен самостоятельно закоммитить Java-исправление.
+- При первом запуске compileTestJava выявлены три обращения к protected getFacing() из AbstractGeneratorBlockEntityTest после переноса метода в другой пакет. Предложено использовать обёртку в тестовом наследнике TestGenerator, не менять protected final production API. Владелец сообщил об исправлении и успешном полном прогоне JUnit; точное число тестов не предоставлено. Исправление опубликовано в [0acbe29](https://github.com/Igor098/astral-space/commit/0acbe2963057ce3f67439b2863d16b942260e8b7): тестовый наследник предоставляет facing(), три обращения заменены; production API не расширен.
 - По предоставленному логу GameTestServer: **149/149 required tests passed**, 2.389 s, 10:23:31. Это регрессия существующих сценариев после адаптации, не подтверждение всех новых ID матрицы. Ассистент Gradle не запускал.
 - Coal и Lava сохраняют прежнюю production-инфраструктуру; миграция конкретных машин не входит в эту ветку. G-57 с синтетическим удалённым портом прошёл в общем прогоне; это не подтверждает наличие настоящего удалённого endpoint. Если дополнительные тесты требуют его физического обработчика, использовать специализированный hook в тестовой fixture, не ослаблять production-контракт.
 
-## Следующий шаг — 2.5. Дополнительные интеграционные проверки
+### 2.5. Дополнительные интеграционные проверки — checkpoint 2026-12-05
 
-- Сопоставить существующие JUnit и GameTest с E-U, E-B, E-L, E-P, E-H, E-N, MCTX и MR-G. Не дублировать уже проверенные сценарии, не засчитывать всю матрицу по общему числу пройденных методов.
-- Проверить композицию FE-базы с общим lifecycle, включая capacity-only, bind и проверку зависимостей, реальные capabilities и их кеши, порядок подготовленного/открытого состояния, NBT и hooks.
-- MR-G: минимальный тестовый участник, зарегистрированный после FE; проверить согласованное открытие, поворот, обратное закрытие, ошибки/cleanup и общую публикацию позиций. Это не production ItemRuntimeParticipant.
-- Остаточные проверки Machine Core, ITOP, MCTX учитывать по фактическому покрытию; реальные Item/FE и хэтчи остаются на последующих этапах.
-- Новые или изменённые Java-тесты ассистент предоставляет файлами/в чате; владелец самостоятельно добавляет, запускает и коммитит их. После проверок — полный JUnit и GameTest, актуализация постоянной документации (dirty-порядок, hook endpointPresent, текущие пакеты), итоговое ревью и PR.
+- [f1dda9f](https://github.com/Igor098/astral-space/commit/f1dda9f74ef677748d608e4bec534246818d39e1) — AbstractEnergyMachinePortIntegrationTest (10 JUnit), AbstractEnergyMachineIntegrationGameTests (FE01–FE09 и MR01–MR10, 19 GameTest), одна строка регистрации в AstralSpaceGameTestMod. Проверены опубликованные тестовые исходники, регистрации и diff; production-файлы не изменены.
+- По сообщению владельца: 10/10 новых JUnit; GameTest FE Integration — 158/158 required tests passed (3.383 s, 10:38:50); после добавления MR-G — 168/168 required tests passed (3.151 s, 10:46:31). Ассистент Gradle не запускал. Полный счётчик JUnit проекта не предоставлен.
+- FE fixture — настоящая серверная BE, общий EnergyComponent и зарегистрированные Capabilities.Energy.BLOCK; FRONT/TOP INPUT, BACK OUTPUT, все три configurable. Дополнительная capacity-only машина и detached fixture без bind. MR-G использует ту же инфраструктуру, второй участник зарегистрирован после FE; это ProbeParticipant, не production ItemRuntimeParticipant.
+
+#### Аудит E-U–E-N (87 требований)
+
+| ID | Проверки и уровень доказательства |
+|---|---|
+| E-U01–05 | Новые JUnit shouldCreateEmptyFixedContourWithoutBinding, shouldUseFullConstructorWithSharedEnergyRulesPolicyAndTopology, shouldRejectInvalidFullConstructorArguments; прежние FE/participant JUnit |
+| E-U06–11 | shouldSupportFixedAndConfigurablePortModesWithoutCallingHooksDuringConstruction: пять вариантов правил; shouldUseDefaultStructureAvailabilityAndEndpointPresenceHooks; FE01–FE02 проверяют рабочий configurable INPUT/OUTPUT |
+| E-U12–13 | shouldCreateEmptyFixedContourWithoutBinding, FE07: отсутствие необходимости bind и штатное открытие пустого FIXED контура |
+| E-B01–05 | shouldDelegateBindingExactlyOnceWithoutOpeningOrTransferringEnergy, shouldRequireBindingBeforeOpeningMachineWithDeclaredPorts; самостоятельный participant bind; FE08 проверяет отсутствие bind в ServerLevel и восстановление после корректировки зависимостей |
+| E-B06–10 | JUnit bind без доступа/передачи, participant shouldUseSharedBufferAndLiveInputOutputPolicy, shouldCloseAndReopenWithoutReplacingPersistentEnergyInfrastructure, FE01/FE04. Отсутствие физических bindings сразу после bind и сохранение идентичности приватных логических handlers подтверждаются структурой реализации и косвенным поведением, не прямым чтением приватной карты. Не вводить reflection или production getters ради проверки |
+| E-L01–10 | FE04/FE07/FE08/FE09, MR01–MR03/MR06: фактические CLOSED/OPENING/OPEN/CLOSING, допуск при повороте, prepared и политика. Пустой набор доступных выходов после close также проверен participant JUnit; G01/G08/G09 проверяют генераторный lifecycle |
+| E-L11–12 | participant shouldCleanPartiallyPreparedParticipantAfterOpenFailure, shouldContinueCloseAfterCollectorFailureAndSuppressTransferFailure, shouldAvoidSelfSuppressionWhenCloseStepsThrowSameInstance; G09, MC05–MC07, MR04–MR05. Fault injection для cleanup самого Energy и агрегации координатором проверены на соответствующих уровнях, не одной комбинированной fixture |
+| E-P01–04 | FE01, FE02: реальные INPUT/OUTPUT, разрешения, общий буфер, commit/rollback |
+| E-P05–08 | G10–G13, G16–G17, FE01/FE03 и participant JUnit: неизвестная/unsided точка, отсутствие capability для DISABLED, повторный запрос |
+| E-P09–11,14,16 | FE02: INPUT↔OUTPUT, прежний handler, актуальная политика, отсутствие инвалидации реального кеша, no-op |
+| E-P12–13,15,17–19 | FE03 и G22–G25: cached handler/null, инвалидация, повторное включение без отзыва неизменной привязки, чтение и запрет передачи через DISABLED |
+| E-H01–06,12 | FE04, G04–G08, MR03 и participant JUnit: отзыв, нулевые чтения/операции, reopen без оживления старых handlers. E-H12 — callback-level, не физическая выгрузка чанка |
+| E-H07–09 | FE05, MR07, G68–G75: поворот, отзыв отключённого порта, обратный поворот, сохранение вертикальной привязки |
+| E-H10–11,13 | G85 и FE06, MR10; participant explicit replacement / owner and physical presence / close-reopen tests: замена endpoint на той же точке, новый BE, необратимый отзыв. Identity карты проверяется поведением и статическим ревью |
+| E-N01–04 | 34 прежних FE JUnit, U43–U50, новые shouldRoundTripAllSupportedModesAndEnergyThroughFeBaseSilently, shouldIgnoreSavedModesForFixedInputPort, shouldCreateEmptyFixedContourWithoutBinding |
+| E-N05–14 | Новые round-trip всех режимов, shouldRestoreFreshDefaultInputAndRejectForbiddenOutput; U53–U69, participant NBT-тесты: строгие типы/имена, defaults, unknown IDs, повторный load |
+| E-N15–20 | U50–U51/U76–U79, прежние FE и participant JUnit, новые round-trip JUnit и MR10: тихий load, без открытия/синхронизации, только сохраняемые данные, восстановленный экземпляр до открытия. Отсутствие приватных runtime-данных оценивается по NBT и поведению |
+
+E-U/E-B/E-L/E-P/E-H/E-N сопоставлены с существующими проверками, не объявляются 87 независимыми исполненными тестами. Новых дублирующих сценариев для текущей серверной FE-архитектуры по итогам аудита не требуется.
+
+#### MR-G и MCTX
+
+| ID | GameTest |
+|---|---|
+| MR-G01–03 | MR01: реальная установка, Energy подготовлен до второго участника, общий gate, независимые ресурсы |
+| MR-G04–05 | MR02: общий collector, одна публикация, состояние обоих контуров уже согласовано |
+| MR-G06–09 | MR03: обратный порядок, закрытый gate, отзыв, reopen, удаление/super |
+| MR-G10–12 | MR04–MR05: частичное открытие, ошибки закрытия, suppressed, запрет reopen при неуспешной очистке |
+| MR-G13–14 | MR06: согласование обоих до публикации и внешний gate при повороте |
+| MR-G15 | MR07: реальный поворот, неизменная вертикальная FE/тестовая привязка |
+| MR-G16–17 | MR08: аварийное закрытие, сохранение нового FACING |
+| MR-G18 | MR09: удалённая незагруженная позиция, отсутствие публикации и наблюдаемой загрузки чанка |
+| MR-G19–20 | MR10: NBT до открытия, новый владелец, старые привязки отозваны |
+| MCTX-01–06 | MachineRuntimeContextTest, AbstractMachineBlockEntityTest и MC01–MC23; MR01/MR06 дополнительно подтверждают актуальность/независимость контекста и общий owner |
+| MCTX-07 | FE unit/integration, E-U–E-N и статическое ревью делегирования |
+| MCTX-08 | MR01–MR10 подтверждают общий lifecycle/collector и независимость FE и тестового участника. Реальные Energy+Item зависимости/handlers — последующая интеграция, не засчитывать как полностью подтверждённую |
+
+#### Границы итогового покрытия
+
+- M-U08/M-L01/M-C11 с настоящим ClientLevel отдельно не исполнены; worldless JUnit не равнозначен клиентскому миру. Реальная клиентская интеграция остаётся последующим этапом.
+- Выгрузка и reopen проверены lifecycle callbacks; полный дисковый unload/reload и перезапуск сервера не тестировались. Реальные удалённые хэтчи и ITOP-02 остаются будущими проверками.
+- Исключения самого super.onChunkUnloaded и других super callbacks не имеют отдельной fault-injection. MR09/MC13 проверяют отсутствие наблюдаемой загрузки, а не инструментальную трассировку всех запросов чанков.
+- Вторая подсистема MR-G — тестовая модель, не реализация Item; IRP-22/IRP-29 требуют будущей реальной интеграции. Не расширять текущую ветку реализацией Item или миграцией конкретных Coal/Lava.
+- Не объявлять весь объём 789 ID выполненным. Не считать непроверенные клиентские/дисковые/многоблочные сценарии пройденными; сохранить ограничения в постоянной матрице.
+
+## Следующий шаг — итоговая регрессия и закрытие ветки
+
+1. Владелец запускает `./gradlew clean build` и `./gradlew runGameTestServer` на итоговом наборе тестов; ожидается 168 required GameTest. Зафиксировать реальные результаты и, если доступно, полный счётчик JUnit.
+2. Актуализировать постоянную архитектурную документацию и матрицу: реализация Machine Core/FE, точный hook endpointPresent, dirty-порядок, пакеты, подтверждённые результаты и ограничения. Не пересматривать согласованные контракты без выявленного противоречия.
+3. Итоговое ревью, сохранить checkpoint в истории Git, удалить временный каталог после согласования, подготовить PR. Java-файлы по-прежнему изменяет и коммитит только владелец.
