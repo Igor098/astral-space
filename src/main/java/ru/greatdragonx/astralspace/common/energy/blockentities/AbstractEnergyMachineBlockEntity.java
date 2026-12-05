@@ -134,7 +134,18 @@ public abstract class AbstractEnergyMachineBlockEntity extends AbstractMachineBl
         this.energyParticipant.onPortEndpointChanged(portId);
     }
 
-    protected void onEnergyChanged() {}
+    protected final long getCurrentGameTime() {
+        if (!isEnergyRuntimeReady()) {
+            throw new IllegalStateException("Energy runtime is not ready");
+        }
+        return Objects.requireNonNull(this.level, "level cannot be null").getGameTime();
+    }
+
+    @Override
+    protected void validateRuntimeDependencies() {
+        super.validateRuntimeDependencies();
+        this.energyParticipant.validateRuntimeDependencies();
+    }
 
     @Override
     protected void saveAdditional(
@@ -143,6 +154,8 @@ public abstract class AbstractEnergyMachineBlockEntity extends AbstractMachineBl
     {
         Objects.requireNonNull(output, "output cannot be null");
         super.saveAdditional(output);
+
+        this.energyParticipant.save(output);
     }
 
     @Override
@@ -152,6 +165,8 @@ public abstract class AbstractEnergyMachineBlockEntity extends AbstractMachineBl
     {
         Objects.requireNonNull(input, "input cannot be null");
         super.loadAdditional(input);
+
+        this.energyParticipant.load(input);
     }
 
     protected boolean isStructureReady() {
@@ -176,4 +191,6 @@ public abstract class AbstractEnergyMachineBlockEntity extends AbstractMachineBl
     protected void onEnergyPortConfigurationChanged(@NonNull EnergyPortId portId) {}
 
     protected void synchronizeEnergyTransferPorts() {}
+
+    protected void onEnergyChanged() {}
 }
