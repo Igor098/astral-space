@@ -66,18 +66,9 @@ public record FluidTankDefinition(
      *                                  меньше либо равна нулю
      */
     public FluidTankDefinition {
-        Objects.requireNonNull(
-            id,
-            "id cannot be null"
-        );
-        Objects.requireNonNull(
-            role,
-            "role cannot be null"
-        );
-        Objects.requireNonNull(
-            acceptedFluid,
-            "acceptedFluid cannot be null"
-        );
+        Objects.requireNonNull(id, "id cannot be null");
+        Objects.requireNonNull(role, "role cannot be null");
+        Objects.requireNonNull(acceptedFluid, "acceptedFluid cannot be null");
         if (capacity <= 0) {
             throw new IllegalArgumentException("capacity must be positive");
         }

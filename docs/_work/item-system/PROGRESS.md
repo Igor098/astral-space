@@ -1,0 +1,72 @@
+# Прогресс
+
+База: `3baaed25df267ea6067478accf1860a938a5450f`. PR #15 слит. Machine Core и FE-runtime реализованы; последняя точная регрессия до документационного cleanup — 168/168 GameTest, 2.311 s (2026-12-05), clean build пройден. Источник: [матрица](../../architecture/machines/test-matrix.md#фактическое-покрытие-machine-runtime-и-fe-2026-12-05). Проектирование 10.1.6.A — 10/10; исторические счётчики этапов не пересчитывать.
+
+| Блок | Статус |
+|---|---|
+| 1.1. ItemPortId и ItemPortMode | Завершён |
+| 1.2. ItemPortRule и ItemPortRules | Завершён |
+| 1.3. Политики и конфигурация | Завершён |
+| 1.4. ItemPortPolicyFactory | Завершён |
+| 2.1. Определения слотов | Завершён |
+| 2.2. MachineItemStorage | Завершён |
+| 3. Routing | Следующий шаг |
+| 4. ItemPortHandler | Ожидает |
+| 5. Топология | Ожидает |
+| 6. ItemEndpointHandler | Ожидает |
+| 7. ItemRuntimeParticipant | Ожидает |
+| 8. Persistence | Ожидает |
+| 9. Energy + Item Integration | Ожидает |
+| 10. Аудит, регрессия и документация | Ожидает |
+
+## Начальный checkpoint — 2026-12-05
+
+Ветка выделена для полной самостоятельной Item-подсистемы. Core, Storage, Routing и Runtime больше не разделяются на отдельные ветки; миграции конкретных генераторов остаются за пределами ветки. Согласованные API и матрица не менялись. Новая Java-реализация и тесты ещё не добавлены, отдельный прогон для этой ветки не выполнялся.
+
+Первый тематический production-коммит: ItemPortId и ItemPortMode в common/item/port. Канонический [контракт](../../architecture/machines/resources/item/item-port-system.md#itemportid-и-itemportmode); группы ID (12) и MODE (7). После публикации — статическое ревью, тесты, затем правила портов.
+
+MR-G предыдущей ветки использует ProbeParticipant, не production Item. Реальная композиция Energy+Item, IRP-22/29, ITOP-02, MCTX-08 остаётся задачей интеграционного блока. Реальная клиентская интеграция, удалённые хэтчи и физическая выгрузка/дисковый reload не считаются автоматически проверенными.
+
+## Checkpoint Item Core — 2026-12-05
+
+Блок 1 (1.1–1.4) завершён: реализованы и статически проверены все девять компонентов `common/item/port`. Согласованные контракты A.4 и ADR 030 сохранены. Ревизия с реализацией и всеми тестами: [0e01412](https://github.com/Igor098/astral-space/commit/0e01412bb2f24394bceb6ca5bad529bc65d8510f).
+
+| Блок | Production-коммит | Группы матрицы | Требований | Методов JUnit |
+|---|---|---|---:|---:|
+| 1.1 | [d18a1ff](https://github.com/Igor098/astral-space/commit/d18a1fffc51396eeef11773b4401ed3c3e1b0a2c) | ID, MODE | 19 | 17 |
+| 1.2 | [9a949d8](https://github.com/Igor098/astral-space/commit/9a949d810f31cc63400bd27eae35e0ea4948b79e) | RULE, RULES | 47 | 46 |
+| 1.3 | [713d0da](https://github.com/Igor098/astral-space/commit/713d0da0b07898d861b01fb7409ff9b6c7f9ee96) | POLICY, CONFIG, FIXED, CPOL | 99 | 72 |
+| 1.4 | [83be824](https://github.com/Igor098/astral-space/commit/83be824748220b0f5f58bd3a362faaf604fc87ae) | FACTORY | 31 | 28 |
+| Итого | | A.4.7 | 196 | 163 |
+
+Все девять тестовых классов присутствуют в удалённой ветке; 163 метода с `@Test` пересчитаны по указанной ревизии. Успешный локальный прогон всех тестов подтверждён владельцем после завершения фабрики. Сценарии A.4.7 сопоставлены с тестами; 196 требований не являются числом тестовых методов. Точный лог, длительность и общее количество тестов полной регрессии не предоставлены. Новый GameTest-прогон и полный clean build отдельно не подтверждены; обязательная итоговая регрессия ветки остаётся в блоке 10.
+
+В коммите 1.3 также унифицировано форматирование четырёх существующих Fluid-классов без изменения их поведения. Миграция Fluid-runtime не выполнялась. Постоянные спецификации и матрица на этом checkpoint не изменены; актуализация остаётся в блоке 10.
+
+### Переход к 2.1. Определения слотов
+
+Реализовать одним тематическим production-коммитом `ItemSlotId`, `ItemSlotRole`, `ItemSlotDefinition` в `common/item/storage`. Источник: [контракт хранилища](../../architecture/machines/resources/item/item-storage-system.md). Аналоги: FluidTankId, FluidTankRole, FluidTankDefinition и ItemPortId. Роли только INPUT/OUTPUT, вместимость — положительный int, предикат acceptedItem сохраняется без вызова. Проверки ISID (6), ISROLE (1), ISDEF (7): всего 14 требований. Затем 2.2 — MachineItemStorage. Следующий крупный checkpoint — после завершения Item Storage.
+
+## Checkpoint Item Storage — 2026-12-05
+
+Блок 2 (2.1–2.2) завершён. Реализованы определения слотов, MachineItemStorage и строгая обёртка кодека. Ревизия с реализацией, исправлением и тестами: [5016b1b](https://github.com/Igor098/astral-space/commit/5016b1bd34eea367a15bd089f5037a3a053649cd).
+
+| Компонент | Production-коммит | Тестовый коммит | Методов JUnit |
+|---|---|---|---:|
+| ItemSlotId, ItemSlotRole, ItemSlotDefinition | [40a7d89](https://github.com/Igor098/astral-space/commit/40a7d89fb90d9e9a2332733aec5ccd49ac095a47) | [2ab553e](https://github.com/Igor098/astral-space/commit/2ab553e27a54e2b6dda95ad638bda14d01793de4) | 21 |
+| MachineItemStorageTest | [eba29e4](https://github.com/Igor098/astral-space/commit/eba29e44e31be0d3a4b37c8b63194548a1d5ef7f) | [e6c9bf3](https://github.com/Igor098/astral-space/commit/e6c9bf3dd4dd6c6efbd0bbaee709ac73423b4940) | 47 |
+| MachineItemStoragePersistenceTest | eba29e4, 3ce2a09 | e6c9bf3 | 11 |
+| StrictCodecsTest | [3ce2a09](https://github.com/Igor098/astral-space/commit/3ce2a09b70b0978957a2b04045d76bc3dac83175) | [5016b1b](https://github.com/Igor098/astral-space/commit/5016b1bd34eea367a15bd089f5037a3a053649cd) | 9 |
+| Итого блок 2 и вспомогательный компонент | | | 88 |
+
+По удалённым исходникам пересчитаны методы с @Test: 21 для определений, 58 для хранилища и восстановления, 9 для StrictCodecs; параметризованных тестов в этих шести классах нет. Вместе с Item Core — 242 метода предметной подсистемы и 9 общих тестов StrictCodecs, итого 251 метод. Это не число всей регрессии проекта.
+
+Группы матрицы: ISID (6), ISROLE (1), ISDEF (7), IST (56) — всего 70 требований; применимые сценарии INBT-01–06 и часть INBT-08 проверяются отдельно. Тексты WARN не перехватываются тестами; владение непосредственно декодированными стаками проверено статически (копирование каждого стака), независимость восстановленных хранилищ проверяется тестами. Полный INBT-07–15, включая оставшуюся часть INBT-08 и интеграцию владельца, остаётся последующим блокам; не считать их закрытыми только по тестам storage.
+
+**Исправление частичного декодирования.** Первичный прогон MachineItemStoragePersistenceTest выявил ошибку shouldRejectPartialDecodeEvenIfRemainingValidEntriesMatchExpectedSize: ValueInput.read с обычным списочным кодеком принял частичный результат, размер которого совпал с ожидаемым, заменив исходный ресурс с компонентом и количеством 7 ресурсом без компонента и количеством 12. В [3ce2a09](https://github.com/Igor098/astral-space/commit/3ce2a09b70b0978957a2b04045d76bc3dac83175) введён общий технический компонент common/serialization/StrictCodecs.rejectPartial(Codec<A>): mapResult удаляет частичный результат ошибки декодирования, сохраняя сообщение и lifecycle; кодирование не изменяет. MachineItemStorage читает через обёртку унаследованного кодека, не использует deprecated lookup(), сохраняет прежний формат NBT и согласованный API. Регрессионный тест не ослаблялся. После исправления успешный локальный прогон подтверждён владельцем; после добавления Javadoc и тестов StrictCodecs также получено подтверждение успешного результата и публикации. Точные команды последнего прогона, полный лог, длительность и число выполненных тестов не предоставлены. Полный clean build и новый GameTest-прогон отдельно не подтверждены.
+
+В 40a7d89 и eba29e4 присутствует унификация форматирования существующих Fluid-классов, в том числе аннотация NonNull параметра callback; алгоритмы Fluid не изменены. StrictCodecs — согласованное техническое дополнение для исполнения существующего контракта, не изменение формата или публичного API хранилища. Постоянные спецификации и матрица не изменены; актуализировать в блоке 10, включая строгое декодирование и фактическое покрытие.
+
+### Следующий шаг — 3. Routing
+
+Реализовать ItemPortRoute, ItemPortRouting и ItemPortRoutingValidator по [согласованному контракту](../../architecture/machines/resources/item/item-port-system.md#itemportroute), сверив действующие Fluid-аналоги. Проверки IRT (23). Затем ItemPortHandler. Следующий крупный checkpoint — после завершения самостоятельного блока маршрутизации и логического обработчика.

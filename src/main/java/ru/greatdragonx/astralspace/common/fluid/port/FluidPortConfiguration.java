@@ -85,15 +85,8 @@ public final class FluidPortConfiguration {
      *                              равен {@code null}
      */
     public FluidPortMode getMode(FluidPortId portId) {
-        Objects.requireNonNull(
-            portId,
-            "portId cannot be null"
-        );
-
-        return this.currentModes.getOrDefault(
-            portId,
-            FluidPortMode.DISABLED
-        );
+        Objects.requireNonNull(portId, "portId cannot be null");
+        return this.currentModes.getOrDefault(portId, FluidPortMode.DISABLED);
     }
 
     /**
@@ -161,37 +154,20 @@ public final class FluidPortConfiguration {
         @NonNull FluidPortPolicy policy
     )
     {
-        Objects.requireNonNull(
-            portId,
-            "portId cannot be null"
-        );
-        Objects.requireNonNull(
-            newMode,
-            "newMode cannot be null"
-        );
-        Objects.requireNonNull(
-            policy,
-            "policy cannot be null"
-        );
+        Objects.requireNonNull(portId, "portId cannot be null");
+        Objects.requireNonNull(newMode, "newMode cannot be null");
+        Objects.requireNonNull(policy, "policy cannot be null");
 
-        if (!policy.canChangeMode(
-            portId,
-            newMode
-        ))
-        {
+        if (!policy.canChangeMode(portId, newMode)) {
             return false;
         }
 
         FluidPortMode currentMode = this.getMode(portId);
-
         if (currentMode == newMode) {
             return false;
         }
 
-        this.currentModes.put(
-            portId,
-            newMode
-        );
+        this.currentModes.put(portId, newMode);
         this.onConfigurationChanged.run();
 
         return true;
@@ -224,29 +200,18 @@ public final class FluidPortConfiguration {
         @NonNull FluidPortPolicy policy
     )
     {
-        Objects.requireNonNull(
-            policy,
-            "policy cannot be null"
-        );
+        Objects.requireNonNull(policy, "policy cannot be null");
 
-        Map<FluidPortId, FluidPortMode> validatedModes = Map.copyOf(Objects.requireNonNull(
-            restoredModes,
+        Map<FluidPortId, FluidPortMode> validatedModes = Map.copyOf(Objects.requireNonNull(restoredModes,
             "restoredModes cannot be null"
         ));
 
         for (Map.Entry<FluidPortId, FluidPortMode> entry : validatedModes.entrySet()) {
-            if (!policy.canChangeMode(
-                entry.getKey(),
-                entry.getValue()
-            ))
-            {
+            if (!policy.canChangeMode(entry.getKey(), entry.getValue())) {
                 continue;
             }
 
-            this.currentModes.put(
-                entry.getKey(),
-                entry.getValue()
-            );
+            this.currentModes.put(entry.getKey(), entry.getValue());
         }
     }
 }
