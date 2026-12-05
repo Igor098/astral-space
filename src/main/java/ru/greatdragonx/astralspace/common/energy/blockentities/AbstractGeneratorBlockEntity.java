@@ -308,10 +308,14 @@ public abstract class AbstractGeneratorBlockEntity extends
     )
     {
         super(
-            type, pos, blockState, Objects.requireNonNull(
-                configuration,
-                "configuration cannot be null"
-            ).energy().energyCapacity(), configuration.portRules(), configuration.topology()
+            type,
+            pos,
+            blockState,
+            Objects.requireNonNull(configuration, "configuration cannot be null")
+                .energy()
+                .energyCapacity(),
+            configuration.portRules(),
+            configuration.topology()
         );
 
         this.configuration = configuration;
@@ -628,9 +632,9 @@ public abstract class AbstractGeneratorBlockEntity extends
     @Override
     protected void saveAdditional(@NonNull ValueOutput output) {
         Objects.requireNonNull(output, "output cannot be null");
-        super.saveAdditional(output);
-
         GenerationProcess process = this.requireGenerationProcess();
+
+        super.saveAdditional(output);
 
         RedstoneControlSerializer.save(output, this.redstoneController.getRedstoneControlMode());
 
@@ -686,9 +690,9 @@ public abstract class AbstractGeneratorBlockEntity extends
     @Override
     protected void loadAdditional(@NonNull ValueInput input) {
         Objects.requireNonNull(input, "input cannot be null");
-        super.loadAdditional(input);
-
         GenerationProcess process = this.requireGenerationProcess();
+
+        super.loadAdditional(input);
 
         RedstoneControlMode mode = RedstoneControlSerializer.load(input);
         this.redstoneController.restoreMode(mode);
