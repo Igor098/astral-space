@@ -123,6 +123,10 @@ class AbstractGeneratorBlockEntityTest {
             physicalChecks = 0;
             signalReads = 0;
         }
+
+        Direction facing() {
+            return this.getFacing();
+        }
     }
 
     private static class RecordingGenerationProcess implements GenerationProcess {
@@ -711,7 +715,7 @@ class AbstractGeneratorBlockEntityTest {
                     facing
                 );
             TestGenerator g = new TestGenerator(configurable(), BlockEntityType.FURNACE, state);
-            assertSame(facing, g.getFacing());
+            assertSame(facing, g.facing());
             assertSilent(g);
         }
     }
@@ -724,7 +728,7 @@ class AbstractGeneratorBlockEntityTest {
         );
         assertFalse(state.hasProperty(BlockStateProperties.HORIZONTAL_FACING));
         TestGenerator g = new TestGenerator(configurable(), BlockEntityType.BARREL, state);
-        assertSame(Direction.NORTH, g.getFacing());
+        assertSame(Direction.NORTH, g.facing());
         assertSilent(g);
     }
 
@@ -742,7 +746,7 @@ class AbstractGeneratorBlockEntityTest {
                 facing
             );
             g.setBlockState(state);
-            assertSame(facing, g.getFacing());
+            assertSame(facing, g.facing());
             assertSame(state, g.getBlockState());
         }
         assertDefaults(g);
