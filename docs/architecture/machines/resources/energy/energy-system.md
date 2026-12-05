@@ -1,14 +1,14 @@
 # Энергетическая подсистема (FE)
 
-**Статус:** реализованные общие FE-контракты этапа 9 и спроектированное целевое расширение FE-базы; новая архитектура ещё не реализована.  
-**Актуализировано:** 2026-11-28.  
+**Статус:** общая FE-база, самостоятельный EnergyRuntimeParticipant и адаптация генераторной базы реализованы; серверная регрессия подтверждена. Consumer/Storage и миграция конкретных машин впереди.  
+**Актуализировано:** 2026-12-05.  
 **Связано:** [ADR-ENERGY-001/002 и TECH-DEBT-ENERGY-001](../../../energy/AstralSpace_Energy_Architecture_Decisions.md), [003](../../decisions/AS-MACHINE-003.md), [011](../../decisions/AS-MACHINE-011.md), [023](../../decisions/AS-MACHINE-023.md), [027](../../decisions/AS-MACHINE-027.md), [029](../../decisions/AS-MACHINE-029.md).
 
 Различать существование Java-компонента, интеграцию в конкретную машину, подтверждённое исполнение тестов и целевое архитектурное решение. Целевой контракт Coal — [игровой дизайн](../../../../design/astral_space_game_design_v0_2.md) и [спецификация Coal](../../generators/coal-generator-mk1.md); общий lifecycle — [machine-lifecycle.md](../../core/machine-lifecycle.md), целевой контракт FE-базы — ниже. Сериализация — [persistence-and-networking.md](../../core/persistence-and-networking.md#целевой-контракт-сериализации-общей-машины).
 
 ## Существующее состояние
 
-Сверено по исходникам на `56846d11b69b22bf7db7a93f76e2ecb7c7e1319f`: CoalGeneratorBlockEntity и LavaGeneratorBlockEntity наследуются непосредственно от BlockEntity, используют EnergyComponent, EnergyTransferCoordinator и EnergyPushTransferOld. Общие AbstractEnergyMachineBlockEntity и AbstractGeneratorBlockEntity, независимые Input/Output-контроллеры, диспетчер, выходная фабрика, топливная Strategy и редстоун-подсистема уже реализованы. Миграция конкретных генераторов на них не завершена. Consumer/Storage-базы и реальные мультиблоки не реализованы.
+Сверено по исходникам на `56846d11b69b22bf7db7a93f76e2ecb7c7e1319f`: CoalGeneratorBlockEntity и LavaGeneratorBlockEntity наследуются непосредственно от BlockEntity, используют EnergyComponent, EnergyTransferCoordinator и EnergyPushTransferOld. Общие AbstractEnergyMachineBlockEntity и AbstractGeneratorBlockEntity, независимые Input/Output-контроллеры, диспетчер, выходная фабрика, топливная Strategy и редстоун-подсистема уже реализованы. На ревизии реализации `f1dda9f74ef677748d608e4bec534246818d39e1` общая FE-база наследует Machine Core и владеет самостоятельным EnergyRuntimeParticipant; генератор адаптирован. Конкретные Coal/Lava сохраняют прежнюю инфраструктуру. Consumer/Storage-базы и реальные мультиблоки не реализованы.
 
 | Ответственность | Каноническое описание |
 |---|---|
@@ -90,7 +90,7 @@ public int extract(@NonNull EnergyPortId portId, int amount, @NonNull Transactio
 
 ## Целевой контракт общей FE-базы
 
-Источник: [сохранённый ADR 029, PR #8, 9cd0bcf](https://github.com/Igor098/astral-space/blob/9cd0bcfc6568d950b60d207339ebf0f98db9c665/docs/architecture/machines/decisions/AS-MACHINE-029.md) и сохранённые технические спецификации. Точные контракты приведены ниже. Общая BE координирует участников по [machine-lifecycle.md](../../core/machine-lifecycle.md), а правила prepared/ready, физические привязки и событийное согласование FE — в [energy-port-system.md](energy-port-system.md#целевой-runtime-и-физические-привязки). Существующие алгоритмы и подтверждённые результаты этапа 9 сохраняются; этот раздел описывает цель.
+Источник: [сохранённый ADR 029, PR #8, 9cd0bcf](https://github.com/Igor098/astral-space/blob/9cd0bcfc6568d950b60d207339ebf0f98db9c665/docs/architecture/machines/decisions/AS-MACHINE-029.md) и сохранённые технические спецификации. Точные контракты приведены ниже. Общая BE координирует участников по [machine-lifecycle.md](../../core/machine-lifecycle.md), а правила prepared/ready, физические привязки и событийное согласование FE — в [energy-port-system.md](energy-port-system.md#целевой-runtime-и-физические-привязки). Существующие алгоритмы и подтверждённые результаты этапа 9 сохраняются; этот раздел описывает реализованный контракт на 2026-12-05. Пакеты: `common.energy.blockentities` и `common.energy.runtime`. Название раздела и anchor сохранены для ссылок.
 
 <a id="a361-владение-и-перенос-ответственности"></a>
 
@@ -129,18 +129,20 @@ Capacity-only конструктор делегирует с FIXED пустым�
 
 - Public final: `getStoredEnergy`, `getEnergyCapacity`, `getEnergyPortMode`, `changeEnergyPortMode`, `getEnergyHandlerForSide`, `getEnergyHandlerAt`.
 - Protected final: `getEnergyComponent`, `getEnergyPortPolicy`, `getEnergyPortRules`, `getEnergyPortTopology`, `isEnergyRuntimeReady`, `getCurrentGameTime`, `resolveEnergyPort`, `onEnergyPortAvailabilityChanged`, `onEnergyPortEndpointChanged`, `bindEnergyPortOperations`.
-- Protected hooks: `onEnergyChanged()`, `isStructureReady()` (true), `isEnergyPortPhysicallyAvailable(EnergyPortPoint)` (ZERO offset), `onEnergyPortConfigurationChanged(EnergyPortId)`, `synchronizeEnergyTransferPorts()` (no-op), `validateRuntimeDependencies()`.
+- Protected hooks: `onEnergyChanged()`, `isStructureReady()` (true), `isEnergyPortPhysicallyAvailable(EnergyPortPoint)` (ZERO offset), `isEnergyEndpointPresent(EnergyPortId, WorldPortPoint)` (совпадение мировой позиции с позицией владельца), `onEnergyPortConfigurationChanged(EnergyPortId)`, `synchronizeEnergyTransferPorts()` (no-op), `validateRuntimeDependencies()`.
 - FE-база делегирует participant, включая bind, validateRuntimeDependencies (super сохраняется), save/load. getCurrentGameTime остаётся на BE; hooks сохраняются и передаются как callbacks. Приватная инфраструктура портов, EnergyEndpointBinding, prepared/ready, события, dirty и сериализация находятся в самостоятельном участнике. Точные сигнатуры переносимых private-методов сверять с исходником.
+
+`protected boolean isEnergyEndpointPresent(@NonNull EnergyPortId portId, @NonNull WorldPortPoint worldPoint)` проверяет физическое присутствие endpoint независимо от его режима, готовности структуры и доступности передачи. Оба аргумента обязательны; базовая реализация сравнивает worldPoint.worldPos() с getBlockPos(). Для удалённой точки специализированный владелец проверяет присутствие и принадлежность конструкции без побочных эффектов и force-load; ownerPresent, актуальная геометрия и identity binding дополнительно проверяются участником. При физической замене вызвать onEnergyPortEndpointChanged(id).
 
 Nullable side/handler, unknown mode DISABLED, null pos запрещён. getCurrentGameTime и внешние изменения требуют готовности. Карты и mutable configuration не раскрывать.
 
 В Generator остаются GeneratorConfiguration, distribution, outputBudget, transferTracker, outputController, pushTransfer, generationProcess, currentProductionRate, redstoneController. Его `synchronizeEnergyTransferPorts()` вызывает `outputController.refreshAvailablePorts()` без передачи и без требования OPEN. Генератор сохраняет serverTick, bindGenerationProcess, requireGenerationProcess, производство, поиск соседей/Push и редстоун API/hooks; общую FE-часть не дублирует. isStructureReady пока переносится в FE-базу, дальнейшее обобщение структуры — отдельно.
 
-Сигнатуры выше — согласованная спецификация, не готовая реализация. Существующие сигнатуры и семантику переносимых методов следует сверить с исходником; не выводить неутверждённые сигнатуры private-методов из их названий. Семантика изменения запаса, уведомления dirty и onEnergyChanged сохраняется из реализованного контракта ниже. Целевое распределение NBT: FE-база владеет energy и energy_ports, генератор — redstone и generation_process; подробности сериализации — [persistence-and-networking.md](../../core/persistence-and-networking.md#целевой-контракт-сериализации-общей-машины).
+Сигнатуры и распределение ответственности реализованы в ceff14c/84713ac и b88866c/3074d68. Обязательное уведомление об изменении запаса выполняет участник: context.markDirty(), затем onEnergyChanged(); дополнительного handleEnergyChanged в FE-базе нет. Нормативный NBT-контракт — [persistence-and-networking.md](../../core/persistence-and-networking.md#целевой-контракт-сериализации-общей-машины).
 
 ## Реализованный контракт общей FE-базы
 
-Источник: `common/energy/blockentity/AbstractEnergyMachineBlockEntity.java`, сверено на `1a355e949e6b0cd5e113d3982e48d64df516ae4f`. Здесь описана опубликованная реализация этапа 9, не последующее расширение общего жизненного цикла машин.
+Источник: `common/energy/blockentity/AbstractEnergyMachineBlockEntity.java`, сверено на `1a355e949e6b0cd5e113d3982e48d64df516ae4f`. **Историческое описание этапа 9 (весь раздел)**; актуальное владение и API описаны выше. Ссылка на старый путь привязана к указанной исторической ревизии.
 
 ```java
 protected AbstractEnergyMachineBlockEntity(
@@ -165,7 +167,7 @@ protected void onEnergyChanged();
 
 ## Интеграция общей FE-базы
 
-Целевые FE-политики, привязки, внутреннее согласование и внешний допуск — [energy-port-system.md](energy-port-system.md#целевой-runtime-и-физические-привязки); общий lifecycle — [machine-lifecycle.md](../../core/machine-lifecycle.md); специализированная сборка OUTPUT, FULL-TICK-OR-PAUSE, производственная статистика — [generator-system.md](../../generators/generator-system.md). FE/Fluid-согласование при миграции Lava остаётся раздельным, визуальная проекция принадлежит конкретной машине. Общая FE-база этапа 9 не управляет портами и контроллерами направлений; целевая владеет портовой инфраструктурой, но не навязывает контроллеры направлений.
+Реализованные FE-политики, привязки, внутреннее согласование и внешний допуск — [energy-port-system.md](energy-port-system.md#целевой-runtime-и-физические-привязки); общий lifecycle — [machine-lifecycle.md](../../core/machine-lifecycle.md); специализированная сборка OUTPUT, FULL-TICK-OR-PAUSE, производственная статистика — [generator-system.md](../../generators/generator-system.md). FE/Fluid-согласование при миграции Lava остаётся раздельным, визуальная проекция принадлежит конкретной машине. Общая FE-база теперь владеет портовой инфраструктурой через участника, но не навязывает контроллеры направлений.
 
 ## FE-потребители и энергохранилища
 

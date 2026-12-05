@@ -1,9 +1,9 @@
 # Энергетические порты (FE)
 
-**Статус:** логические идентификаторы, режимы, правила, политики, конфигурация, фабрика, GeneratorConfiguration, математическая топология и обработчики реализованы; физические привязки и событийная инвалидация интегрированы в базовый генератор этапа 9. Целевой контракт переноса общих FE-портов в FE-базу по целевому контракту FE-базы согласован, но не реализован. Реальные хэтчи и миграция конкретных генераторов остаются отдельными задачами.  
-**Область:** common/energy/port и common/energy/generation.  
+**Статус:** общие FE-порты, самостоятельный runtime, физические привязки и событийная инвалидация реализованы и проверены; генераторная база адаптирована. Реальные хэтчи и конкретные генераторы — отдельные задачи.  
+**Область:** common/energy/port, common/energy/generation, common/energy/runtime.  
 **Связанные решения:** [001](../../decisions/AS-MACHINE-001.md), [003](../../decisions/AS-MACHINE-003.md), [023](../../decisions/AS-MACHINE-023.md), [024](../../decisions/AS-MACHINE-024.md), [029](../../decisions/AS-MACHINE-029.md).  
-**Источник:** согласованные контракты AS-MACHINE-024 и Java-исходники на `1051886e877405438425703d5e0e0685a518a653`. Реализованные компоненты и прежние интеграционные алгоритмы этапа 9 описаны отдельно от целевого контракта FE-базы; источник последнего — [сохранённый ADR 029, PR #8](https://github.com/Igor098/astral-space/blob/9cd0bcfc6568d950b60d207339ebf0f98db9c665/docs/architecture/machines/decisions/AS-MACHINE-029.md) и согласованные спецификации.
+**Источник:** согласованные контракты AS-MACHINE-024 и Java-исходники на `1051886e877405438425703d5e0e0685a518a653`. Реализованные компоненты и исторические интеграционные алгоритмы этапа 9 описаны отдельно от реализованного контракта FE-runtime (1902b1a, 8fee634, ceff14c); его проектный источник — [сохранённый ADR 029, PR #8](https://github.com/Igor098/astral-space/blob/9cd0bcfc6568d950b60d207339ebf0f98db9c665/docs/architecture/machines/decisions/AS-MACHINE-029.md) и согласованные спецификации.
 
 ## Разделение ответственности
 
@@ -167,7 +167,7 @@ public record EnergyPortPoint(
     @NonNull BlockPos localOffset,
     @NonNull Direction localOutwardFace
 ) {}
-// Текущий код: вложенный record EnergyPortTopology; целевой общий тип — см. ниже:
+// Общий тип в common.machine:
 public record WorldPortPoint(
     @NonNull BlockPos worldPos,
     @NonNull Direction outwardFace
@@ -178,13 +178,13 @@ public record WorldPortPoint(
 - EnergyPortPoint содержит логический ID и локальные целочисленные координаты относительно NORTH; допускаются ZERO, отрицательные координаты, ненулевой Y и все шесть внешних граней. Сам record не проверяет уникальность в топологии.
 - WorldPortPoint описывает исключительно физическую пару мировых позиции и внешней грани; ID в нём нет. Сравнение record по значениям всех компонентов. Совпадение геометрии не доказывает актуальность привязки или принадлежность хэтча.
 
-Целевой контракт переносит вложенный EnergyPortTopology.WorldPortPoint в самостоятельный [WorldPortPoint](../../core/machine-lifecycle.md#worldportpoint) пакета common.machine. Сигнатуры resolvePort и потребители FE используют общий тип после миграции; поведение, геометрия, валидация и инварианты не изменяются. В текущих Java-исходниках и исторических разделах сохраняется вложенный тип до реализации; обновить импорты и выполнить FE-регрессию.
+В 359f443 вложенный EnergyPortTopology.WorldPortPoint перенесён в самостоятельный [WorldPortPoint](../../core/machine-lifecycle.md#worldportpoint) пакета common.machine. resolvePort и потребители FE используют общий тип, семантика геометрии сохранена; регрессия подтверждена.
 
 ### EnergyPortTopology
 
 ```java
 public record EnergyPortTopology(@NonNull List<EnergyPortPoint> points) {
-    // В текущем коде вложенный WorldPortPoint; целевой тип — common.machine.WorldPortPoint.
+    // Общий тип — common.machine.WorldPortPoint.
     public @NonNull @Unmodifiable List<EnergyPortId> portIds();
     public @NonNull Optional<WorldPortPoint> resolvePort(
         @NonNull EnergyPortId portId,
@@ -309,7 +309,7 @@ public final class EnergyEndpointHandler implements EnergyHandler {
 
 ## Целевой runtime и физические привязки
 
-В целевой архитектуре общие FE-порты находятся в самостоятельном EnergyRuntimeParticipant, которым владеет AbstractEnergyMachineBlockEntity; общий жизненный цикл, facing и публикация инвалидации принадлежат AbstractMachineBlockEntity. Конструкторы, однократный bind, поля и API владельца — [energy-system.md](energy-system.md#целевой-контракт-общей-fe-базы); общий координатор — [machine-lifecycle.md](../../core/machine-lifecycle.md). Следующий раздел сохраняет полный целевой контракт runtime.
+В реализованной архитектуре общие FE-порты находятся в самостоятельном EnergyRuntimeParticipant, которым владеет AbstractEnergyMachineBlockEntity; общий жизненный цикл, facing и публикация инвалидации принадлежат AbstractMachineBlockEntity. Конструкторы, однократный bind, поля и API владельца — [energy-system.md](energy-system.md#целевой-контракт-общей-fe-базы); общий координатор — [machine-lifecycle.md](../../core/machine-lifecycle.md). Следующий раздел описывает реализованный контракт runtime; заголовок сохранён для стабильности ссылок.
 
 ### EnergyRuntimeParticipant
 
@@ -362,7 +362,7 @@ public void save(@NonNull ValueOutput output);
 public void load(@NonNull ValueInput input);
 ```
 
-Плюс три метода MachineRuntimeParticipant. getHandlerForSide использует context.origin; resolvePort — текущие origin/facing. Не раскрывать mutable configuration, карты и снимки. Prepared использует runtimePrepared && context.serverContext; ready дополнительно context.runtimeOpen. Физический допуск требует context.ownerPresent и endpointPresent наряду с идентичностью binding и актуальной топологией. portPhysicallyAvailable/structureReady — внутренняя доступность передачи, не физическая идентичность. Обычная инвалидация через context.capabilityInvalidator, lifecycle через collector. Dirty и hooks в прежнем порядке; synchronizeTransferPorts делегирует специализированному уровню, не требует OPEN при подготовке/закрытии, не выполняет передачу. save/load охватывают energy и energy_ports тихо, без изменения форматов. [FE-база и bind](energy-system.md#конструирование-и-bind).
+Плюс три метода MachineRuntimeParticipant. getHandlerForSide использует context.origin; resolvePort — текущие origin/facing. Не раскрывать mutable configuration, карты и снимки. Prepared использует runtimePrepared && context.serverContext; ready дополнительно context.runtimeOpen. Физический допуск требует context.ownerPresent и endpointPresent наряду с идентичностью binding и актуальной топологией. portPhysicallyAvailable/structureReady — внутренняя доступность передачи, не физическая идентичность. Обычная инвалидация через context.capabilityInvalidator, lifecycle через collector. При изменении запаса context.markDirty предшествует onEnergyChanged. При фактической смене режима после записи конфигурации порядок: context.markDirty → synchronizeTransferPorts → согласование snapshot и публикация затронутых позиций → onConfigurationChanged(portId); synchronizeTransferPorts делегирует специализированному уровню, не требует OPEN при подготовке/закрытии, не выполняет передачу. save/load охватывают energy и energy_ports тихо, без изменения форматов. [FE-база и bind](energy-system.md#конструирование-и-bind).
 
 <a id="a364-подготовка-vs-внешний-допуск"></a>
 
@@ -392,7 +392,7 @@ EnergyRuntimeParticipant:
 
 - `isEnergyPortExposed = policy.allowsInsert || policy.allowsExtract`, не только extract. `getEnergyHandlerAt` проверяет ready, side, топологию, exposed; возвращает только физический endpoint, не логический handler.
 - Одинаковая физическая привязка — стабильный handler. INPUT↔OUTPUT не инвалидирует и не отзывает при неизменном предоставлении. ENABLE↔DISABLED инвалидирует предоставление, но сохраняет привязку. Временная недоступность может восстановиться; перенос, replacement, закрытие отзывают навсегда.
-- Endpoint проверяет ready, идентичность binding в карте, сервер, загруженный чанк, идентичность BE и текущую WorldPortPoint; живая policy при insert/extract. Физически действительный временно отключённый handler может читать amount/capacity, операции запрещены. Старый handler после закрытия или поворота назад не оживает. Никакого force-load.
+- Endpoint проверяет ready, идентичность binding в карте, context.ownerPresent (сервер, загруженный чанк и идентичность BE), равенство актуальной WorldPortPoint и endpointPresent(portId, worldPoint); живая policy при insert/extract. Физически действительный временно отключённый handler может читать amount/capacity, операции запрещены. Старый handler после закрытия или поворота назад не оживает. Никакого force-load.
 
 ### Сохраняемые условия и границы
 
@@ -400,7 +400,7 @@ EnergyRuntimeParticipant:
 
 В целевой внутренней доступности вместо старого runtime-флага используется prepared; для внешней выдачи и validity — ready. isStructureReady и наличие известной точки с isEnergyPortPhysicallyAvailable остаются отдельными условиями внутренней доступности, а режим проверяет policy. По умолчанию физически доступны точки с localOffset == BlockPos.ZERO по значению. Не изменять запас или конфигурацию при изменении ориентации.
 
-При обычных событиях сохраняются инварианты фактического изменения режима, адресного отзыва, согласования распределителя вне FE-транзакций и раздельных dirty/визуальных уведомлений. Точный контракт callback этапа 9 приведён в [generator-system.md](../../generators/generator-system.md#согласование-портов-и-внешние-эффекты); в целевом контракте инфраструктура — самостоятельный FE-участник, FE-база владеет им, transfer sync делегируется специализированному hook, публикация — общему контексту. Границы ошибок обычных FE-событий в ранее не определённой части остаются открытыми. Смена доступности не обещает rollback уже начатой передачи.
+При обычных событиях фактическое изменение режима проходит в порядке dirty → transfer sync → согласование предоставления и публикация → адресный hook владельца. Снимок сохраняется до внешней публикации; INPUT↔OUTPUT не создаёт позиций инвалидации при неизменном предоставлении. События доступности/замены endpoint согласуют transfer ports и snapshot без dirty и hook изменения режима; при замене прежняя привязка удаляется и учитывается ранее представленная позиция. Операции выполняются вне FE-транзакций; ошибка обычного события не означает rollback записанного режима или уже начатой передачи. Исторический порядок этапа 9 — [generator-system.md](../../generators/generator-system.md#согласование-портов-и-внешние-эффекты).
 
 <a id="поясняющий-сценарий-из-подробного-a3"></a>
 
