@@ -146,7 +146,10 @@ public class MachineFluidStorage extends FluidStacksResourceHandler {
      *                                  повторяющиеся
      *                                  идентификаторы
      */
-    public MachineFluidStorage(List<FluidTankDefinition> definitions, Runnable changeListener)
+    public MachineFluidStorage(
+        List<FluidTankDefinition> definitions,
+        Runnable changeListener
+    )
     {
         this(new ValidatedDefinitions(validateDefinitions(definitions)), changeListener);
     }
@@ -173,7 +176,10 @@ public class MachineFluidStorage extends FluidStacksResourceHandler {
      *                                   списка определений
      */
     @Override
-    protected int getCapacity(int index, @NonNull FluidResource resource)
+    protected int getCapacity(
+        int index,
+        @NonNull FluidResource resource
+    )
     {
         return this.definitions.get(index).capacity();
     }
@@ -204,7 +210,10 @@ public class MachineFluidStorage extends FluidStacksResourceHandler {
      *                         до изменения
      */
     @Override
-    protected void onContentsChanged(int index, FluidStack previousContents)
+    protected void onContentsChanged(
+        int index,
+        @NonNull FluidStack previousContents
+    )
     {
         this.changeListener.run();
     }
@@ -233,7 +242,10 @@ public class MachineFluidStorage extends FluidStacksResourceHandler {
      * иначе {@code false}
      */
     @Override
-    public boolean isValid(int index, @NonNull FluidResource resource)
+    public boolean isValid(
+        int index,
+        @NonNull FluidResource resource
+    )
     {
         if (index < 0 || index >= this.definitions.size()) {
             return false;
@@ -332,8 +344,8 @@ public class MachineFluidStorage extends FluidStacksResourceHandler {
         Set<FluidTankId> uniqueTankIds = new HashSet<>();
         for (FluidTankDefinition definition : validatedDefinitions) {
             if (!uniqueTankIds.add(definition.id())) {
-                throw new IllegalArgumentException("Duplicate fluid tank id: " +
-                    definition.id().value());
+                throw new IllegalArgumentException(
+                    "Duplicate fluid tank id: " + definition.id().value());
             }
         }
 
