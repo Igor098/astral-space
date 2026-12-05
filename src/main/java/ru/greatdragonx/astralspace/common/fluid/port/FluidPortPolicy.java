@@ -156,11 +156,7 @@ public interface FluidPortPolicy {
      *                              равен {@code null}
      */
     default boolean allowsInsert(@NonNull FluidPortId portId) {
-        Objects.requireNonNull(
-            portId,
-            "portId cannot be null"
-        );
-
+        Objects.requireNonNull(portId, "portId cannot be null");
         return isAvailable(portId) && getMode(portId).allowsInsert();
     }
 
@@ -195,11 +191,7 @@ public interface FluidPortPolicy {
      *                              равен {@code null}
      */
     default boolean allowsExtract(@NonNull FluidPortId portId) {
-        Objects.requireNonNull(
-            portId,
-            "portId cannot be null"
-        );
-
+        Objects.requireNonNull(portId, "portId cannot be null");
         return isAvailable(portId) && getMode(portId).allowsExtract();
     }
 }
