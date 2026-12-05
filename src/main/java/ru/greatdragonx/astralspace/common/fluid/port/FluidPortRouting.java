@@ -84,21 +84,11 @@ public final class FluidPortRouting {
         @NonNull List<FluidTankDefinition> tankDefinitions
     )
     {
-        Objects.requireNonNull(
-            routes,
-            "routes cannot be null"
-        );
-        Objects.requireNonNull(
-            tankDefinitions,
-            "tankDefinitions cannot be null"
-        );
+        Objects.requireNonNull(routes, "routes cannot be null");
+        Objects.requireNonNull(tankDefinitions, "tankDefinitions cannot be null");
 
         Map<FluidPortId, FluidPortRoute> routesSnapshot = Map.copyOf(routes);
-
-        FluidPortRoutingValidator.validate(
-            routesSnapshot,
-            tankDefinitions
-        );
+        FluidPortRoutingValidator.validate(routesSnapshot, tankDefinitions);
 
         this.routes = routesSnapshot;
     }
@@ -129,14 +119,10 @@ public final class FluidPortRouting {
         @NonNull FluidPortId portId
     )
     {
-        Objects.requireNonNull(
-            portId,
-            "portId cannot be null"
-        );
-
+        Objects.requireNonNull(portId, "portId cannot be null");
         return Optional.ofNullable(this.routes.get(portId));
     }
-    
+
     /**
      * Проверяет наличие маршрута для указанного жидкостного порта.
      *
@@ -160,11 +146,7 @@ public final class FluidPortRouting {
         @NonNull FluidPortId portId
     )
     {
-        Objects.requireNonNull(
-            portId,
-            "portId cannot be null"
-        );
-
+        Objects.requireNonNull(portId, "portId cannot be null");
         return this.routes.containsKey(portId);
     }
 }

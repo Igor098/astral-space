@@ -99,10 +99,7 @@ public record FluidPortRoute(
      */
 
     public FluidPortRoute {
-        inputTanks = List.copyOf(Objects.requireNonNull(
-            inputTanks,
-            "inputTanks cannot be null"
-        ));
+        inputTanks = List.copyOf(Objects.requireNonNull(inputTanks, "inputTanks cannot be null"));
 
         outputTanks = List.copyOf(Objects.requireNonNull(
             outputTanks,
