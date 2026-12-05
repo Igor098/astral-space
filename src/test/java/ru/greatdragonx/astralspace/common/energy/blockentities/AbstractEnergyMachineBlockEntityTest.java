@@ -1,4 +1,4 @@
-package ru.greatdragonx.astralspace.common.energy.blockentity;
+package ru.greatdragonx.astralspace.common.energy.blockentities;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;

@@ -49,5 +49,8 @@ public final class AstralSpaceGameTestMod {
         // Structure readiness and physical port availability.
         AbstractGeneratorStructureGameTests.TEST_FUNCTIONS.register(modEventBus);
         modEventBus.addListener(AbstractGeneratorStructureGameTests::registerGameTests);
+
+        AbstractMachineRuntimeGameTests.register(modEventBus);
+        AbstractEnergyMachineIntegrationGameTests.register(modEventBus);
     }
 }

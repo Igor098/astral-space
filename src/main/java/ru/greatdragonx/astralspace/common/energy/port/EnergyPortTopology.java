@@ -4,6 +4,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import org.jetbrains.annotations.Unmodifiable;
 import org.jspecify.annotations.NonNull;
+import ru.greatdragonx.astralspace.common.machine.WorldPortPoint;
 
 import java.util.*;
 
@@ -39,39 +40,6 @@ public record EnergyPortTopology(
     @NonNull List<EnergyPortPoint> points
 )
 {
-    /**
-     * Неизменяемое описание физической точки
-     * энергетического подключения в мировых координатах.
-     *
-     * <p>Содержит позицию блока, в котором расположен
-     * порт, и направление его внешней грани.</p>
-     *
-     * <p>Не гарантирует наличие блока или энергетического
-     * capability в указанной позиции.</p>
-     *
-     * @param worldPos    мировая позиция блока
-     * @param outwardFace внешняя грань порта
-     */
-    public record WorldPortPoint(
-        @NonNull BlockPos worldPos, @NonNull Direction outwardFace
-    )
-    {
-        /**
-         * Создаёт неизменяемую мировую физическую точку.
-         *
-         * <p>Переданная позиция приводится к неизменяемому
-         * представлению через {@link BlockPos#immutable()}.</p>
-         *
-         * @throws NullPointerException если любой аргумент
-         *                              равен {@code null}
-         */
-        public WorldPortPoint {
-            Objects.requireNonNull(worldPos, "worldPos cannot be null");
-            Objects.requireNonNull(outwardFace, "outwardFace cannot be null");
-            worldPos = worldPos.immutable();
-        }
-    }
-
     /**
      * Создаёт неизменяемую физическую топологию
      * и проверяет её инварианты.

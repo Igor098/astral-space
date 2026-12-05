@@ -13,7 +13,7 @@ import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.registries.DeferredBlock;
 import net.neoforged.neoforge.registries.DeferredRegister;
 import org.jspecify.annotations.NonNull;
-import ru.greatdragonx.astralspace.common.energy.blockentity.AbstractGeneratorBlockEntity;
+import ru.greatdragonx.astralspace.common.energy.blockentities.AbstractGeneratorBlockEntity;
 import ru.greatdragonx.astralspace.common.energy.generation.GenerationProcess;
 import ru.greatdragonx.astralspace.common.energy.generation.GeneratorConfiguration;
 import ru.greatdragonx.astralspace.common.energy.generation.GeneratorEnergySpec;
@@ -31,8 +31,7 @@ final class GameTestRemotePortGenerator extends AbstractGeneratorBlockEntity {
     private static final EnergyPortId REMOTE = new EnergyPortId("remote");
     private static final DeferredRegister.Blocks BLOCKS = DeferredRegister.createBlocks(
         AstralSpaceGameTestMod.MOD_ID);
-    private static final DeferredRegister<BlockEntityType<?>> TYPES = DeferredRegister.create(
-        Registries.BLOCK_ENTITY_TYPE,
+    private static final DeferredRegister<BlockEntityType<?>> TYPES = DeferredRegister.create(Registries.BLOCK_ENTITY_TYPE,
         AstralSpaceGameTestMod.MOD_ID
     );
     static final DeferredBlock<RemoteBlock> BLOCK = BLOCKS.registerBlock(
@@ -55,8 +54,7 @@ final class GameTestRemotePortGenerator extends AbstractGeneratorBlockEntity {
         super(
             TYPE.get(), pos, state, new GeneratorConfiguration(
                 new GeneratorEnergySpec(10_000, 80, 40),
-                new EnergyPortRules(
-                    EnergyPortRules.ConfigurationType.FIXED,
+                new EnergyPortRules(EnergyPortRules.ConfigurationType.FIXED,
                     List.of(new EnergyPortRule(
                         REMOTE,
                         EnergyPortMode.OUTPUT,
@@ -96,10 +94,7 @@ final class GameTestRemotePortGenerator extends AbstractGeneratorBlockEntity {
         RemoteBlock(BlockBehaviour.Properties properties) {super(properties);}
 
         @Override
-        public @NonNull BlockEntity newBlockEntity(
-            @NonNull BlockPos pos,
-            @NonNull BlockState state
-        )
+        public @NonNull BlockEntity newBlockEntity(@NonNull BlockPos pos, @NonNull BlockState state)
         {
             return new GameTestRemotePortGenerator(pos, state);
         }

@@ -1,4 +1,4 @@
-package ru.greatdragonx.astralspace.common.energy.blockentity;
+package ru.greatdragonx.astralspace.common.energy.blockentities;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -122,6 +122,10 @@ class AbstractGeneratorBlockEntityTest {
             structureChecks = 0;
             physicalChecks = 0;
             signalReads = 0;
+        }
+
+        Direction facing() {
+            return this.getFacing();
         }
     }
 
@@ -519,10 +523,7 @@ class AbstractGeneratorBlockEntityTest {
     void u18_handlerForSideIsAbsent() {
         TestGenerator g = generator();
         for (Direction side : Direction.values())
-            assertNull(
-                g.getEnergyHandlerForSide(side),
-                side.name()
-            );
+            assertNull(g.getEnergyHandlerForSide(side), side.name());
         assertSilent(g);
     }
 
@@ -708,12 +709,13 @@ class AbstractGeneratorBlockEntityTest {
             Direction.SOUTH,
             Direction.WEST
         )) {
-            BlockState state = Blocks.FURNACE.defaultBlockState().setValue(
-                BlockStateProperties.HORIZONTAL_FACING,
-                facing
-            );
+            BlockState state =
+                Blocks.FURNACE.defaultBlockState().setValue(
+                    BlockStateProperties.HORIZONTAL_FACING,
+                    facing
+                );
             TestGenerator g = new TestGenerator(configurable(), BlockEntityType.FURNACE, state);
-            assertSame(facing, g.getFacing());
+            assertSame(facing, g.facing());
             assertSilent(g);
         }
     }
@@ -726,7 +728,7 @@ class AbstractGeneratorBlockEntityTest {
         );
         assertFalse(state.hasProperty(BlockStateProperties.HORIZONTAL_FACING));
         TestGenerator g = new TestGenerator(configurable(), BlockEntityType.BARREL, state);
-        assertSame(Direction.NORTH, g.getFacing());
+        assertSame(Direction.NORTH, g.facing());
         assertSilent(g);
     }
 
@@ -744,7 +746,7 @@ class AbstractGeneratorBlockEntityTest {
                 facing
             );
             g.setBlockState(state);
-            assertSame(facing, g.getFacing());
+            assertSame(facing, g.facing());
             assertSame(state, g.getBlockState());
         }
         assertDefaults(g);
