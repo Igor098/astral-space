@@ -1,6 +1,6 @@
 # Сохранение, синхронизация и серверная безопасность
 
-**Статус:** NBT общей FE/генераторной базы реализован; повторная регрессия после исправления порядка проверки GenerationProcess в da368b7 подтверждена владельцем (2026-12-05). Item NBT и интеграция конкретных Coal/Lava остаются целевыми.  
+**Статус:** NBT общей FE/генераторной базы реализован. Item NBT и интеграция конкретных Coal/Lava остаются целевыми.  
 **Актуализировано:** 2026-12-05.  
 **Связано:** [007](../decisions/AS-MACHINE-007.md), [023](../decisions/AS-MACHINE-023.md), [024](../decisions/AS-MACHINE-024.md), [025](../decisions/AS-MACHINE-025.md), [026](../decisions/AS-MACHINE-026.md), [027](../decisions/AS-MACHINE-027.md), [028](../decisions/AS-MACHINE-028.md), [029](../decisions/AS-MACHINE-029.md).  
 **Сверка исходников:** `da368b72b2b30b0e12a14cdb32e17b3d17fc4edd` (общая база); конкретные форматы Coal/Lava ниже сохраняются до миграции. [Спецификация Coal](../generators/coal-generator-mk1.md#сохранение-gui-сеть-и-визуализация).
@@ -94,7 +94,7 @@ public static @NonNull OptionalLong readStrictLong(@NonNull ValueInput input, @N
 
 Оба метода проверяют ненулевые input/key (NPE), читают исходный Tag через input.read(key, ExtraCodecs.NBT). Только IntTag / LongTag соответственно принимаются, значения извлекаются без clamp или числового преобразования через intValue()/longValue(). Отсутствие, неуспешное чтение или иной тип — пустой OptionalInt/OptionalLong. Не ищут данные в других секциях, не изменяют состояние. Ключи не нормализуются. FuelCycleComponent.deserialize получает remaining и total через readStrictInt(...).orElse(-1), затем при remaining < 0 или total < remaining сбрасывает пару, иначе присваивает оба значения. FE-база использует readStrictLong и собственное ограничение вместимостью.
 
-Сохранённое свидетельство из прежнего AS-MACHINE-025: исследовательский тест в Minecraft 1.21.11 подтвердил, что ValueInput.getInt() принимает LongTag, ByteTag, ShortTag, FloatTag и DoubleTag с числовым преобразованием (350.5F и 350.5D → 350). Отдельный эксперимент подтвердил сохранение исходных типов/значений при чтении ExtraCodecs.NBT. Поэтому getInt()/getIntOr(key, 0) не обеспечивают строгую типизацию. Строгое чтение, сброс всей пары и round-trip проверены FuelCycleComponentTest (43/43 по локальному запуску разработчиком). Новый запуск в ходе реорганизации не выполнялся. StrictNbtReaderTest присутствует в исходниках.
+В Minecraft 1.21.11 ValueInput.getInt() принимает LongTag, ByteTag, ShortTag, FloatTag и DoubleTag с числовым преобразованием (350.5F и 350.5D → 350). Чтение через ExtraCodecs.NBT сохраняет исходные типы и значения. Поэтому getInt()/getIntOr(key, 0) не обеспечивают строгую типизацию. Сценарии строгого чтения, сброса всей пары и round-trip и результаты проверок — [test-matrix.md](../test-matrix.md).
 
 ### Транзакционная атомарность старта
 
