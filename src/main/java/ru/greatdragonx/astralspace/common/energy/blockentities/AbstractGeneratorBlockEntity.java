@@ -2,21 +2,14 @@ package ru.greatdragonx.astralspace.common.energy.blockentities;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.StringTag;
-import net.minecraft.nbt.Tag;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.util.ExtraCodecs;
-import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
 import net.neoforged.neoforge.capabilities.Capabilities;
 import net.neoforged.neoforge.transfer.energy.EnergyHandler;
 import net.neoforged.neoforge.transfer.transaction.Transaction;
-import org.jetbrains.annotations.Unmodifiable;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import ru.greatdragonx.astralspace.common.energy.*;
@@ -24,7 +17,9 @@ import ru.greatdragonx.astralspace.common.energy.component.EnergyComponent;
 import ru.greatdragonx.astralspace.common.energy.generation.GenerationProcess;
 import ru.greatdragonx.astralspace.common.energy.generation.GeneratorConfiguration;
 import ru.greatdragonx.astralspace.common.energy.generation.PersistentGenerationProcess;
-import ru.greatdragonx.astralspace.common.energy.port.*;
+import ru.greatdragonx.astralspace.common.energy.port.EnergyEndpointHandler;
+import ru.greatdragonx.astralspace.common.energy.port.EnergyPortId;
+import ru.greatdragonx.astralspace.common.energy.port.EnergyPortPolicy;
 import ru.greatdragonx.astralspace.common.machine.WorldPortPoint;
 import ru.greatdragonx.astralspace.common.machine.redstone.RedstoneControlMode;
 import ru.greatdragonx.astralspace.common.machine.redstone.RedstoneControlSerializer;
@@ -200,11 +195,6 @@ public abstract class AbstractGeneratorBlockEntity extends
     AbstractEnergyMachineBlockEntity implements RedstoneControllable
 {
     /**
-     * Ключ секции сохранённых режимов
-     * настраиваемых энергетических портов.
-     */
-    private static final String ENERGY_PORTS_KEY = "energy_ports";
-    /**
      * Ключ секции сериализуемого состояния
      * производственного процесса.
      */
@@ -216,29 +206,14 @@ public abstract class AbstractGeneratorBlockEntity extends
      * правила и топологию энергетических портов.
      */
     private final GeneratorConfiguration configuration;
-    /**
-     * Политика энергетических портов, определяющая
-     * текущие режимы, допустимость их изменения
-     * и возможность выполнения энергетических операций
-     * с учётом актуальной доступности портов.
-     */
-    private final EnergyPortPolicy energyPortPolicy;
 
-    /**
-     * Изменяемая конфигурация режимов
-     * энергетических портов генератора.
-     *
-     * <p>Равна {@code null}, если генератор
-     * использует фиксированные режимы портов,
-     * не допускающие изменения.</p>
-     */
-    private final @Nullable EnergyPortConfiguration energyPortConfiguration;
     /**
      * Менеджер распределения общего объёма
      * выдаваемой энергии между доступными
      * энергетическими портами генератора.
      */
     private final EnergyDistributionManager distribution;
+
     /**
      * Единый бюджет выдачи энергии за игровой тик.
      *
@@ -248,6 +223,7 @@ public abstract class AbstractGeneratorBlockEntity extends
      * извлечения (Pull).</p>
      */
     private final EnergyTransferBudget outputBudget;
+
     /**
      * Компонент учёта фактически переданной энергии.
      *
@@ -255,6 +231,7 @@ public abstract class AbstractGeneratorBlockEntity extends
      * за предыдущий завершённый игровой тик.</p>
      */
     private final EnergyTransferTracker transferTracker;
+
     /**
      * Контроллер выдачи энергии, объединяющий
      * энергетическое хранилище, политику портов,
@@ -262,53 +239,12 @@ public abstract class AbstractGeneratorBlockEntity extends
      * и учёт фактически выполненных операций.
      */
     private final EnergyOutputController outputController;
+
     /**
      * Компонент транзакционной активной выдачи
      * энергии во внешние энергетические хранилища.
      */
     private final EnergyPushTransfer pushTransfer;
-
-    /**
-     * Неизменяемая карта логических обработчиков
-     * всех объявленных энергетических портов.
-     *
-     * <p>Обработчики создаются при инициализации
-     * генератора и сохраняются независимо
-     * от изменения режимов, физической доступности
-     * и мирового положения портов.</p>
-     *
-     * <p>Не предоставляются внешним потребителям
-     * напрямую.</p>
-     */
-    private final Map<EnergyPortId, EnergyPortHandler> energyPortHandlers;
-    /**
-     * Карта актуальных физических привязок
-     * энергетических обработчиков.
-     *
-     * <p>Каждому логическому порту соответствует
-     * не более одной актуальной физической привязки.</p>
-     *
-     * <p>Удаление или замена записи делает
-     * соответствующую ранее выданную физическую
-     * привязку недействительной.</p>
-     */
-    private final Map<EnergyPortId, EnergyEndpointBinding> energyEndpointBindings = new HashMap<>();
-    /**
-     * Последний синхронизированный снимок
-     * физически представленных энергетических портов.
-     *
-     * <p>Содержит мировые точки подключения портов,
-     * для которых была разрешена выдача энергии
-     * на момент последней синхронизации.</p>
-     *
-     * <p>Используется для определения мировых позиций,
-     * требующих инвалидации энергетических capabilities
-     * при изменении доступности или расположения портов.</p>
-     *
-     * <p>Не является источником истины для проверки
-     * разрешения энергетических операций.</p>
-     */
-    private Map<EnergyPortId, WorldPortPoint> exposedEnergyPorts = Collections.emptyMap();
 
     /**
      * Контроллер редстоун-управления генератором,
@@ -328,18 +264,7 @@ public abstract class AbstractGeneratorBlockEntity extends
      * другим производственным процессом.</p>
      */
     private @Nullable GenerationProcess generationProcess;
-    /**
-     * Внутренний признак открытия серверной
-     * энергетической подсистемы генератора.
-     *
-     * <p>Самостоятельно не гарантирует возможность
-     * выполнения серверных энергетических операций.
-     * Дополнительно проверяются наличие серверного
-     * мира и состояние блок-сущности.</p>
-     *
-     * @see #isEnergyRuntimeReady()
-     */
-    private boolean energyRuntimeReady = false;
+
     /**
      * Количество энергии, фактически сохранённой
      * в рамках последнего выполненного
@@ -352,88 +277,6 @@ public abstract class AbstractGeneratorBlockEntity extends
      * и не сериализуется.</p>
      */
     private int currentProductionRate = 0;
-
-    /**
-     * Представляет актуальную физическую привязку
-     * логического энергетического порта генератора.
-     *
-     * <p>Объединяет стабильный идентификатор порта,
-     * конкретную мировую точку подключения
-     * и внешний энергетический обработчик.</p>
-     *
-     * <p>Физическая привязка считается действительной
-     * только пока она является текущей привязкой
-     * соответствующего порта и удовлетворяет
-     * условиям актуальности генератора.</p>
-     *
-     * <p>Удаление или замена привязки в карте
-     * владельца приводит к отзыву ранее выданного
-     * внешнего обработчика.</p>
-     *
-     * <p>Возврат порта в прежнюю мировую точку
-     * не восстанавливает ранее отозванную привязку.</p>
-     *
-     * <p>Временная недоступность порта не обязательно
-     * приводит к отзыву его физической привязки.
-     * Разрешение энергетических операций дополнительно
-     * определяется политикой логического порта.</p>
-     *
-     * @see EnergyEndpointHandler
-     * @see EnergyPortHandler
-     * @see AbstractGeneratorBlockEntity#isEnergyEndpointValid(EnergyEndpointBinding)
-     */
-    private final class EnergyEndpointBinding {
-        /**
-         * Стабильный идентификатор логического
-         * энергетического порта.
-         */
-        private final EnergyPortId portId;
-        /**
-         * Мировая позиция и внешняя сторона порта,
-         * к которым относится данная физическая привязка.
-         */
-        private final WorldPortPoint worldPoint;
-        /**
-         * Внешний энергетический обработчик,
-         * проверяющий актуальность данной привязки
-         * перед делегированием энергетических операций.
-         */
-        private final EnergyEndpointHandler handler;
-
-        /**
-         * Создаёт физическую привязку
-         * энергетического порта.
-         *
-         * <p>Формирует внешний обработчик, делегирующий
-         * энергетические операции логическому обработчику
-         * порта после проверки актуальности
-         * создаваемой привязки.</p>
-         *
-         * <p>Создание объекта самостоятельно
-         * не регистрирует привязку в карте владельца
-         * и не делает её действительной.</p>
-         *
-         * @param portId     идентификатор логического порта
-         * @param worldPoint мировая точка подключения порта
-         * @param delegate   логический энергетический
-         *                   обработчик порта
-         * @throws NullPointerException если любой аргумент
-         *                              равен {@code null}
-         */
-        private EnergyEndpointBinding(
-            @NonNull EnergyPortId portId,
-            @NonNull WorldPortPoint worldPoint,
-            @NonNull EnergyPortHandler delegate
-        )
-        {
-            this.portId = Objects.requireNonNull(portId, "portId cannot be null");
-            this.worldPoint = Objects.requireNonNull(worldPoint, "worldPoint cannot be null");
-            this.handler = new EnergyEndpointHandler(
-                delegate,
-                () -> AbstractGeneratorBlockEntity.this.isEnergyEndpointValid(this)
-            );
-        }
-    }
 
     /**
      * Инициализирует общие энергетические
@@ -482,23 +325,15 @@ public abstract class AbstractGeneratorBlockEntity extends
             type, pos, blockState, Objects.requireNonNull(
                 configuration,
                 "configuration cannot be null"
-            ).energy().energyCapacity()
+            ).energy().energyCapacity(), configuration.portRules(), configuration.topology()
         );
 
         this.configuration = configuration;
 
-        EnergyPortPolicyFactory.Result policyConfig = EnergyPortPolicyFactory.create(
-            configuration.portRules(),
-            this::isEnergyPortAvailable,
-            this::handleEnergyPortConfigurationChanged
-        );
-        this.energyPortPolicy = policyConfig.policy();
-        this.energyPortConfiguration = policyConfig.configuration();
-
         EnergyOutputFactory.Result outputConfig = EnergyOutputFactory.create(
             this.getEnergyComponent(),
-            this.configuration.portRules().portIds(),
-            this.energyPortPolicy,
+            this.getEnergyPortRules().portIds(),
+            this.getEnergyPortPolicy(),
             this.configuration.energy().maxOutputPerTick(),
             this::getCurrentGameTime
         );
@@ -508,121 +343,20 @@ public abstract class AbstractGeneratorBlockEntity extends
         this.outputController = outputConfig.outputController();
         this.pushTransfer = outputConfig.pushTransfer();
 
-        EnergyPortDispatcher dispatcher = new EnergyPortDispatcher(
-            this.getEnergyComponent(),
-            null,
-            this.outputController
-        );
-        this.energyPortHandlers = this.createEnergyPortHandlers(dispatcher);
+        if (!this.getEnergyPortRules().portIds().isEmpty()) {
+            EnergyPortDispatcher dispatcher = new EnergyPortDispatcher(
+                this.getEnergyComponent(),
+                null,
+                this.outputController
+            );
+            this.bindEnergyPortOperations(dispatcher);
+        }
 
         this.redstoneController = new RedstoneController(
             this::isEnergyRuntimeReady,
             this::readRedstoneSignal,
             this::setChanged
         );
-    }
-
-    /**
-     * {@inheritDoc}
-     *
-     * <p>Проверяет наличие обязательного
-     * производственного процесса независимо
-     * от стороны выполнения.</p>
-     *
-     * <p>В серверном мире открывает энергетическую
-     * подсистему генератора, если блок-сущность
-     * не помечена как удалённая.</p>
-     *
-     * <p>После открытия синхронизирует набор
-     * доступных энергетических портов
-     * и представленные внешним потребителям
-     * физические точки подключения.</p>
-     *
-     * <p>Повторный вызов при уже открытой
-     * серверной энергетической подсистеме
-     * не выполняет её повторную инициализацию.</p>
-     *
-     * <p>В клиентском мире или при отсутствии
-     * корректного серверного контекста
-     * энергетическая подсистема не открывается.</p>
-     *
-     * <p>Если во время первоначальной синхронизации
-     * возникает исключение или ошибка, энергетическая
-     * подсистема закрывается, после чего ошибка
-     * передаётся вызывающему коду.</p>
-     *
-     * @throws IllegalStateException если производственный
-     *                               процесс не привязан
-     */
-    @Override
-    public final void onLoad() {
-        super.onLoad();
-        this.requireGenerationProcess();
-
-        if (!this.hasServerContext()) {
-            return;
-        }
-
-        if (this.energyRuntimeReady) {
-            return;
-        }
-
-        this.energyRuntimeReady = true;
-
-        try {
-            this.synchronizeAvailableEnergyPorts();
-            this.synchronizeExposedEnergyPorts(Collections.emptySet());
-        } catch (RuntimeException | Error e) {
-            this.closeEnergyRuntime();
-            throw e;
-        }
-    }
-
-    /**
-     * {@inheritDoc}
-     *
-     * <p>Перед выполнением родительской реализации
-     * закрывает серверную энергетическую подсистему
-     * генератора и отзывает все текущие
-     * физические привязки энергетических портов.</p>
-     *
-     * <p>Ранее полученные внешние энергетические
-     * обработчики перестают быть действительными.</p>
-     *
-     * <p>Закрытие энергетической подсистемы
-     * не сбрасывает сериализуемое состояние
-     * генератора.</p>
-     */
-    @Override
-    public void setRemoved() {
-        this.closeEnergyRuntime();
-        super.setRemoved();
-    }
-
-    /**
-     * {@inheritDoc}
-     *
-     * <p>Закрывает серверную энергетическую
-     * подсистему при выгрузке чанка,
-     * содержащего блок-сущность генератора.</p>
-     *
-     * <p>Отзывает физические привязки
-     * энергетических портов и очищает снимок
-     * представленных внешних точек подключения.</p>
-     *
-     * <p>Не изменяет накопленную энергию,
-     * настройки портов, режим редстоун-контроля
-     * и состояние производственного процесса.</p>
-     *
-     * <p>Допускает последующее штатное открытие
-     * энергетической подсистемы через
-     * {@link #onLoad()} при наличии корректного
-     * серверного контекста.</p>
-     */
-    @Override
-    public void onChunkUnloaded() {
-        this.closeEnergyRuntime();
-        super.onChunkUnloaded();
     }
 
     /**
@@ -640,63 +374,6 @@ public abstract class AbstractGeneratorBlockEntity extends
     @Override
     public final @NonNull RedstoneControlMode getRedstoneControlMode() {
         return this.redstoneController.getRedstoneControlMode();
-    }
-
-    /**
-     * {@inheritDoc}
-     *
-     * <p>Сравнивает горизонтальную ориентацию
-     * генератора до и после изменения состояния блока.</p>
-     *
-     * <p>Если ориентация не изменилась,
-     * дополнительная синхронизация энергетических
-     * портов не выполняется.</p>
-     *
-     * <p>При изменении ориентации и открытой
-     * серверной энергетической подсистеме:</p>
-     * <ol>
-     *     <li>отзывает физические привязки портов,
-     *     мировые точки подключения которых изменились;</li>
-     *     <li>синхронизирует набор доступных
-     *     энергетических портов;</li>
-     *     <li>обновляет представленные физические
-     *     точки подключения и инвалидирует
-     *     затронутые capabilities.</li>
-     * </ol>
-     *
-     * <p>Физические привязки портов, мировые точки
-     * подключения которых остались прежними,
-     * сохраняются.</p>
-     *
-     * <p>Изменение ориентации не сбрасывает
-     * энергетическое хранилище, режимы портов,
-     * состояние производственного процесса
-     * и общий бюджет передачи энергии.</p>
-     *
-     * @param blockState новое состояние блока
-     * @throws NullPointerException если {@code blockState}
-     *                              равен {@code null}
-     */
-    @Override
-    @SuppressWarnings("deprecation")
-    public void setBlockState(@NonNull BlockState blockState) {
-        Objects.requireNonNull(blockState, "blockState cannot be null");
-
-        Direction prevFacing = this.getFacing();
-        super.setBlockState(blockState);
-
-        Direction currentFacing = this.getFacing();
-        if (prevFacing == currentFacing) {
-            return;
-        }
-
-        if (!this.isEnergyRuntimeReady()) {
-            return;
-        }
-
-        this.revokeMovedEnergyEndpointBindings();
-        this.synchronizeAvailableEnergyPorts();
-        this.synchronizeExposedEnergyPorts(Collections.emptySet());
     }
 
     /**
@@ -776,220 +453,6 @@ public abstract class AbstractGeneratorBlockEntity extends
     @Override
     public final boolean isRedstoneBlockingOperation() {
         return this.redstoneController.isRedstoneBlockingOperation();
-    }
-
-    /**
-     * Возвращает текущий режим указанного
-     * логического энергетического порта.
-     *
-     * <p>Для фиксированных портов возвращает
-     * режим, определённый конфигурацией генератора.</p>
-     *
-     * <p>Для настраиваемых портов возвращает
-     * текущий сохранённый режим.</p>
-     *
-     * <p>Если указанный идентификатор отсутствует
-     * в конфигурации генератора, возвращает
-     * {@link EnergyPortMode#DISABLED}.</p>
-     *
-     * <p>Возвращаемый режим не учитывает
-     * текущую готовность серверной подсистемы,
-     * готовность конструкции и физическую
-     * доступность порта.</p>
-     *
-     * @param portId идентификатор энергетического порта
-     * @return текущий режим порта
-     * @throws NullPointerException если {@code portId}
-     *                              равен {@code null}
-     */
-    public final @NonNull EnergyPortMode getEnergyPortMode(
-        @NonNull EnergyPortId portId
-    )
-    {
-        Objects.requireNonNull(portId, "portId cannot be null");
-        return this.energyPortPolicy.getMode(portId);
-    }
-
-    /**
-     * Возвращает внешний энергетический
-     * обработчик для указанной мировой стороны
-     * блока генератора.
-     *
-     * <p>Является специализированным вариантом
-     * {@link #getEnergyHandlerAt(BlockPos, Direction)},
-     * использующим позицию данной блок-сущности.</p>
-     *
-     * <p>Предназначен преимущественно для регистрации
-     * энергетических capabilities одноблочных
-     * генераторов.</p>
-     *
-     * <p>Порты, расположенные в других мировых
-     * позициях, должны запрашиваться посредством
-     * {@link #getEnergyHandlerAt(BlockPos, Direction)}.</p>
-     *
-     * @param side мировая внешняя сторона блока
-     * @return актуальный внешний энергетический
-     * обработчик или {@code null}, если на указанной
-     * стороне выдача энергии недоступна
-     */
-    public final @Nullable EnergyHandler getEnergyHandlerForSide(
-        @Nullable Direction side
-    )
-    {
-        return this.getEnergyHandlerAt(this.getBlockPos(), side);
-    }
-
-    /**
-     * Возвращает внешний энергетический обработчик
-     * для указанной мировой точки подключения.
-     *
-     * <p>Мировая точка подключения определяется
-     * позицией блока и его внешней стороной.</p>
-     *
-     * <p>На основании топологии и текущей ориентации
-     * генератора разрешает мировую точку подключения
-     * в идентификатор логического энергетического порта.</p>
-     *
-     * <p>Обработчик предоставляется только при готовой
-     * серверной энергетической подсистеме
-     * и разрешённой выдаче энергии через
-     * соответствующий логический порт.</p>
-     *
-     * <p>Возвращает {@code null}, если:</p>
-     * <ul>
-     *     <li>серверная энергетическая подсистема
-     *     не готова;</li>
-     *     <li>сторона не указана;</li>
-     *     <li>мировая точка подключения
-     *     не соответствует объявленному порту;</li>
-     *     <li>выдача энергии через порт запрещена
-     *     его текущим режимом;</li>
-     *     <li>конструкция или физический порт
-     *     недоступны.</li>
-     * </ul>
-     *
-     * <p>При наличии неизменной актуальной
-     * физической привязки возвращает ранее
-     * созданный внешний обработчик.</p>
-     *
-     * <p>При необходимости создаёт новую
-     * физическую привязку логического порта.</p>
-     *
-     * <p>Получение обработчика не означает
-     * гарантированную возможность передачи энергии.
-     * Каждая операция дополнительно учитывает
-     * актуальность привязки, политику порта,
-     * запас энергии и доступный бюджет передачи.</p>
-     *
-     * @param worldPos мировая позиция точки подключения
-     * @param side     мировая внешняя сторона порта
-     * @return внешний энергетический обработчик
-     * или {@code null}, если выдача энергии
-     * через указанную точку недоступна
-     * @throws NullPointerException  если {@code worldPos}
-     *                               равен {@code null}
-     * @throws IllegalStateException если для объявленного
-     *                               порта отсутствует
-     *                               логический обработчик
-     */
-    public final @Nullable EnergyHandler getEnergyHandlerAt(
-        @NonNull BlockPos worldPos,
-        @Nullable Direction side
-    )
-    {
-        Objects.requireNonNull(worldPos, "worldPos cannot be null");
-
-        if (!isEnergyRuntimeReady()) {
-            return null;
-        }
-
-        if (side == null) {
-            return null;
-        }
-
-        EnergyPortTopology topology = this.configuration.topology();
-        Optional<EnergyPortId> portIdOptional = topology.findPort(
-            worldPos,
-            side,
-            this.getBlockPos(),
-            this.getFacing()
-        );
-
-        if (portIdOptional.isEmpty()) {
-            return null;
-        }
-
-        EnergyPortId portId = portIdOptional.get();
-
-        if (!this.energyPortPolicy.allowsExtract(portId)) {
-            return null;
-        }
-
-        WorldPortPoint worldPoint = new WorldPortPoint(worldPos, side);
-
-        return this.getOrCreateEnergyEndpointHandler(portId, worldPoint);
-    }
-
-    /**
-     * Изменяет режим указанного энергетического
-     * порта генератора.
-     *
-     * <p>Изменение допускается только при готовой
-     * серверной энергетической подсистеме
-     * и наличии изменяемой конфигурации портов.</p>
-     *
-     * <p>Допустимость нового режима проверяется
-     * через политику энергетических портов.</p>
-     *
-     * <p>При фактическом изменении режима
-     * синхронизирует набор доступных портов,
-     * помечает блок-сущность как изменённую,
-     * обновляет представленные физические точки
-     * подключения и инвалидирует затронутые
-     * энергетические capabilities.</p>
-     *
-     * <p>После выполнения внутренних обновлений
-     * вызывает {@link #onEnergyPortConfigurationChanged(
-     *EnergyPortId)} с идентификатором
-     * изменённого порта.</p>
-     *
-     * <p>Изменение режима допускается независимо
-     * от готовности конструкции, редстоун-контроля
-     * и физической доступности порта.</p>
-     *
-     * <p>Не пересоздаёт логический обработчик
-     * и самостоятельно не отзывает существующую
-     * физическую привязку порта.</p>
-     *
-     * <p>Если уведомление об изменении завершается
-     * исключением, сохранённый режим автоматически
-     * не восстанавливается.</p>
-     *
-     * @param portId  идентификатор настраиваемого порта
-     * @param newMode запрашиваемый режим порта
-     * @return {@code true}, если режим был изменён;
-     * {@code false}, если изменение недоступно,
-     * запрещено либо запрашиваемый режим уже установлен
-     * @throws NullPointerException если любой аргумент
-     *                              равен {@code null}
-     */
-    public final boolean changeEnergyPortMode(
-        @NonNull EnergyPortId portId,
-        @NonNull EnergyPortMode newMode
-    )
-    {
-        Objects.requireNonNull(portId, "portId cannot be null");
-        Objects.requireNonNull(newMode, "newMode cannot be null");
-
-        if (!this.isEnergyRuntimeReady()) {
-            return false;
-        }
-
-        if (this.energyPortConfiguration == null) {
-            return false;
-        }
-
-        return this.energyPortConfiguration.changeMode(portId, newMode, this.energyPortPolicy);
     }
 
     /**
@@ -1086,6 +549,17 @@ public abstract class AbstractGeneratorBlockEntity extends
         return this.transferTracker.getCurrentTransferRate(currentTick);
     }
 
+    @Override
+    protected void validateRuntimeDependencies() {
+        super.validateRuntimeDependencies();
+        this.requireGenerationProcess();
+    }
+
+    @Override
+    protected void synchronizeEnergyTransferPorts() {
+        this.outputController.refreshAvailablePorts();
+    }
+
     /**
      * {@inheritDoc}
      *
@@ -1155,7 +629,6 @@ public abstract class AbstractGeneratorBlockEntity extends
 
         GenerationProcess process = this.requireGenerationProcess();
 
-        this.saveEnergyPorts(output);
         RedstoneControlSerializer.save(output, this.redstoneController.getRedstoneControlMode());
 
         if (process instanceof PersistentGenerationProcess persistentProcess) {
@@ -1248,8 +721,6 @@ public abstract class AbstractGeneratorBlockEntity extends
 
         GenerationProcess process = this.requireGenerationProcess();
 
-        this.loadEnergyPorts(input);
-
         RedstoneControlMode mode = RedstoneControlSerializer.load(input);
         this.redstoneController.restoreMode(mode);
 
@@ -1257,49 +728,6 @@ public abstract class AbstractGeneratorBlockEntity extends
             ValueInput processInput = input.childOrEmpty(GENERATION_PROCESS_KEY);
             persistentProcess.restoreState(processInput);
         }
-    }
-
-    /**
-     * Определяет готовность конструкции
-     * генератора к работе.
-     *
-     * <p>Базовая реализация предназначена
-     * для одноблочных генераторов и всегда
-     * возвращает {@code true}.</p>
-     *
-     * <p>Наследники могут переопределить метод
-     * для проверки готовности многоблочной
-     * или иной составной конструкции.</p>
-     *
-     * <p>При неготовой конструкции блокируется
-     * производство энергии и становятся
-     * недоступными энергетические порты.</p>
-     *
-     * <p>Готовность конструкции не определяет
-     * готовность серверной энергетической
-     * подсистемы, не учитывает редстоун-контроль,
-     * наличие топлива и свободного места
-     * в энергетическом хранилище.</p>
-     *
-     * <p>Изменение готовности конструкции
-     * само по себе не должно приводить
-     * к сбросу накопленной энергии,
-     * настроек генератора и состояния
-     * производственного процесса.</p>
-     *
-     * <p>Метод должен предоставлять актуальное
-     * состояние конструкции без побочных эффектов
-     * и принудительной загрузки чанков.</p>
-     *
-     * <p>При изменении состояния готовности
-     * наследник должен уведомить базовый класс
-     * через {@link #onEnergyPortAvailabilityChanged()}.</p>
-     *
-     * @return {@code true}, если конструкция
-     * готова к работе; иначе {@code false}
-     */
-    protected boolean isStructureReady() {
-        return true;
     }
 
     /**
@@ -1333,89 +761,6 @@ public abstract class AbstractGeneratorBlockEntity extends
 
         return serverLevel.hasNeighborSignal(this.getBlockPos());
     }
-
-    /**
-     * Проверяет физическую доступность
-     * указанной точки энергетического порта.
-     *
-     * <p>Базовая реализация поддерживает порты,
-     * расположенные непосредственно на блоке
-     * генератора, то есть имеющие нулевое
-     * локальное смещение.</p>
-     *
-     * <p>Наследники могут переопределить метод
-     * для проверки доступности удалённых
-     * физических точек подключения, например
-     * энергетических портов многоблочной
-     * конструкции.</p>
-     *
-     * <p>Метод не определяет режим порта,
-     * готовность серверной энергетической
-     * подсистемы, общую готовность конструкции
-     * и доступный бюджет передачи энергии.</p>
-     *
-     * <p>Реализация должна выполнять проверку
-     * без изменения состояния генератора
-     * и принудительной загрузки чанков.</p>
-     *
-     * <p>При изменении физической доступности
-     * порта наследник должен уведомить
-     * базовый класс посредством
-     * {@link #onEnergyPortAvailabilityChanged()}.</p>
-     *
-     * <p>Если изменилась идентичность физической
-     * точки подключения, а не только
-     * её доступность, необходимо использовать
-     * {@link #onEnergyPortEndpointChanged(EnergyPortId)}.</p>
-     *
-     * @param point локальное описание
-     *              энергетического порта
-     * @return {@code true}, если физическая точка
-     * подключения доступна; иначе {@code false}
-     * @throws NullPointerException если {@code point}
-     *                              равен {@code null}
-     */
-    protected boolean isEnergyPortPhysicallyAvailable(
-        @NonNull EnergyPortPoint point
-    )
-    {
-        Objects.requireNonNull(point, "point cannot be null");
-
-        return point.localOffset().equals(BlockPos.ZERO);
-    }
-
-    /**
-     * Уведомляет наследника о фактическом
-     * изменении режима энергетического порта.
-     *
-     * <p>Вызывается после сохранения нового
-     * режима, синхронизации доступных портов,
-     * пометки блок-сущности как изменённой
-     * и обновления представленных внешним
-     * потребителям точек подключения.</p>
-     *
-     * <p>Новый режим доступен для чтения
-     * через {@link #getEnergyPortMode(EnergyPortId)}.</p>
-     *
-     * <p>Не вызывается при повторной установке
-     * текущего режима, отклонённом изменении
-     * или восстановлении сериализуемых настроек.</p>
-     *
-     * <p>Базовая реализация не выполняет
-     * дополнительных операций.</p>
-     *
-     * <p>Наследники могут использовать метод
-     * для обновления дополнительного состояния,
-     * визуального представления и организации
-     * необходимой клиентской синхронизации.</p>
-     *
-     * @param portId идентификатор энергетического
-     *               порта, режим которого изменился
-     */
-    protected void onEnergyPortConfigurationChanged(
-        @NonNull EnergyPortId portId
-    )
-    {}
 
     /**
      * Уведомляет наследника о результате
@@ -1543,116 +888,6 @@ public abstract class AbstractGeneratorBlockEntity extends
     }
 
     /**
-     * Уведомляет базовый генератор об изменении
-     * доступности энергетических портов.
-     *
-     * <p>Предназначен для вызова наследниками
-     * после изменения готовности конструкции
-     * или физической доступности отдельных
-     * энергетических портов.</p>
-     *
-     * <p>При готовой серверной энергетической
-     * подсистеме синхронизирует набор
-     * доступных портов, обновляет снимок
-     * представленных физических точек подключения
-     * и инвалидирует затронутые capabilities.</p>
-     *
-     * <p>При закрытой серверной энергетической
-     * подсистеме завершает выполнение
-     * без дополнительных операций.</p>
-     *
-     * <p>Не изменяет сохранённые режимы портов
-     * и самостоятельно не отзывает существующие
-     * физические привязки.</p>
-     *
-     * <p>Должен использоваться в случаях,
-     * когда идентичность физической точки
-     * подключения сохраняется, но изменяется
-     * возможность её использования.</p>
-     *
-     * @see #onEnergyPortEndpointChanged(EnergyPortId)
-     */
-    protected final void onEnergyPortAvailabilityChanged() {
-        if (!isEnergyRuntimeReady()) {
-            return;
-        }
-
-        this.synchronizeAvailableEnergyPorts();
-        this.synchronizeExposedEnergyPorts(Collections.emptySet());
-    }
-
-    /**
-     * Уведомляет базовый генератор об изменении
-     * физической привязки энергетического порта.
-     *
-     * <p>Предназначен для случаев, когда прежняя
-     * физическая точка подключения больше
-     * не должна считаться действительной,
-     * даже если её мировая позиция
-     * и внешняя сторона остались прежними.</p>
-     *
-     * <p>Например, при замене физического блока
-     * энергетического порта многоблочной
-     * конструкции.</p>
-     *
-     * <p>При готовой серверной энергетической
-     * подсистеме и известном идентификаторе
-     * порта отзывает его текущую физическую
-     * привязку.</p>
-     *
-     * <p>После отзыва синхронизирует набор
-     * доступных портов и представленные
-     * физические точки подключения.</p>
-     *
-     * <p>Если порт ранее был представлен
-     * внешним потребителям, его прежняя
-     * мировая позиция дополнительно
-     * инвалидируется независимо от совпадения
-     * предыдущей и новой точки подключения.</p>
-     *
-     * <p>Ранее выданный внешний обработчик
-     * остаётся недействительным после создания
-     * новой физической привязки.</p>
-     *
-     * <p>При закрытой серверной энергетической
-     * подсистеме или неизвестном идентификаторе
-     * порта завершает выполнение
-     * без дополнительных операций.</p>
-     *
-     * <p>Не изменяет логический обработчик,
-     * режим порта, накопленную энергию
-     * и общий бюджет передачи.</p>
-     *
-     * @param portId идентификатор энергетического порта,
-     *               физическая привязка которого изменилась
-     * @throws NullPointerException если {@code portId}
-     *                              равен {@code null}
-     * @see #onEnergyPortAvailabilityChanged()
-     */
-    protected final void onEnergyPortEndpointChanged(
-        @NonNull EnergyPortId portId
-    )
-    {
-        Objects.requireNonNull(portId, "portId cannot be null");
-        if (!this.isEnergyRuntimeReady()) {
-            return;
-        }
-
-        if (!this.energyPortHandlers.containsKey(portId)) {
-            return;
-        }
-
-        this.energyEndpointBindings.remove(portId);
-
-        WorldPortPoint previousPoint = this.exposedEnergyPorts.get(portId);
-        Set<BlockPos> additionalPositions = previousPoint == null ? Collections.emptySet() : Set.of(
-            previousPoint.worldPos());
-
-        this.synchronizeAvailableEnergyPorts();
-        this.synchronizeExposedEnergyPorts(additionalPositions);
-    }
-
-    /**
      * Однократно привязывает конкретный
      * производственный процесс к генератору.
      *
@@ -1689,68 +924,6 @@ public abstract class AbstractGeneratorBlockEntity extends
         }
 
         this.generationProcess = generationProcess;
-    }
-
-    /**
-     * Возвращает текущую горизонтальную
-     * ориентацию генератора.
-     *
-     * <p>Если состояние блока содержит свойство
-     * {@link BlockStateProperties#HORIZONTAL_FACING},
-     * возвращает значение данного свойства.</p>
-     *
-     * <p>Для блоков без свойства горизонтальной
-     * ориентации используется каноническое
-     * направление {@link Direction#NORTH}.</p>
-     *
-     * <p>Полученное направление используется
-     * при преобразовании локальных точек
-     * энергетических портов в мировые.</p>
-     *
-     * @return текущая горизонтальная
-     * ориентация генератора
-     */
-    protected final @NonNull Direction getFacing() {
-        BlockState state = this.getBlockState();
-        if (state.hasProperty(BlockStateProperties.HORIZONTAL_FACING)) {
-            return state.getValue(BlockStateProperties.HORIZONTAL_FACING);
-        }
-
-        return Direction.NORTH;
-    }
-
-    /**
-     * Преобразует описание логического
-     * энергетического порта в мировую
-     * точку подключения.
-     *
-     * <p>При разрешении учитываются топология
-     * генератора, текущая позиция блок-сущности
-     * и её горизонтальная ориентация.</p>
-     *
-     * <p>Мировая точка подключения содержит
-     * абсолютную позицию порта и его мировую
-     * внешнюю сторону.</p>
-     *
-     * <p>Не проверяет текущий режим порта,
-     * готовность конструкции, физическую
-     * доступность и наличие энергетических
-     * capabilities в мире.</p>
-     *
-     * @param portId идентификатор энергетического порта
-     * @return мировая точка подключения порта
-     * или пустой {@link Optional},
-     * если порт отсутствует в топологии
-     * @throws NullPointerException если {@code portId}
-     *                              равен {@code null}
-     */
-    private @NonNull Optional<WorldPortPoint> resolveEnergyPort(
-        @NonNull EnergyPortId portId
-    )
-    {
-        EnergyPortTopology topology = this.configuration.topology();
-
-        return topology.resolvePort(portId, this.getBlockPos(), this.getFacing());
     }
 
     /**
@@ -1885,261 +1058,6 @@ public abstract class AbstractGeneratorBlockEntity extends
     }
 
     /**
-     * Проверяет наличие корректного серверного
-     * контекста блок-сущности.
-     *
-     * <p>Серверный контекст считается корректным,
-     * если блок-сущность связана с серверным миром
-     * и не помечена как удалённая.</p>
-     *
-     * <p>Метод не проверяет открытие энергетической
-     * подсистемы, готовность конструкции, наличие
-     * блок-сущности в чанке и актуальность
-     * физических привязок портов.</p>
-     *
-     * @return {@code true}, если доступен корректный
-     * серверный контекст; иначе {@code false}
-     */
-    private boolean hasServerContext() {
-        return this.level instanceof ServerLevel && !this.isRemoved();
-    }
-
-    /**
-     * Проверяет готовность серверной
-     * энергетической подсистемы генератора.
-     *
-     * <p>Подсистема считается готовой, если
-     * присутствует корректный серверный контекст
-     * и выполнено её открытие.</p>
-     *
-     * <p>Не учитывает готовность конструкции,
-     * физическую доступность отдельных портов,
-     * редстоун-сигнал и наличие ресурсов
-     * для производства энергии.</p>
-     *
-     * @return {@code true}, если серверная
-     * энергетическая подсистема открыта
-     * и доступна для работы; иначе {@code false}
-     */
-    private boolean isEnergyRuntimeReady() {
-        return this.hasServerContext() && this.energyRuntimeReady;
-    }
-
-    /**
-     * Определяет общую доступность указанного
-     * логического энергетического порта.
-     *
-     * <p>Порт считается доступным при одновременном
-     * выполнении следующих условий:</p>
-     *
-     * <ul>
-     *     <li>серверная энергетическая подсистема
-     *     генератора готова;</li>
-     *     <li>конструкция генератора готова;</li>
-     *     <li>порт присутствует в топологии
-     *     генератора;</li>
-     *     <li>соответствующая физическая точка
-     *     подключения доступна.</li>
-     * </ul>
-     *
-     * <p>Не учитывает текущий режим энергетического
-     * порта, поскольку проверка доступности
-     * является отдельной составляющей
-     * политики энергетических портов.</p>
-     *
-     * <p>Не учитывает редстоун-контроль,
-     * накопленную энергию, внешний спрос
-     * и остаток бюджета передачи.</p>
-     *
-     * @param portId идентификатор энергетического порта
-     * @return {@code true}, если порт доступен;
-     * иначе {@code false}
-     * @throws NullPointerException если {@code portId}
-     *                              равен {@code null}
-     */
-    private boolean isEnergyPortAvailable(
-        @NonNull EnergyPortId portId
-    )
-    {
-        Objects.requireNonNull(portId, "portId cannot be null");
-
-        if (!isEnergyRuntimeReady()) {
-            return false;
-        }
-
-        if (!this.isStructureReady()) {
-            return false;
-        }
-
-        EnergyPortTopology topology = this.configuration.topology();
-        Optional<EnergyPortPoint> point = topology.points().stream().filter(p -> p.portId()
-            .equals(portId)).findFirst();
-
-        return point.filter(this::isEnergyPortPhysicallyAvailable).isPresent();
-    }
-
-    /**
-     * Проверяет актуальность конкретной
-     * физической привязки энергетического порта.
-     *
-     * <p>Привязка считается действительной
-     * при одновременном выполнении
-     * следующих условий:</p>
-     *
-     * <ul>
-     *     <li>серверная энергетическая подсистема
-     *     генератора готова;</li>
-     *     <li>проверяемый объект является текущей
-     *     физической привязкой данного порта;</li>
-     *     <li>генератор находится в серверном мире;</li>
-     *     <li>чанк, содержащий блок-сущность
-     *     генератора, загружен;</li>
-     *     <li>в позиции генератора находится
-     *     данный экземпляр блок-сущности;</li>
-     *     <li>текущая мировая точка подключения
-     *     порта совпадает с точкой,
-     *     сохранённой в привязке.</li>
-     * </ul>
-     *
-     * <p>Актуальность привязки проверяется
-     * по идентичности объекта, а не только
-     * по идентификатору порта и мировой
-     * точке подключения.</p>
-     *
-     * <p>Это предотвращает восстановление
-     * ранее отозванных обработчиков после
-     * создания новой привязки в той же позиции.</p>
-     *
-     * <p>Проверка не инициирует принудительную
-     * загрузку чанка генератора.</p>
-     *
-     * <p>Не проверяет текущий режим порта,
-     * готовность конструкции и возможность
-     * конкретной энергетической операции.
-     * Эти условия контролируются политикой
-     * логического порта.</p>
-     *
-     * <p>Для удалённых физических портов
-     * дополнительная проверка физического
-     * состояния точки подключения является
-     * ответственностью соответствующего наследника
-     * и механизма уведомления об изменении endpoint.</p>
-     *
-     * @param binding проверяемая физическая привязка
-     * @return {@code true}, если привязка актуальна;
-     * иначе {@code false}
-     * @throws NullPointerException если {@code binding}
-     *                              равен {@code null}
-     */
-    private boolean isEnergyEndpointValid(
-        @NonNull EnergyEndpointBinding binding
-    )
-    {
-        Objects.requireNonNull(binding, "binding cannot be null");
-
-        if (!this.isEnergyRuntimeReady()) {
-            return false;
-        }
-
-        if (this.energyEndpointBindings.get(binding.portId) != binding) {
-            return false;
-        }
-
-        if (!(this.level instanceof ServerLevel serverLevel)) {
-            return false;
-        }
-
-        BlockPos pos = this.getBlockPos();
-        int chunkX = pos.getX() >> 4;
-        int chunkZ = pos.getZ() >> 4;
-
-        if (!serverLevel.getChunkSource().hasChunk(chunkX, chunkZ)) {
-            return false;
-        }
-
-        BlockEntity blockEntity = serverLevel.getBlockEntity(pos);
-        if (blockEntity != this) {
-            return false;
-        }
-
-        Optional<WorldPortPoint> currentPoint = this.resolveEnergyPort(binding.portId);
-
-        return currentPoint.filter(binding.worldPoint::equals).isPresent();
-    }
-
-    /**
-     * Обрабатывает фактическое изменение
-     * режима энергетического порта.
-     *
-     * <p>Вызывается изменяемой конфигурацией
-     * после успешного сохранения нового
-     * режима порта.</p>
-     *
-     * <p>Последовательно выполняет:</p>
-     *
-     * <ol>
-     *     <li>синхронизацию набора доступных
-     *     энергетических портов;</li>
-     *     <li>пометку блок-сущности как изменённой;</li>
-     *     <li>синхронизацию представленных
-     *     физических точек подключения
-     *     и инвалидацию затронутых capabilities;</li>
-     *     <li>уведомление наследника об изменении
-     *     режима энергетического порта.</li>
-     * </ol>
-     *
-     * <p>На момент вызова уведомления наследника
-     * новый режим уже сохранён, а внутренние
-     * энергетические компоненты синхронизированы.</p>
-     *
-     * <p>Не вызывается при восстановлении
-     * сериализуемых настроек генератора.</p>
-     *
-     * <p>Не пересоздаёт логические обработчики
-     * и самостоятельно не отзывает
-     * физические привязки энергетических портов.</p>
-     *
-     * @param portId идентификатор изменённого порта
-     * @throws NullPointerException если {@code portId}
-     *                              равен {@code null}
-     */
-    private void handleEnergyPortConfigurationChanged(
-        @NonNull EnergyPortId portId
-    )
-    {
-        Objects.requireNonNull(portId, "portId cannot be null");
-
-        this.synchronizeAvailableEnergyPorts();
-        this.setChanged();
-        this.synchronizeExposedEnergyPorts(Collections.emptySet());
-        this.onEnergyPortConfigurationChanged(portId);
-    }
-
-    /**
-     * Возвращает текущий игровой тик
-     * серверного мира генератора.
-     *
-     * <p>Используется энергетическими компонентами
-     * для определения общего бюджета передачи,
-     * распределения энергии и учёта статистики.</p>
-     *
-     * <p>Доступен только при открытой серверной
-     * энергетической подсистеме.</p>
-     *
-     * @return текущий игровой тик серверного мира
-     * @throws IllegalStateException если серверная
-     *                               энергетическая
-     *                               подсистема не готова
-     */
-    private long getCurrentGameTime() {
-        if (!this.isEnergyRuntimeReady()) {
-            throw new IllegalStateException("Generator energy runtime is not ready");
-        }
-
-        return Objects.requireNonNull(this.level, "level cannot be null").getGameTime();
-    }
-
-    /**
      * Определяет наблюдаемую возможность
      * приёма энергии внешним энергетическим
      * обработчиком.
@@ -2199,239 +1117,6 @@ public abstract class AbstractGeneratorBlockEntity extends
     }
 
     /**
-     * Создаёт логические энергетические
-     * обработчики всех объявленных портов
-     * генератора.
-     *
-     * <p>Каждому идентификатору энергетического
-     * порта соответствует отдельный
-     * логический обработчик.</p>
-     *
-     * <p>Все обработчики используют общую
-     * политику энергетических портов
-     * и единый диспетчер энергетических операций.</p>
-     *
-     * <p>Обработчики создаются независимо
-     * от начального режима порта,
-     * его физической доступности
-     * и готовности серверной подсистемы.</p>
-     *
-     * <p>Создание логических обработчиков
-     * не приводит к созданию физических
-     * привязок и не предоставляет
-     * энергетические capabilities.</p>
-     *
-     * <p>Возвращаемая карта является
-     * неизменяемой.</p>
-     *
-     * @param dispatcher общий диспетчер
-     *                   энергетических операций
-     * @return неизменяемая карта логических
-     * обработчиков энергетических портов
-     */
-    private @NonNull @Unmodifiable Map<EnergyPortId, EnergyPortHandler> createEnergyPortHandlers(
-        @NonNull EnergyPortDispatcher dispatcher
-    )
-    {
-        Map<EnergyPortId, EnergyPortHandler> handlers = new HashMap<>();
-
-        for (EnergyPortId portId : this.configuration.portRules().portIds()) {
-            handlers.put(portId, new EnergyPortHandler(portId, this.energyPortPolicy, dispatcher));
-        }
-
-        return Map.copyOf(handlers);
-    }
-
-    /**
-     * Формирует актуальный снимок энергетических
-     * портов, представляемых внешним потребителям.
-     *
-     * <p>В снимок включаются только объявленные
-     * логические порты, для которых политика
-     * разрешает выдачу энергии.</p>
-     *
-     * <p>Каждый включённый порт разрешается
-     * в мировую точку подключения с учётом
-     * текущей позиции и ориентации генератора.</p>
-     *
-     * <p>Если серверная энергетическая подсистема
-     * не готова, возвращает пустую карту.</p>
-     *
-     * <p>Отсутствие мировой точки подключения
-     * для доступного порта рассматривается
-     * как нарушение согласованности конфигурации
-     * и топологии генератора.</p>
-     *
-     * <p>Метод не создаёт внешние энергетические
-     * обработчики, не выполняет поиск capabilities
-     * и не изменяет сохранённый снимок
-     * представленных портов.</p>
-     *
-     * @return неизменяемый актуальный снимок
-     * представленных энергетических портов
-     * @throws IllegalStateException если доступный
-     *                               порт невозможно
-     *                               разрешить в мировую
-     *                               точку подключения
-     */
-    private @NonNull @Unmodifiable Map<EnergyPortId, WorldPortPoint> collectExposedEnergyPorts() {
-        if (!this.isEnergyRuntimeReady()) {
-            return Collections.emptyMap();
-        }
-
-        Map<EnergyPortId, WorldPortPoint> points = new HashMap<>();
-
-        for (EnergyPortId portId : this.configuration.portRules().portIds()) {
-            if (!this.energyPortPolicy.allowsExtract(portId)) {
-                continue;
-            }
-
-            WorldPortPoint worldPoint =
-                this.resolveEnergyPort(portId).orElseThrow(() -> new IllegalStateException(
-                    "Unable to resolve world point for energy port: " + portId));
-
-            points.put(portId, worldPoint);
-        }
-
-        return Map.copyOf(points);
-    }
-
-    /**
-     * Определяет мировые позиции, затронутые
-     * изменением представленных энергетических
-     * портов генератора.
-     *
-     * <p>Сравнивает предыдущий и текущий снимки
-     * мировых точек подключения по идентификаторам
-     * логических энергетических портов.</p>
-     *
-     * <p>В результирующее множество включаются:</p>
-     *
-     * <ul>
-     *     <li>предыдущие позиции исчезнувших портов;</li>
-     *     <li>текущие позиции появившихся портов;</li>
-     *     <li>предыдущие и текущие позиции портов,
-     *     мировые точки подключения которых
-     *     изменились.</li>
-     * </ul>
-     *
-     * <p>Изменением мировой точки подключения
-     * считается изменение мировой позиции
-     * или внешней стороны порта.</p>
-     *
-     * <p>Если несколько изменений относятся
-     * к одной мировой позиции, она включается
-     * в результат только один раз.</p>
-     *
-     * <p>Метод не изменяет переданные снимки,
-     * не обращается к игровому миру
-     * и самостоятельно не выполняет
-     * инвалидацию capabilities.</p>
-     *
-     * @param previous предыдущий снимок
-     *                 представленных энергетических портов
-     * @param current  текущий снимок
-     *                 представленных энергетических портов
-     * @return неизменяемое множество затронутых
-     * мировых позиций
-     * @throws NullPointerException если любой аргумент
-     *                              равен {@code null}
-     */
-    private static @NonNull @Unmodifiable Set<BlockPos> collectChangedEnergyPortPositions(
-        @NonNull Map<EnergyPortId, WorldPortPoint> previous,
-        @NonNull Map<EnergyPortId, WorldPortPoint> current
-    )
-    {
-        Objects.requireNonNull(previous, "previous cannot be null");
-        Objects.requireNonNull(current, "current cannot be null");
-
-        Set<EnergyPortId> energyPortIds = new HashSet<>(previous.keySet());
-        energyPortIds.addAll(current.keySet());
-
-        Set<BlockPos> changedPositions = new HashSet<>();
-
-        for (EnergyPortId portId : energyPortIds) {
-            WorldPortPoint previousPoint = previous.get(portId);
-            WorldPortPoint currentPoint = current.get(portId);
-
-            if (Objects.equals(previousPoint, currentPoint)) {
-                continue;
-            }
-
-            if (previousPoint != null) {
-                changedPositions.add(previousPoint.worldPos());
-            }
-
-            if (currentPoint != null) {
-                changedPositions.add(currentPoint.worldPos());
-            }
-        }
-
-        return Set.copyOf(changedPositions);
-    }
-
-    /**
-     * Возвращает существующий или создаёт
-     * новый внешний энергетический обработчик
-     * указанной физической точки подключения.
-     *
-     * <p>Если для логического порта уже существует
-     * текущая физическая привязка с совпадающей
-     * мировой точкой подключения, возвращает
-     * обработчик данной привязки.</p>
-     *
-     * <p>В противном случае создаёт новую
-     * физическую привязку на основании
-     * логического обработчика порта
-     * и сохраняет её в карте текущих привязок.</p>
-     *
-     * <p>Замена записи отзывает предыдущую
-     * физическую привязку соответствующего порта.</p>
-     *
-     * <p>Не пересоздаёт логический обработчик
-     * и не создаёт отдельное энергетическое
-     * хранилище или бюджет передачи.</p>
-     *
-     * <p>Метод предназначен для внутреннего
-     * использования после проверки допустимости
-     * предоставления энергетического обработчика
-     * для указанной точки подключения.</p>
-     *
-     * @param portId     идентификатор логического порта
-     * @param worldPoint мировая точка подключения
-     * @return внешний энергетический обработчик
-     * текущей физической привязки
-     * @throws NullPointerException  если любой аргумент
-     *                               равен {@code null}
-     * @throws IllegalStateException если отсутствует
-     *                               логический обработчик
-     *                               указанного порта
-     */
-    private @NonNull EnergyEndpointHandler getOrCreateEnergyEndpointHandler(
-        @NonNull EnergyPortId portId,
-        @NonNull WorldPortPoint worldPoint
-    )
-    {
-        Objects.requireNonNull(portId, "portId cannot be null");
-        Objects.requireNonNull(worldPoint, "worldPoint cannot be null");
-
-        EnergyEndpointBinding binding = this.energyEndpointBindings.get(portId);
-        if (binding != null && binding.worldPoint.equals(worldPoint)) {
-            return binding.handler;
-        }
-
-        EnergyPortHandler handler = this.energyPortHandlers.get(portId);
-        if (handler == null) {
-            throw new IllegalStateException("Energy port handler is missing for port: " + portId);
-        }
-
-        EnergyEndpointBinding newBinding = new EnergyEndpointBinding(portId, worldPoint, handler);
-        this.energyEndpointBindings.put(portId, newBinding);
-
-        return newBinding.handler;
-    }
-
-    /**
      * Формирует упорядоченный список энергетических
      * портов, доступных для выдачи энергии
      * в текущем игровом тике.
@@ -2469,8 +1154,8 @@ public abstract class AbstractGeneratorBlockEntity extends
     )
     {
         List<EnergyPortId> ports = new ArrayList<>();
-        for (EnergyPortId portId : this.configuration.portRules().portIds()) {
-            if (this.energyPortPolicy.allowsExtract(portId)) {
+        for (EnergyPortId portId : this.getEnergyPortRules().portIds()) {
+            if (this.getEnergyPortPolicy().allowsExtract(portId)) {
                 ports.add(portId);
             }
         }
@@ -2540,7 +1225,7 @@ public abstract class AbstractGeneratorBlockEntity extends
             return null;
         }
 
-        if (!this.energyPortPolicy.allowsExtract(portId)) {
+        if (!this.getEnergyPortPolicy().allowsExtract(portId)) {
             return null;
         }
 
@@ -2568,64 +1253,6 @@ public abstract class AbstractGeneratorBlockEntity extends
         Direction neighborSide = point.outwardFace().getOpposite();
 
         return serverLevel.getCapability(Capabilities.Energy.BLOCK, neighborPos, neighborSide);
-    }
-
-    /**
-     * Инвалидирует энергетические capabilities
-     * в указанных мировых позициях.
-     *
-     * <p>Выполняется только при готовой
-     * серверной энергетической подсистеме
-     * генератора.</p>
-     *
-     * <p>Перед инвалидацией каждой позиции
-     * проверяет наличие соответствующего
-     * загруженного чанка.</p>
-     *
-     * <p>Позиции незагруженных чанков
-     * пропускаются без их принудительной
-     * загрузки.</p>
-     *
-     * <p>Инвалидация выполняется для мировой
-     * позиции целиком посредством механизма
-     * capabilities NeoForge, а не отдельно
-     * для конкретной стороны блока.</p>
-     *
-     * <p>Позволяет внешним потребителям
-     * повторно запросить актуальные обработчики,
-     * включая случаи появления capability
-     * после ранее полученного {@code null}.</p>
-     *
-     * <p>Метод самостоятельно не отзывает
-     * физические привязки энергетических
-     * обработчиков и не изменяет
-     * состояние энергетических портов.</p>
-     *
-     * @param positions мировые позиции,
-     *                  требующие инвалидации capabilities
-     * @throws NullPointerException если {@code positions}
-     *                              равен {@code null}
-     */
-    private void invalidateEnergyPortCapabilities(
-        @NonNull Set<BlockPos> positions
-    )
-    {
-        Objects.requireNonNull(positions, "positions cannot be null");
-        if (!this.isEnergyRuntimeReady()) {
-            return;
-        }
-
-        if (!(this.level instanceof ServerLevel serverLevel)) {
-            return;
-        }
-
-        for (BlockPos pos : positions) {
-            if (!serverLevel.getChunkSource().hasChunk(pos.getX() >> 4, pos.getZ() >> 4)) {
-                continue;
-            }
-
-            serverLevel.invalidateCapabilities(pos);
-        }
     }
 
     /**
@@ -2749,7 +1376,7 @@ public abstract class AbstractGeneratorBlockEntity extends
                 return;
             }
 
-            if (!this.energyPortPolicy.allowsExtract(portId)) {
+            if (!this.getEnergyPortPolicy().allowsExtract(portId)) {
                 continue;
             }
 
@@ -2770,342 +1397,5 @@ public abstract class AbstractGeneratorBlockEntity extends
                 }
             }
         }
-    }
-
-    /**
-     * Синхронизирует представленные внешним
-     * потребителям физические точки подключения
-     * энергетических портов.
-     *
-     * <p>Формирует актуальный снимок
-     * представленных портов и сравнивает
-     * его с последним сохранённым снимком.</p>
-     *
-     * <p>Определяет мировые позиции,
-     * в которых произошло появление,
-     * исчезновение или изменение
-     * энергетических портов.</p>
-     *
-     * <p>Дополнительно включает позиции,
-     * явно переданные вызывающим кодом,
-     * даже если соответствующие мировые
-     * точки подключения не изменились.</p>
-     *
-     * <p>Сохраняет новый снимок до выполнения
-     * инвалидации capabilities в затронутых
-     * мировых позициях.</p>
-     *
-     * <p>Дополнительные позиции используются,
-     * в частности, при отзыве физической
-     * привязки без изменения мировой
-     * точки подключения.</p>
-     *
-     * <p>При закрытой серверной энергетической
-     * подсистеме завершает выполнение
-     * без изменения сохранённого снимка
-     * и инвалидации capabilities.</p>
-     *
-     * <p>Метод самостоятельно не отзывает
-     * физические привязки и не обновляет
-     * набор доступных портов контроллера
-     * выдачи энергии.</p>
-     *
-     * @param additionalPositions дополнительные
-     *                            мировые позиции,
-     *                            требующие инвалидации
-     * @throws NullPointerException если
-     *                              {@code additionalPositions}
-     *                              равен {@code null}
-     */
-    private void synchronizeExposedEnergyPorts(
-        @NonNull Set<BlockPos> additionalPositions
-    )
-    {
-        Objects.requireNonNull(additionalPositions, "additionalPositions cannot be null");
-        if (!this.isEnergyRuntimeReady()) {
-            return;
-        }
-
-        Map<EnergyPortId, WorldPortPoint> current = this.collectExposedEnergyPorts();
-
-        Set<BlockPos> changedPositions =
-            new HashSet<>(collectChangedEnergyPortPositions(this.exposedEnergyPorts, current));
-        changedPositions.addAll(additionalPositions);
-
-        this.exposedEnergyPorts = current;
-        this.invalidateEnergyPortCapabilities(changedPositions);
-    }
-
-    /**
-     * Синхронизирует набор доступных
-     * для выдачи энергии портов генератора.
-     *
-     * <p>Передаёт контроллеру выдачи энергии
-     * запрос на обновление доступных портов
-     * в соответствии с их актуальной политикой.</p>
-     *
-     * <p>Используется при открытии и закрытии
-     * энергетической подсистемы, изменении
-     * режимов портов, готовности конструкции
-     * и физической доступности портов.</p>
-     *
-     * <p>Обновление не пересоздаёт энергетические
-     * компоненты генератора и не сбрасывает
-     * общий бюджет передачи энергии.</p>
-     *
-     * <p>Метод самостоятельно не выполняет
-     * инвалидацию энергетических capabilities.</p>
-     */
-    private void synchronizeAvailableEnergyPorts() {
-        this.outputController.refreshAvailablePorts();
-    }
-
-    /**
-     * Отзывает физические привязки энергетических
-     * портов, мировые точки подключения
-     * которых изменились.
-     *
-     * <p>Для каждой текущей привязки повторно
-     * разрешает соответствующий логический
-     * порт в мировую точку подключения.</p>
-     *
-     * <p>Привязка удаляется, если порт больше
-     * не разрешается в мировую точку подключения
-     * либо полученная точка отличается
-     * от сохранённой в привязке.</p>
-     *
-     * <p>При сравнении учитываются как мировая
-     * позиция, так и внешняя сторона порта.</p>
-     *
-     * <p>Привязки портов с неизменившимися
-     * мировыми точками подключения сохраняются.</p>
-     *
-     * <p>Отозванные привязки не восстанавливаются
-     * при последующем возвращении генератора
-     * в прежнюю ориентацию.</p>
-     *
-     * <p>Метод самостоятельно не создаёт
-     * новые привязки, не изменяет настройки
-     * портов и не выполняет инвалидацию
-     * энергетических capabilities.</p>
-     */
-    private void revokeMovedEnergyEndpointBindings() {
-        this.energyEndpointBindings.entrySet().removeIf(entry -> {
-            EnergyPortId portId = entry.getKey();
-            EnergyEndpointBinding binding = entry.getValue();
-
-            Optional<WorldPortPoint> currentPoint = this.resolveEnergyPort(portId);
-
-            return currentPoint.filter(binding.worldPoint::equals).isEmpty();
-        });
-    }
-
-    /**
-     * Сохраняет текущие режимы настраиваемых
-     * энергетических портов генератора.
-     *
-     * <p>Для генераторов с фиксированными
-     * режимами портов завершает выполнение
-     * без создания секции сохранённых
-     * настроек.</p>
-     *
-     * <p>Для изменяемой конфигурации создаёт
-     * дочернюю секцию {@code energy_ports},
-     * содержащую текущие сохранённые
-     * режимы энергетических портов.</p>
-     *
-     * <p>Ключом каждой записи является
-     * строковое значение стабильного
-     * идентификатора порта, а значением —
-     * строковое имя текущего режима.</p>
-     *
-     * <p>Сохраняются именно настройки портов,
-     * независимо от их физической доступности
-     * и готовности серверной подсистемы.</p>
-     *
-     * <p>Не сохраняет логические обработчики,
-     * физические привязки, мировые точки
-     * подключения и временное состояние
-     * энергетической подсистемы.</p>
-     *
-     * <p>Не изменяет текущую конфигурацию
-     * энергетических портов.</p>
-     *
-     * @param output контекст сохранения
-     *               состояния генератора
-     * @throws NullPointerException если {@code output}
-     *                              равен {@code null}
-     */
-    private void saveEnergyPorts(@NonNull ValueOutput output) {
-        Objects.requireNonNull(output, "output cannot be null");
-
-        if (this.energyPortConfiguration == null) {
-            return;
-        }
-
-        ValueOutput portsOutput = output.child(ENERGY_PORTS_KEY);
-
-        Map<EnergyPortId, EnergyPortMode> currentModes = this.energyPortConfiguration.snapshot();
-        for (Map.Entry<EnergyPortId, EnergyPortMode> entry : currentModes.entrySet()) {
-            portsOutput.putString(entry.getKey().value(), entry.getValue().name());
-        }
-    }
-
-    /**
-     * Восстанавливает сохранённые режимы
-     * настраиваемых энергетических портов.
-     *
-     * <p>Для генераторов с фиксированными
-     * режимами портов завершает выполнение
-     * без чтения сохранённых настроек.</p>
-     *
-     * <p>Восстановление начинается с независимой
-     * копии режимов по умолчанию, определённых
-     * конфигурацией генератора.</p>
-     *
-     * <p>Затем выполняется чтение секции
-     * {@code energy_ports} и проверка
-     * сохранённых значений.</p>
-     *
-     * <h4>Правила восстановления</h4>
-     *
-     * <ul>
-     *     <li>при отсутствии секции используются
-     *     режимы по умолчанию;</li>
-     *
-     *     <li>при отсутствии записи конкретного
-     *     порта используется его режим
-     *     по умолчанию;</li>
-     *
-     *     <li>при некорректном типе секции
-     *     для всех известных настраиваемых
-     *     портов выбирается режим
-     *     {@link EnergyPortMode#DISABLED};</li>
-     *
-     *     <li>при некорректном типе значения
-     *     конкретного порта для него выбирается
-     *     режим {@link EnergyPortMode#DISABLED};</li>
-     *
-     *     <li>при неизвестном строковом имени
-     *     режима для соответствующего порта
-     *     выбирается режим
-     *     {@link EnergyPortMode#DISABLED};</li>
-     *
-     *     <li>если сохранённый режим существует,
-     *     но запрещён политикой конкретного
-     *     порта, для него выбирается
-     *     режим {@link EnergyPortMode#DISABLED};</li>
-     *
-     *     <li>записи неизвестных энергетических
-     *     портов игнорируются.</li>
-     * </ul>
-     *
-     * <p>Строковые имена режимов интерпретируются
-     * в соответствии с точными именами
-     * значений {@link EnergyPortMode},
-     * без преобразования регистра
-     * и удаления пробельных символов.</p>
-     *
-     * <p>После обработки сохранённых данных
-     * восстановленные режимы передаются
-     * изменяемой конфигурации и проходят
-     * окончательную проверку политикой портов.</p>
-     *
-     * <p>Восстановление выполняется без вызова
-     * обычного обработчика изменения конфигурации,
-     * пометки блок-сущности как изменённой,
-     * синхронизации энергетической подсистемы
-     * и инвалидации capabilities.</p>
-     *
-     * <p>Повторное восстановление при отсутствии
-     * сохранённых настроек возвращает
-     * настраиваемые порты к режимам
-     * по умолчанию, а не сохраняет ранее
-     * установленные значения.</p>
-     *
-     * @param input контекст восстановления
-     *              состояния генератора
-     * @throws NullPointerException если {@code input}
-     *                              равен {@code null}
-     */
-    private void loadEnergyPorts(@NonNull ValueInput input) {
-        Objects.requireNonNull(input, "input cannot be null");
-
-        if (this.energyPortConfiguration == null) {
-            return;
-        }
-
-        Map<EnergyPortId, EnergyPortMode> restoredModes =
-            new HashMap<>(this.configuration.portRules().defaultModes());
-
-        Optional<Tag> sectionOptional = input.read(ENERGY_PORTS_KEY, ExtraCodecs.NBT);
-        if (sectionOptional.isPresent()) {
-            if (!(sectionOptional.get() instanceof CompoundTag compoundTag)) {
-                restoredModes.replaceAll((portId, mode) -> EnergyPortMode.DISABLED);
-            } else {
-                for (Map.Entry<EnergyPortId, EnergyPortMode> entry : restoredModes.entrySet()) {
-                    EnergyPortId portId = entry.getKey();
-                    Tag modeTag = compoundTag.get(portId.value());
-
-                    if (modeTag == null) {
-                        continue;
-                    }
-
-                    if (modeTag instanceof StringTag(String value)) {
-                        EnergyPortMode mode;
-
-                        try {
-                            mode = EnergyPortMode.valueOf(value);
-                        } catch (IllegalArgumentException e) {
-                            mode = EnergyPortMode.DISABLED;
-                        }
-
-                        if (!this.energyPortPolicy.canChangeMode(portId, mode)) {
-                            mode = EnergyPortMode.DISABLED;
-                        }
-
-                        entry.setValue(mode);
-                    } else {
-                        entry.setValue(EnergyPortMode.DISABLED);
-                    }
-                }
-            }
-        }
-
-        this.energyPortConfiguration.restoreModes(restoredModes, this.energyPortPolicy);
-    }
-
-    /**
-     * Закрывает серверную энергетическую
-     * подсистему генератора.
-     *
-     * <p>Сбрасывает внутренний признак открытия,
-     * отзывает все физические привязки
-     * энергетических портов, очищает снимок
-     * представленных точек подключения
-     * и синхронизирует набор доступных портов.</p>
-     *
-     * <p>После закрытия ранее полученные
-     * внешние энергетические обработчики
-     * становятся недействительными.</p>
-     *
-     * <p>Метод допускает повторный вызов
-     * без повторного открытия подсистемы.</p>
-     *
-     * <p>Не выполняет сброс энергетического
-     * хранилища, сериализуемых настроек,
-     * производственного процесса, бюджета
-     * передачи и накопленной статистики.</p>
-     *
-     * <p>Инвалидация capabilities при удалении
-     * или выгрузке блок-сущности обеспечивается
-     * соответствующими механизмами жизненного
-     * цикла Minecraft и NeoForge.</p>
-     */
-    private void closeEnergyRuntime() {
-        this.energyRuntimeReady = false;
-        this.energyEndpointBindings.clear();
-        this.exposedEnergyPorts = Collections.emptyMap();
-        this.synchronizeAvailableEnergyPorts();
     }
 }
