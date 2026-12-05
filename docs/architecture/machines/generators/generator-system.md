@@ -1,6 +1,6 @@
 # Генераторная подсистема
 
-**Статус:** базовый генератор реализован и проверен на серверном уровне; интеграция конкретных Coal/Lava впереди. Порядок проверки NBT исправлен в da368b7, повторная регрессия после исправления ещё не подтверждена.  
+**Статус:** базовый генератор реализован и проверен на серверном уровне; интеграция конкретных Coal/Lava впереди. Порядок проверки NBT исправлен в da368b7, повторная регрессия после исправления подтверждена владельцем (2026-12-05).  
 **Область:** AbstractGeneratorBlockEntity, производственный тик, статистика, активный Push и производственные callbacks.  
 **Связанные решения:** [023](../decisions/AS-MACHINE-023.md), [024](../decisions/AS-MACHINE-024.md), [025](../decisions/AS-MACHINE-025.md), [028](../decisions/AS-MACHINE-028.md), [029](../decisions/AS-MACHINE-029.md).  
 **Источник:** `common/energy/blockentities/AbstractGeneratorBlockEntity.java` на `da368b72b2b30b0e12a14cdb32e17b3d17fc4edd`, [AS-MACHINE-023](../decisions/AS-MACHINE-023.md), [AS-MACHINE-029](../decisions/AS-MACHINE-029.md).
