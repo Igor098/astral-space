@@ -8,6 +8,7 @@ import net.neoforged.neoforge.transfer.item.ItemStacksResourceHandler;
 import org.jetbrains.annotations.Unmodifiable;
 import org.jspecify.annotations.NonNull;
 import ru.greatdragonx.astralspace.AstralSpace;
+import ru.greatdragonx.astralspace.common.serialization.StrictCodecs;
 
 import java.util.*;
 
@@ -396,7 +397,11 @@ public final class MachineItemStorage extends ItemStacksResourceHandler {
     public void deserialize(@NonNull ValueInput input) {
         Objects.requireNonNull(input, "input cannot be null");
 
-        Optional<NonNullList<ItemStack>> stacks = input.read(VALUE_IO_KEY, this.codec);
+        Optional<NonNullList<ItemStack>> stacks = input.read(
+            VALUE_IO_KEY,
+            StrictCodecs.rejectPartial(this.codec)
+        );
+
         if (stacks.isEmpty()) {
             AstralSpace.LOGGER.warn("Failed to decode item storage contents");
             return;
