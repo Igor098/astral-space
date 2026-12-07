@@ -12,9 +12,9 @@
 | 2.2. MachineItemStorage | Завершён |
 | 3. Routing | Завершён |
 | 4. ItemPortHandler | Завершён |
-| 5. Топология | Следующий шаг |
-| 6. ItemEndpointHandler | Ожидает |
-| 7. ItemRuntimeParticipant | Ожидает |
+| 5. Топология | Завершён |
+| 6. ItemEndpointHandler | Завершён |
+| 7. ItemRuntimeParticipant | Следующий шаг |
 | 8. Persistence | Ожидает |
 | 9. Energy + Item Integration | Ожидает |
 | 10. Аудит, регрессия и документация | Ожидает |
@@ -87,6 +87,28 @@ MR-G предыдущей ветки использует ProbeParticipant, не
 
 В production-коммитах 8956e35 и 94600f0 присутствуют только изменения форматирования FluidPortRoute, FluidPortRouting и FluidPortHandler помимо новых Item-классов. Поведение Fluid не изменено; унификация его runtime остаётся отдельной задачей. Постоянные спецификации и матрица не менялись.
 
-### Следующий шаг — 5. Топология
+### Переход к 5. Топология
 
 Реализовать ItemPortPoint и ItemPortTopology на основе действующей энергетической топологии и общего WorldPortPoint по согласованному контракту Item. Проверки ITOP (10); интеграционные сценарии с реальным участником и владельцем остаются последующим блокам. Затем блок 6 — ItemEndpointHandler.
+
+## Checkpoint Item Topology и ItemEndpointHandler — 2026-12-07
+
+Блоки 5–6 завершены: ItemPortPoint, ItemPortTopology и ItemEndpointHandler реализованы согласно согласованному контракту. Используется общий WorldPortPoint из common.machine. Ревизия с реализацией и тестами: [081f7c9](https://github.com/Igor098/astral-space/commit/081f7c9eb6db9cf2c290862e015db714612769b9).
+
+| Блок | Production-коммит | Тестовый коммит | Группа матрицы | Требований | Новых методов JUnit |
+|---|---|---|---|---:|---:|
+| 5 | [ff44644](https://github.com/Igor098/astral-space/commit/ff44644afe27ef844a04e4011eaeba6a0388f4b6) | [05e54ba](https://github.com/Igor098/astral-space/commit/05e54ba35d58f3a9d14832110627e0f6e8029268) | ITOP | 10 | 33 |
+| 6 | [e39cc65](https://github.com/Igor098/astral-space/commit/e39cc651ae6ea2ecc4bf20d3f536168bb00605b3) | [081f7c9](https://github.com/Igor098/astral-space/commit/081f7c9eb6db9cf2c290862e015db714612769b9) | IEH | 10 | 23 |
+| Итого | | | | 20 | 56 |
+
+По опубликованным исходникам пересчитаны методы @Test: ItemPortPointTest — 10, ItemPortTopologyTest — 23, ItemEndpointHandlerTest — 23. Успешные локальные прогоны подтверждены владельцем после каждого блока. Всего с предыдущими checkpoint — 372 метода предметной подсистемы и 9 общих тестов StrictCodecs, итого 381 метод. Это не число всей регрессии проекта. Точные команды, полный лог, длительность и число выполненных тестов последнего прогона не предоставлены. Новый GameTest и clean build отдельно не подтверждены.
+
+ITOP-03–09 представлены новыми тестами, включая 24 комбинации направлений, защитное копирование, прямой/обратный поиск и независимость преобразований от предыдущих origin/facing. ITOP-01 представлен существующим WorldPortPointTest, ITOP-10 — существующими Energy-тестами и регрессией потребителей, которую необходимо подтвердить при завершении ветки. ITOP-02 частично представлен проверкой совпадающей геометрии и независимых идентификаторов Energy и Item; независимость настроек и реальных контуров остаётся блоку 9.
+
+IEH-01–10 представлены тестами физической обёртки. RecordingHandler позволяет проверять точные аргументы, идентичность TransactionContext, отсутствие делегирования при отказе, повторную проверку validity в агрегатных операциях и проброс исключений. Транзакционные сценарии используют реальный ItemPortHandler и MachineItemStorage. Необратимый отзыв конкретной физической привязки, сопоставление её с владельцем и актуальной топологией относятся к ItemRuntimeParticipant, а не к самостоятельной обёртке. Реальные capability-кеши и композиция с FE остаются интеграционному блоку.
+
+Production-коммиты блоков 5–6 содержат только новые Item-классы. Постоянные спецификации, матрица и Energy/Fluid не изменены.
+
+### Следующий шаг — 7. ItemRuntimeParticipant
+
+Реализовать самостоятельный участник жизненного цикла в common.item.runtime по [согласованному контракту](../../architecture/machines/resources/item/item-port-system.md#сборка-владельца-и-item-runtime), сверяя действующие EnergyRuntimeParticipant, MachineRuntimeContext и MachineRuntimeParticipant. Сборка зависимостей, prepared/ready, логические обработчики, физические привязки, snapshot предоставления и collector событий; проверки IRP (29) с учётом последующих Persistence и Integration. Не переносить обязанности владельца Coal, не вводить bindOperations или generic runtime. Persistence — блок 8; реальная композиция Energy + Item — блок 9.
