@@ -2,11 +2,18 @@ package ru.greatdragonx.astralspace.common.item.runtime;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.StringTag;
+import net.minecraft.nbt.Tag;
+import net.minecraft.util.ExtraCodecs;
+import net.minecraft.world.level.storage.ValueInput;
+import net.minecraft.world.level.storage.ValueOutput;
 import net.neoforged.neoforge.transfer.ResourceHandler;
 import net.neoforged.neoforge.transfer.item.ItemResource;
 import org.jetbrains.annotations.Unmodifiable;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
+import ru.greatdragonx.astralspace.AstralSpace;
 import ru.greatdragonx.astralspace.common.item.port.*;
 import ru.greatdragonx.astralspace.common.item.storage.ItemSlotDefinition;
 import ru.greatdragonx.astralspace.common.item.storage.MachineItemStorage;
@@ -43,6 +50,11 @@ import java.util.function.Predicate;
  * инвалидации capabilities при изменении
  * состояния предметной подсистемы.</p>
  *
+ * <p>Сохраняет и восстанавливает сериализуемое
+ * состояние предметной подсистемы, включая
+ * содержимое внутреннего предметного хранилища
+ * и конфигурацию предметных портов.</p>
+ *
  * <p>Не управляет общим жизненным циклом механизма,
  * не публикует lifecycle-инвалидации самостоятельно
  * и не зависит от других ресурсных подсистем.</p>
@@ -54,6 +66,9 @@ import java.util.function.Predicate;
  * @see ItemEndpointHandler
  */
 public final class ItemRuntimeParticipant implements MachineRuntimeParticipant {
+    private static final String ITEM_STORAGE_KEY = "item_storage";
+    private static final String ITEM_PORTS_KEY = "item_ports";
+
     private final MachineRuntimeContext context;
 
     private final MachineItemStorage storage;
@@ -397,8 +412,7 @@ public final class ItemRuntimeParticipant implements MachineRuntimeParticipant {
      *
      * <p>Предназначен для доверенного внутреннего
      * доступа со стороны владельца, производственных
-     * операций, меню и механизмов сохранения
-     * и восстановления содержимого.</p>
+     * операций и меню механизма.</p>
      *
      * <p>Не выполняет проверку готовности runtime,
      * режима или физической доступности портов.</p>
@@ -655,6 +669,93 @@ public final class ItemRuntimeParticipant implements MachineRuntimeParticipant {
             previousPoint.worldPos());
 
         this.synchronizeExposedItemPorts(additionalPositions);
+    }
+
+    /**
+     * Сохраняет сериализуемое состояние
+     * предметной подсистемы механизма.
+     *
+     * <p>Последовательно сохраняет содержимое
+     * внутреннего предметного хранилища
+     * и режимы настраиваемых предметных портов.</p>
+     *
+     * <p>Содержимое хранилища сохраняется
+     * в секции {@code item_storage},
+     * а режимы портов — в секции
+     * {@code item_ports}.</p>
+     *
+     * <p>Для механизмов с фиксированными режимами
+     * портов сохраняется только содержимое
+     * предметного хранилища.</p>
+     *
+     * <p>Не сериализует определения слотов,
+     * правила и маршруты портов, физическую
+     * топологию, состояние runtime, обработчики,
+     * физические привязки и снимок предоставления.</p>
+     *
+     * <p>Не требует открытого состояния runtime.
+     * Сохранение должно выполняться при отсутствии
+     * незавершённых предметных транзакций.</p>
+     *
+     * @param output контекст сохранения состояния
+     * @throws NullPointerException если output равен null
+     */
+    public void save(@NonNull ValueOutput output) {
+        Objects.requireNonNull(output, "output cannot be null");
+
+        this.saveItemStorage(output);
+        this.saveItemPorts(output);
+    }
+
+    /**
+     * Восстанавливает сериализуемое состояние
+     * предметной подсистемы механизма.
+     *
+     * <p>Последовательно восстанавливает содержимое
+     * внутреннего предметного хранилища
+     * и режимы настраиваемых предметных портов.</p>
+     *
+     * <p>Восстановление содержимого выполняется
+     * с сохранением фиксированного количества
+     * и порядка внутренних предметных слотов.</p>
+     *
+     * <p>Восстановление режимов портов начинается
+     * с режимов по умолчанию независимо
+     * от ранее установленных значений.</p>
+     *
+     * <p>Ожидаемые ошибки сохранённых данных
+     * одной секции не препятствуют восстановлению
+     * другой секции.</p>
+     *
+     * <p>Выполняет тихое восстановление без
+     * уведомлений об изменении содержимого,
+     * callbacks конфигурации, отметки постоянного
+     * состояния изменённым, согласования портов
+     * и инвалидации capabilities.</p>
+     *
+     * <p>Не открывает runtime и не создаёт
+     * физические привязки предметных портов.</p>
+     *
+     * <p>Предназначен для штатного восстановления
+     * серверного состояния до открытия runtime
+     * и получения сериализуемого состояния клиентом.
+     * Горячее восстановление работающего серверного
+     * предметного контура не поддерживается.</p>
+     *
+     * <p>Восстановление должно выполняться
+     * при отсутствии незавершённых
+     * предметных транзакций.</p>
+     *
+     * @param input контекст восстановления состояния
+     * @throws NullPointerException если input равен null
+     * @see MachineItemStorage#deserialize(ValueInput)
+     * @see ItemPortConfiguration#restoreModes(Map, ItemPortPolicy)
+     */
+    public void load(@NonNull ValueInput input) {
+        Objects.requireNonNull(input, "input cannot be null");
+
+        this.loadItemStorage(input);
+        this.loadItemPorts(input);
     }
 
     /**
@@ -1248,6 +1349,244 @@ public final class ItemRuntimeParticipant implements MachineRuntimeParticipant {
         this.context.markDirty().run();
         this.synchronizeExposedItemPorts(Collections.emptySet());
         this.onConfigurationChanged.accept(portId);
+    }
+
+    /**
+     * Сохраняет содержимое внутреннего
+     * предметного хранилища механизма.
+     *
+     * <p>Создаёт дочернюю секцию
+     * {@code item_storage} и делегирует
+     * сериализацию содержимого предметному
+     * хранилищу.</p>
+     *
+     * <p>Использует стандартный формат
+     * сериализации хранилища NeoForge
+     * с позиционным списком предметных стаков
+     * в секции {@code stacks}.</p>
+     *
+     * <p>Сохраняет порядок слотов, пустые слоты,
+     * предметные ресурсы, их количество
+     * и компоненты данных.</p>
+     *
+     * <p>Не зависит от конфигурации портов,
+     * их доступности и готовности runtime.</p>
+     *
+     * @param output контекст сохранения состояния
+     */
+    private void saveItemStorage(@NonNull ValueOutput output) {
+        ValueOutput outputItemStorage = output.child(ITEM_STORAGE_KEY);
+        this.storage.serialize(outputItemStorage);
+    }
+
+    /**
+     * Восстанавливает содержимое внутреннего
+     * предметного хранилища механизма.
+     *
+     * <p>Читает исходный NBT-тег секции
+     * {@code item_storage}, различая отсутствие
+     * сохранённых данных и некорректный
+     * тип присутствующей секции.</p>
+     *
+     * <p>При отсутствии секции завершает выполнение,
+     * сохраняя текущее содержимое хранилища.</p>
+     *
+     * <p>Если присутствующая секция не является
+     * {@link CompoundTag}, записывает предупреждение
+     * в лог и сохраняет текущее содержимое
+     * хранилища без изменений.</p>
+     *
+     * <p>Для корректного типа секции получает
+     * дочерний контекст восстановления
+     * с сохранением исходного контекста регистров
+     * и делегирует восстановление содержимого
+     * предметному хранилищу.</p>
+     *
+     * <p>Проверка корректности списка предметных
+     * стаков, его размера и полноты декодирования,
+     * а также защитное копирование восстановленных
+     * данных выполняются самим хранилищем.</p>
+     *
+     * <p>Не выполняет дополнительных предметных
+     * операций, не вызывает callbacks
+     * и не согласует предоставляемые порты.</p>
+     *
+     * @param input контекст восстановления состояния
+     * @see MachineItemStorage#deserialize(ValueInput)
+     */
+    private void loadItemStorage(@NonNull ValueInput input) {
+        Optional<Tag> sectionOptional = input.read(ITEM_STORAGE_KEY, ExtraCodecs.NBT);
+        if (sectionOptional.isEmpty()) {
+            return;
+        }
+
+        if (!(sectionOptional.get() instanceof CompoundTag)) {
+            AstralSpace.LOGGER.warn(
+                "Invalid item storage section '{}': expected CompoundTag, got {}",
+                ITEM_STORAGE_KEY,
+                sectionOptional.get().getClass().getSimpleName()
+            );
+            return;
+        }
+
+        ValueInput inputItemStorage = input.childOrEmpty(ITEM_STORAGE_KEY);
+        this.storage.deserialize(inputItemStorage);
+    }
+
+    /**
+     * Сохраняет текущие режимы настраиваемых
+     * предметных портов механизма.
+     *
+     * <p>Для механизмов с фиксированными режимами
+     * портов завершает выполнение без создания
+     * секции сохранённых настроек.</p>
+     *
+     * <p>Получает снимок текущей конфигурации
+     * предметных портов и сохраняет его
+     * в дочерней секции {@code item_ports}.</p>
+     *
+     * <p>Каждый режим сохраняется под строковым
+     * значением стабильного логического
+     * идентификатора соответствующего порта.</p>
+     *
+     * <p>Для сохранения режима используется
+     * точное имя значения перечисления
+     * {@link ItemPortMode}, а не его порядковый
+     * номер или сетевой код.</p>
+     *
+     * <p>Не учитывает физическую доступность
+     * портов, мировые точки подключения
+     * и готовность runtime.</p>
+     *
+     * @param output контекст сохранения состояния
+     */
+    private void saveItemPorts(@NonNull ValueOutput output) {
+        if (this.portConfiguration == null) {
+            return;
+        }
+
+        ValueOutput portsOutput = output.child(ITEM_PORTS_KEY);
+        Map<ItemPortId, ItemPortMode> currentModes = this.portConfiguration.snapshot();
+        for (Map.Entry<ItemPortId, ItemPortMode> entry : currentModes.entrySet()) {
+            portsOutput.putString(entry.getKey().value(), entry.getValue().name());
+        }
+    }
+
+    /**
+     * Восстанавливает сохранённые режимы
+     * настраиваемых предметных портов.
+     *
+     * <p>Для механизмов с фиксированными
+     * режимами портов завершает выполнение
+     * без чтения сохранённых настроек.</p>
+     *
+     * <p>Восстановление начинается с независимой
+     * копии режимов по умолчанию, определённых
+     * правилами предметных портов механизма.</p>
+     *
+     * <p>Затем выполняется чтение секции
+     * {@code item_ports} и проверка
+     * сохранённых значений.</p>
+     *
+     * <h4>Правила восстановления</h4>
+     *
+     * <ul>
+     *     <li>при отсутствии секции используются
+     *     режимы по умолчанию;</li>
+     *
+     *     <li>при отсутствии записи конкретного
+     *     порта используется его режим
+     *     по умолчанию;</li>
+     *
+     *     <li>при некорректном типе секции
+     *     для всех известных настраиваемых
+     *     портов выбирается режим
+     *     {@link ItemPortMode#DISABLED};</li>
+     *
+     *     <li>при некорректном типе значения
+     *     конкретного порта для него выбирается
+     *     режим {@link ItemPortMode#DISABLED};</li>
+     *
+     *     <li>при неизвестном строковом имени
+     *     режима для соответствующего порта
+     *     выбирается режим
+     *     {@link ItemPortMode#DISABLED};</li>
+     *
+     *     <li>если сохранённый режим существует,
+     *     но запрещён политикой конкретного
+     *     порта, для него выбирается режим
+     *     {@link ItemPortMode#DISABLED};</li>
+     *
+     *     <li>записи неизвестных предметных
+     *     портов игнорируются.</li>
+     * </ul>
+     *
+     * <p>Строковые имена режимов интерпретируются
+     * в соответствии с точными именами
+     * значений {@link ItemPortMode},
+     * без преобразования регистра
+     * и удаления пробельных символов.</p>
+     *
+     * <p>После обработки сохранённых данных
+     * восстановленные режимы однократно
+     * передаются изменяемой конфигурации
+     * предметных портов для тихого применения.</p>
+     *
+     * <p>Поддержка режима
+     * {@link ItemPortMode#DISABLED} каждым
+     * настраиваемым портом гарантируется
+     * при создании предметного участника.</p>
+     *
+     * <p>Не требует готовности runtime,
+     * не проверяет физическую доступность портов,
+     * не вызывает callbacks конфигурации
+     * и не инвалидирует capabilities.</p>
+     *
+     * @param input контекст восстановления состояния
+     * @see ItemPortConfiguration#restoreModes(Map, ItemPortPolicy)
+     */
+    private void loadItemPorts(@NonNull ValueInput input) {
+        if (this.portConfiguration == null) {
+            return;
+        }
+
+        Map<ItemPortId, ItemPortMode> restoredModes = new HashMap<>(this.portRules.defaultModes());
+
+        Optional<Tag> sectionOptional = input.read(ITEM_PORTS_KEY, ExtraCodecs.NBT);
+        if (sectionOptional.isPresent()) {
+            if (!(sectionOptional.get() instanceof CompoundTag compoundTag)) {
+                restoredModes.replaceAll((portId, mode) -> ItemPortMode.DISABLED);
+            } else {
+                for (Map.Entry<ItemPortId, ItemPortMode> entry : restoredModes.entrySet()) {
+                    ItemPortId portId = entry.getKey();
+                    Tag modeTag = compoundTag.get(portId.value());
+
+                    if (modeTag == null) {
+                        continue;
+                    }
+
+                    if (modeTag instanceof StringTag(String value)) {
+                        ItemPortMode mode;
+
+                        try {
+                            mode = ItemPortMode.valueOf(value);
+                        } catch (IllegalArgumentException e) {
+                            mode = ItemPortMode.DISABLED;
+                        }
+
+                        if (!this.portPolicy.canChangeMode(portId, mode)) {
+                            mode = ItemPortMode.DISABLED;
+                        }
+
+                        entry.setValue(mode);
+                    } else {
+                        entry.setValue(ItemPortMode.DISABLED);
+                    }
+                }
+            }
+        }
+
+        this.portConfiguration.restoreModes(restoredModes, this.portPolicy);
     }
 
     /**
