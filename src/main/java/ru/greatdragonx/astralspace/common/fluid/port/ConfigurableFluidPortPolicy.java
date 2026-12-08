@@ -89,8 +89,8 @@ public final class ConfigurableFluidPortPolicy implements FluidPortPolicy {
     )
     {
         Objects.requireNonNull(modeProvider, "modeProvider cannot be null");
-
         Objects.requireNonNull(availability, "availability cannot be null");
+
         this.allowedModes = Objects.requireNonNull(allowedModes, "allowedModes cannot be null")
             .entrySet()
             .stream()
@@ -170,10 +170,12 @@ public final class ConfigurableFluidPortPolicy implements FluidPortPolicy {
      *                              равен {@code null}
      */
     @Override
-    public boolean canChangeMode(@NonNull FluidPortId portId, @NonNull FluidPortMode newMode)
+    public boolean canChangeMode(
+        @NonNull FluidPortId portId,
+        @NonNull FluidPortMode newMode
+    )
     {
         Objects.requireNonNull(portId, "portId cannot be null");
-
         Objects.requireNonNull(newMode, "newMode cannot be null");
 
         Set<FluidPortMode> permittedModes = this.allowedModes.get(portId);

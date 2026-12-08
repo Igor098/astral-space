@@ -47,15 +47,13 @@ public record FluidTankId(String value) {
      *                                  по краям
      */
     public FluidTankId {
-        Objects.requireNonNull(
-            value,
-            "Fluid tank value cannot be null"
-        );
+        Objects.requireNonNull(value, "Fluid tank value cannot be null");
         if (value.isBlank()) {
             throw new IllegalArgumentException("Fluid tank value cannot be blank");
         }
         if (!value.equals(value.strip())) {
-            throw new IllegalArgumentException("Fluid tank value must not have leading or trailing whitespace");
+            throw new IllegalArgumentException(
+                "Fluid tank value must not have leading or trailing whitespace");
         }
     }
 }

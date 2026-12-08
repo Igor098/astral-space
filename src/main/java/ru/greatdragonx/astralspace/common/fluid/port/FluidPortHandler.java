@@ -134,25 +134,14 @@ public final class FluidPortHandler implements ResourceHandler<FluidResource> {
         @NonNull MachineFluidStorage storage
     )
     {
-        this.portId = Objects.requireNonNull(
-            portId,
-            "portId cannot be null"
-        );
-        this.policy = Objects.requireNonNull(
-            policy,
-            "policy cannot be null"
-        );
-        FluidPortRouting portRouting = Objects.requireNonNull(
-            routing,
-            "routing cannot be null"
-        );
-        this.storage = Objects.requireNonNull(
-            storage,
-            "storage cannot be null"
-        );
+        this.portId = Objects.requireNonNull(portId, "portId cannot be null");
+        this.policy = Objects.requireNonNull(policy, "policy cannot be null");
+        FluidPortRouting portRouting = Objects.requireNonNull(routing, "routing cannot be null");
+        this.storage = Objects.requireNonNull(storage, "storage cannot be null");
 
-        this.route = portRouting.findRoute(this.portId)
-            .orElseThrow(() -> new IllegalArgumentException("Fluid port '%s' has no route".formatted(this.portId.value())));
+        this.route =
+            portRouting.findRoute(this.portId).orElseThrow(() -> new IllegalArgumentException(
+                "Fluid port '%s' has no route".formatted(this.portId.value())));
 
         this.tankIds = collectTankIds(this.route);
         this.tankIndices = resolveTankIndices(this.tankIds);
@@ -271,10 +260,7 @@ public final class FluidPortHandler implements ResourceHandler<FluidResource> {
     )
     {
         int storageIndex = this.toStorageIndex(index);
-        return this.storage.getCapacityAsLong(
-            storageIndex,
-            resource
-        );
+        return this.storage.getCapacityAsLong(storageIndex, resource);
     }
 
     /**
@@ -309,10 +295,7 @@ public final class FluidPortHandler implements ResourceHandler<FluidResource> {
     )
     {
         int storageIndex = this.toStorageIndex(index);
-        return this.storage.isValid(
-            storageIndex,
-            resource
-        );
+        return this.storage.isValid(storageIndex, resource);
     }
 
     /**
@@ -378,14 +361,8 @@ public final class FluidPortHandler implements ResourceHandler<FluidResource> {
     )
     {
         TransferPreconditions.checkNonNegative(amount);
-        Objects.requireNonNull(
-            resource,
-            "resource cannot be null"
-        );
-        Objects.requireNonNull(
-            transaction,
-            "transaction cannot be null"
-        );
+        Objects.requireNonNull(resource, "resource cannot be null");
+        Objects.requireNonNull(transaction, "transaction cannot be null");
         int storageIndex = this.toStorageIndex(index);
 
         if (amount == 0) {
@@ -396,12 +373,7 @@ public final class FluidPortHandler implements ResourceHandler<FluidResource> {
             return 0;
         }
 
-        return this.storage.insert(
-            storageIndex,
-            resource,
-            amount,
-            transaction
-        );
+        return this.storage.insert(storageIndex, resource, amount, transaction);
     }
 
     /**
@@ -475,14 +447,8 @@ public final class FluidPortHandler implements ResourceHandler<FluidResource> {
     )
     {
         TransferPreconditions.checkNonNegative(amount);
-        Objects.requireNonNull(
-            resource,
-            "resource cannot be null"
-        );
-        Objects.requireNonNull(
-            transaction,
-            "transaction cannot be null"
-        );
+        Objects.requireNonNull(resource, "resource cannot be null");
+        Objects.requireNonNull(transaction, "transaction cannot be null");
         int storageIndex = this.toStorageIndex(index);
 
         if (amount == 0) {
@@ -493,12 +459,7 @@ public final class FluidPortHandler implements ResourceHandler<FluidResource> {
             return 0;
         }
 
-        return this.storage.extract(
-            storageIndex,
-            resource,
-            amount,
-            transaction
-        );
+        return this.storage.extract(storageIndex, resource, amount, transaction);
     }
 
     /**
@@ -537,10 +498,7 @@ public final class FluidPortHandler implements ResourceHandler<FluidResource> {
         @NonNull FluidPortRoute route
     )
     {
-        Objects.requireNonNull(
-            route,
-            "route cannot be null"
-        );
+        Objects.requireNonNull(route, "route cannot be null");
 
         Set<FluidTankId> tankIds = new LinkedHashSet<>();
         tankIds.addAll(route.inputTanks());
@@ -586,17 +544,14 @@ public final class FluidPortHandler implements ResourceHandler<FluidResource> {
         @NonNull List<FluidTankId> tankIds
     )
     {
-        Objects.requireNonNull(
-            tankIds,
-            "tankIds cannot be null"
-        );
+        Objects.requireNonNull(tankIds, "tankIds cannot be null");
         int[] indices = new int[tankIds.size()];
 
         for (int index = 0; index < tankIds.size(); index++) {
             OptionalInt tankIndex = this.storage.findTankIndex(tankIds.get(index));
             if (tankIndex.isEmpty()) {
-                throw new IllegalArgumentException("Unknown fluid tank '%s'".formatted(tankIds.get(index)
-                    .value()));
+                throw new IllegalArgumentException("Unknown fluid tank '%s'".formatted(tankIds.get(
+                    index).value()));
             }
             indices[index] = tankIndex.getAsInt();
         }
@@ -631,8 +586,8 @@ public final class FluidPortHandler implements ResourceHandler<FluidResource> {
     )
     {
         if (externalIndex < 0 || externalIndex >= this.tankIndices.length) {
-            throw new IndexOutOfBoundsException("Invalid external fluid tank index: " +
-                externalIndex);
+            throw new IndexOutOfBoundsException(
+                "Invalid external fluid tank index: " + externalIndex);
         }
 
         return this.tankIndices[externalIndex];
@@ -674,10 +629,7 @@ public final class FluidPortHandler implements ResourceHandler<FluidResource> {
     )
     {
         FluidTankId tankId = this.tankIds.get(externalIndex);
-
-        return this.policy.allowsInsert(this.portId) &&
-            this.route.inputTanks()
-                .contains(tankId);
+        return this.policy.allowsInsert(this.portId) && this.route.inputTanks().contains(tankId);
     }
 
     /**
@@ -730,12 +682,10 @@ public final class FluidPortHandler implements ResourceHandler<FluidResource> {
 
         FluidPortMode mode = this.policy.getMode(this.portId);
         if (mode == FluidPortMode.OUTPUT) {
-            return this.route.outputTanks()
-                .contains(tankId);
+            return this.route.outputTanks().contains(tankId);
         }
         if (mode == FluidPortMode.SERVICE) {
-            return this.route.serviceTanks()
-                .contains(tankId);
+            return this.route.serviceTanks().contains(tankId);
         }
 
         return false;

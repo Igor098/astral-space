@@ -1,6 +1,6 @@
 # Предметы: слоты, маршруты и политика загрузки
 
-**Статус:** общая предметная архитектура, контракты четырнадцати компонентов портов и четырёх компонентов хранилища спроектированы; общая подсистема не реализована. Coal использует существующий однослотовый инвентарь топлива. Целевой контракт Coal — [спецификация](../../generators/coal-generator-mk1.md). Топология и сборка Item-runtime спроектированы; NBT-контракт спроектирован; конкретная топливная и клиентская интеграция спроектирована.
+**Статус:** самостоятельная предметная подсистема реализована и проверена совместно с Energy на тестовой BE. Coal использует существующий однослотовый инвентарь топлива; его миграция, топливная и клиентская интеграция остаются отдельными задачами. [Спецификация Coal](../../generators/coal-generator-mk1.md), [покрытие](../../test-matrix.md#фактическое-покрытие-item-системы).
 
 ADR: [002](../../decisions/AS-MACHINE-002.md), [004](../../decisions/AS-MACHINE-004.md), [006](../../decisions/AS-MACHINE-006.md), [007](../../decisions/AS-MACHINE-007.md), [020](../../decisions/AS-MACHINE-020.md), [030](../../decisions/AS-MACHINE-030.md).
 
@@ -60,7 +60,9 @@ ADR: [002](../../decisions/AS-MACHINE-002.md), [004](../../decisions/AS-MACHINE-
 
 Переиспользовать проверенные принципы [Energy](../energy/energy-port-system.md) (раздельные логические порты и физические endpoints, правила, политика и конфигурация) и [Fluid](../fluid-system.md) (маршрутизация к внутренним хранилищам). Предметный контур проектируется самостоятельно: универсальные generic ResourcePortId/Policy и общие ресурсные абстракции для всех типов не вводятся без подтверждённой потребности. Архитектурный выбор закреплён в [AS-MACHINE-030](../../decisions/AS-MACHINE-030.md).
 
-### Первоначальная структура компонентов
+<a id="первоначальная-структура-компонентов"></a>
+
+### Структура компонентов
 
 ```text
 common/item/
@@ -78,7 +80,11 @@ common/item/
 │   ├── ItemPortRouting
 │   ├── ItemPortRoutingValidator
 │   ├── ItemPortHandler
-│   └── ItemEndpointHandler
+│   ├── ItemEndpointHandler
+│   ├── ItemPortPoint
+│   └── ItemPortTopology
+├── runtime/
+│   └── ItemRuntimeParticipant
 └── storage/
     ├── ItemSlotId
     ├── ItemSlotRole
@@ -86,17 +92,17 @@ common/item/
     └── MachineItemStorage
 ```
 
-18 компонентов — согласованная первоначальная структура, не перечень реализованных классов. Девять компонентов правил/политик, три компонента маршрутизации и оба обработчика подробно спроектированы; их точные сигнатуры и инварианты — [item-port-system.md](item-port-system.md). ItemSlotId, ItemSlotRole, ItemSlotDefinition и MachineItemStorage детально согласованы в [спецификации хранилища](item-storage-system.md); все 18 исходных компонентов согласованы на уровне проектирования, не реализации.
+Подсистема включает 21 класс и тип в common/item: правила и политики, маршрутизацию, логические и физические обработчики, топологию, runtime и хранилище. Общие WorldPortPoint и MachineRuntimeContext находятся вне предметного пакета. Точные API — [Item-порты](item-port-system.md) и [хранилище](item-storage-system.md).
 
-| Группа | Компоненты | Состояние проектирования |
+| Группа | Компоненты | Состояние |
 |---|---|---|
-| Идентичность и режимы | ItemPortId, ItemPortMode | Точные контракты согласованы |
-| Правила | ItemPortRule, ItemPortRules | Точные контракты согласованы |
-| Политики и конфигурация | ItemPortPolicy, FixedItemPortPolicy, ConfigurableItemPortPolicy, ItemPortConfiguration, ItemPortPolicyFactory | Точные контракты согласованы |
-| Хранилище | ItemSlotId, ItemSlotRole, ItemSlotDefinition, MachineItemStorage | [спецификации хранилища](item-storage-system.md): четыре компонента спроектированы |
-| Маршруты | ItemPortRoute, ItemPortRouting, ItemPortRoutingValidator | [Контракты маршрутизации](item-port-system.md#itemportroute) спроектированы |
-| Дополнительная инфраструктура | ItemPortPoint, ItemPortTopology, ItemRuntimeParticipant; общие WorldPortPoint и MachineRuntimeContext | [Топология](item-port-system.md#itemportpoint-и-itemporttopology) и [участник](item-port-system.md#сборка-владельца-и-item-runtime) спроектированы сверх первоначальных 18; два общих типа не являются Item-компонентами |
-| Обработчики | ItemPortHandler, ItemEndpointHandler | [Логический](item-port-system.md#itemporthandler) и [физический](item-port-system.md#itemendpointhandler) контракты спроектированы |
+| Идентичность и режимы | ItemPortId, ItemPortMode | Реализовано |
+| Правила | ItemPortRule, ItemPortRules | Реализовано |
+| Политики и конфигурация | ItemPortPolicy, FixedItemPortPolicy, ConfigurableItemPortPolicy, ItemPortConfiguration, ItemPortPolicyFactory | Реализовано |
+| Хранилище | ItemSlotId, ItemSlotRole, ItemSlotDefinition, MachineItemStorage | [спецификации хранилища](item-storage-system.md): реализовано |
+| Маршруты | ItemPortRoute, ItemPortRouting, ItemPortRoutingValidator | [Контракты маршрутизации](item-port-system.md#itemportroute) реализованы |
+| Дополнительная инфраструктура | ItemPortPoint, ItemPortTopology, ItemRuntimeParticipant; общие WorldPortPoint и MachineRuntimeContext | [Топология](item-port-system.md#itemportpoint-и-itemporttopology) и [участник](item-port-system.md#сборка-владельца-и-item-runtime) реализованы; два общих типа не являются Item-компонентами |
+| Обработчики | ItemPortHandler, ItemEndpointHandler | [Логический](item-port-system.md#itemporthandler) и [физический](item-port-system.md#itemendpointhandler) реализованы |
 
 <a id="хранилище-направление-a5"></a>
 
@@ -116,7 +122,7 @@ common/item/
 
 INPUT ссылается на входные слоты; OUTPUT — только на выходные; SERVICE — на явно разрешённые входные. INPUT и SERVICE могут ссылаться на один и тот же слот. Повторы внутри отдельного списка запрещены; разные порты могут ссылаться на один слот. Множество ID маршрутов совпадает с ID правил портов; списки INPUT/OUTPUT/SERVICE непусты ровно для разрешённых режимов. DISABLED не требует отдельного списка, а текущий режим не определяет статическую конфигурацию.
 
-Для [Coal Generator Mk I](../../generators/coal-generator-mk1.md) все пять Item-портов ведут INPUT/SERVICE к одному топливному слоту; outputSlots пуст. [Сборка владельца](item-port-system.md#сборка-владельца-и-item-runtime) спроектирована; интеграция топлива и GUI согласована в спецификации Coal.
+Для [Coal Generator Mk I](../../generators/coal-generator-mk1.md) все пять Item-портов ведут INPUT/SERVICE к одному топливному слоту; outputSlots пуст. [Сборка владельца](item-port-system.md#сборка-владельца-и-item-runtime) реализована; интеграция топлива и GUI остаётся миграции Coal.
 
 <a id="обработчики-направление-a7a8"></a>
 
@@ -124,13 +130,13 @@ INPUT ссылается на входные слоты; OUTPUT — только
 
 - [ItemPortHandler](item-port-system.md#itemporthandler) реализует ResourceHandler<ItemResource>: неизменяемое сопоставление индексов всех уникальных слотов маршрута; чтения напрямую делегируются storage независимо от режима/доступности, передача проверяет живую политику и соответствующий список ID и делегируется в том же TransactionContext. Фильтры и вместимость принадлежат storage. Внешняя capability не предоставляет raw storage или логический обработчик в обход физической обёртки.
 - [ItemEndpointHandler](item-port-system.md#itemendpointhandler) защищает физическую привязку и допуск владельца через BooleanSupplier. При отсутствии допуска возвращает size=0 и нейтральные результаты, при наличии — делегирует. DISABLED блокирует новую выдачу и передачу, но не чтения действительной удерживаемой ссылки. Временная недоступность допускает восстановление при непрерывности привязки; перенос, физическая замена и закрытие runtime отзывают её окончательно.
-- Стабильность логических индексов и прямые чтения согласованы по аналогу Fluid, физический допуск и инвалидация — по аналогу FE. Смена активного режима не инвалидирует при неизменном предоставлении. [Физическая топология](item-port-system.md#itemportpoint-и-itemporttopology) и [Item-runtime](item-port-system.md#сборка-владельца-и-item-runtime) спроектированы. CoalGeneratorBlockEntity владеет самостоятельным ItemRuntimeParticipant, который собирает и хранит весь Item-контур; без общей Item-базы или менеджера. Используется общий [lifecycle](../../core/machine-lifecycle.md) и общий геометрический WorldPortPoint; ресурсные топологии раздельны.
+- Стабильность логических индексов и прямые чтения согласованы по аналогу Fluid, физический допуск и инвалидация — по аналогу FE. Смена активного режима не инвалидирует при неизменном предоставлении. [Физическая топология](item-port-system.md#itemportpoint-и-itemporttopology) и [Item-runtime](item-port-system.md#сборка-владельца-и-item-runtime) реализованы. При миграции CoalGeneratorBlockEntity получает самостоятельный ItemRuntimeParticipant, который собирает и хранит весь Item-контур; без общей Item-базы или менеджера. Используется общий [lifecycle](../../core/machine-lifecycle.md) и общий геометрический WorldPortPoint; ресурсные топологии раздельны.
 
 <a id="сохранение-направление-a9"></a>
 
 ### Сохранение
 
-Логические ID не зависят от координат. `item_ports` — отдельная от Energy секция. Начальные значения при отсутствии данных, безопасный DISABLED при повреждении, тихое восстановление. [NBT API и формат хранилища](../../core/persistence-and-networking.md#сохранение-предметного-контура) согласованы; штатное сохранение, отклонение повреждённых данных без резервирования. Конкретная топливная и клиентская интеграция Coal согласована.
+Логические ID не зависят от координат. ItemRuntimeParticipant сохраняет и восстанавливает весь предметный контур через save/load; `item_storage` и `item_ports` — отдельные от Energy секции. Начальные значения при отсутствии данных, безопасный DISABLED при повреждении, тихое восстановление. [NBT API и формат хранилища](../../core/persistence-and-networking.md#сохранение-предметного-контура) согласованы; штатное сохранение, отклонение повреждённых данных без резервирования. Конкретная топливная и клиентская интеграция Coal согласована.
 
 ### Границы первого применения
 
@@ -138,6 +144,6 @@ INPUT ссылается на входные слоты; OUTPUT — только
 
 ## Предметное топливо Coal Generator
 
-**Существующее поведение** (повторно сверено по [CoalGeneratorBlockEntity.java на 13e0d06](https://github.com/Igor098/astral-space/blob/13e0d06c7682d94cb180ab54a33e1b4a7d0588f7/src/main/java/ru/greatdragonx/astralspace/modules/energy/blockentities/CoalGeneratorBlockEntity.java)): один ItemStacksResourceHandler; isValid проверяет отсутствие crafting remainder и положительное время горения через FuelValues при доступном level; обе проверки повторяются перед потреблением топлива. Извлечение предмета подтверждается отдельно от присваивания burnTime/burnDuration. Общие Item-порты и маршрутизация ещё не реализованы на этой ревизии.
+**Существующее поведение** (повторно сверено по [CoalGeneratorBlockEntity.java на 13e0d06](https://github.com/Igor098/astral-space/blob/13e0d06c7682d94cb180ab54a33e1b4a7d0588f7/src/main/java/ru/greatdragonx/astralspace/modules/energy/blockentities/CoalGeneratorBlockEntity.java)): один ItemStacksResourceHandler; isValid проверяет отсутствие crafting remainder и положительное время горения через FuelValues при доступном level; обе проверки повторяются перед потреблением топлива. Извлечение предмета подтверждается отдельно от присваивания burnTime/burnDuration. Общая предметная подсистема реализована отдельно; текущий Coal её ещё не использует.
 
 **Целевая интеграция:** предметный инвентарь и правила пригодности/извлечения топлива принадлежат конкретному Coal, не общей FE-базе или генератору. Атомарный контракт запуска — [AS-MACHINE-025](../../decisions/AS-MACHINE-025.md) и [генераторная подсистема](../../generators/generator-system.md#производственная-strategy-и-топливный-цикл); конкретный источник топлива, доступ INPUT/SERVICE, оплаченный цикл и ограничения миграции — [coal-generator-mk1.md](../../generators/coal-generator-mk1.md). Правила возврата топлива при разрушении блока отдельно не согласованы.

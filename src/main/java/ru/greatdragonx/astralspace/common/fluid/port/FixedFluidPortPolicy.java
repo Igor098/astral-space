@@ -71,10 +71,7 @@ public final class FixedFluidPortPolicy implements FluidPortPolicy {
         @NonNull Predicate<FluidPortId> availability
     )
     {
-        this.modes = Map.copyOf(Objects.requireNonNull(
-            modes,
-            "Fluid modes cannot be null"
-        ));
+        this.modes = Map.copyOf(Objects.requireNonNull(modes, "Fluid modes cannot be null"));
         this.availability = Objects.requireNonNull(
             availability,
             "Fluid availability cannot be null"
@@ -98,15 +95,8 @@ public final class FixedFluidPortPolicy implements FluidPortPolicy {
      */
     @Override
     public FluidPortMode getMode(@NonNull FluidPortId portId) {
-        Objects.requireNonNull(
-            portId,
-            "portId cannot be null"
-        );
-
-        return this.modes.getOrDefault(
-            portId,
-            FluidPortMode.DISABLED
-        );
+        Objects.requireNonNull(portId, "portId cannot be null");
+        return this.modes.getOrDefault(portId, FluidPortMode.DISABLED);
     }
 
     /**
@@ -132,10 +122,7 @@ public final class FixedFluidPortPolicy implements FluidPortPolicy {
      */
     @Override
     public boolean isAvailable(@NonNull FluidPortId portId) {
-        Objects.requireNonNull(
-            portId,
-            "portId cannot be null"
-        );
+        Objects.requireNonNull(portId, "portId cannot be null");
 
         if (!this.modes.containsKey(portId)) {
             return false;
@@ -168,15 +155,8 @@ public final class FixedFluidPortPolicy implements FluidPortPolicy {
         @NonNull FluidPortMode newMode
     )
     {
-        Objects.requireNonNull(
-            portId,
-            "portId cannot be null"
-        );
-
-        Objects.requireNonNull(
-            newMode,
-            "newMode cannot be null"
-        );
+        Objects.requireNonNull(portId, "portId cannot be null");
+        Objects.requireNonNull(newMode, "newMode cannot be null");
 
         return false;
     }

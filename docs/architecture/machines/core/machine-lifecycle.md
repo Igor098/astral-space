@@ -1,6 +1,6 @@
 # Общий жизненный цикл машины и ресурсных контуров
 
-**Статус:** общий lifecycle и FE-адаптация реализованы и проверены на серверном уровне (2026-12-05); реальная интеграция Item/Fluid и клиентские проверки впереди.  
+**Статус:** общий lifecycle и самостоятельные FE/Item-участники реализованы; серверная композиция проверена. Миграция конкретных владельцев, Fluid-runtime и клиентские проверки впереди.  
 **Область:** AbstractMachineBlockEntity, MachineRuntimeParticipant, MachineRuntimeState; Minecraft 1.21.11 / NeoForge 21.11.45 / Java 21.  
 **Связано:** [AS-MACHINE-029](../decisions/AS-MACHINE-029.md), [целевая иерархия](machine-architecture.md#целевая-иерархия), [AS-MACHINE-023](../decisions/AS-MACHINE-023.md), [AS-MACHINE-024](../decisions/AS-MACHINE-024.md), [AS-MACHINE-030](../decisions/AS-MACHINE-030.md).  
 **Источник:** `common/machine/blockentities/AbstractMachineBlockEntity.java`, `common/machine/lifecycle`, `common/machine/WorldPortPoint.java`; [AS-MACHINE-029](../decisions/AS-MACHINE-029.md).
@@ -82,7 +82,7 @@ public record MachineRuntimeContext(
 | markDirty | setChanged() |
 | capabilityInvalidator | Общая публикация набора позиций для обычных ресурсных событий |
 
-ownerPresent не означает готовность структуры или доступность передачи; принадлежность удалённого endpoint проверяется отдельной ресурсной зависимостью. Lifecycle open/close/rotation использует только переданный collector; capabilityInvalidator — для обычных событий, не для самостоятельной публикации внутри lifecycle. Одна реализация публикации в координаторе, имя приватного helper не часть API. FE и тестовый второй участник используют один контекст; реальный Item подключается при миграции Coal, Fluid — при миграции Lava. MachineRuntimeParticipant и порядок lifecycle не меняются.
+ownerPresent не означает готовность структуры или доступность передачи; принадлежность удалённого endpoint проверяется отдельной ресурсной зависимостью. Lifecycle open/close/rotation использует только переданный collector; capabilityInvalidator — для обычных событий, не для самостоятельной публикации внутри lifecycle. Одна реализация публикации в координаторе, имя приватного helper не часть API. FE и Item используют один контекст; реальная композиция проверена на тестовой BE. Подключение конкретного Coal и адаптация Fluid остаются миграциям. MachineRuntimeParticipant и порядок lifecycle не меняются.
 
 ## Контракт AbstractMachineBlockEntity
 
@@ -153,7 +153,7 @@ Null участника — NPE, дубликат или поздняя реги
 - Централизованная инвалидация NeoForge по BlockPos, а не типу ресурса: LinkedHashSet, детерминированный порядок, `immutable()` при захвате; пустой набор/нет мира/клиент — no-op; не грузить чанки, пропускать незагруженные позиции. Доступна и в CLOSED. Попытаться обработать все позиции даже при ошибке, накопить suppressed.
 - При ошибке согласования или публикации при повороте аварийно закрыть все контуры в обратном порядке, объединить позиции поворота/закрытия, попытаться инвалидировать, пробросить первичную ошибку, не откатывать BlockState и не открывать автоматически. При неуспешной очистке запретить reopen.
 - Не инвалидировать только из-за изменения FE, количества топлива/предметов, burn time, визуального состояния, редстоуна, того же режима или неизменной физической доступности.
-- Item INPUT↔SERVICE не требует отдельной инвалидации при неизменном предоставлении: логический обработчик сохраняет индексы и чтения независимо от режима, [физический обработчик](../resources/item/item-port-system.md#itemendpointhandler) проверяет живой допуск. [Сборка Item-runtime](../resources/item/item-port-system.md#сборка-владельца-и-item-runtime) спроектирована; целевой владелец Coal будет использовать тот же координатор. Обычные ресурсные события используют capabilityInvalidator контекста, алгоритм не дублировать. Серверные callbacks и общая публикация проверены MC01–MC23, FE01–FE09 и MR01–MR10.
+- Item INPUT↔SERVICE не требует отдельной инвалидации при неизменном предоставлении: логический обработчик сохраняет индексы и чтения независимо от режима, [физический обработчик](../resources/item/item-port-system.md#itemendpointhandler) проверяет живой допуск. [Сборка Item-runtime](../resources/item/item-port-system.md#сборка-владельца-и-item-runtime) реализована; целевой владелец Coal будет использовать тот же координатор. Обычные ресурсные события используют capabilityInvalidator контекста, алгоритм не дублировать. Серверные callbacks и общая публикация проверены MC01–MC23, FE01–FE09 и MR01–MR10.
 
 Уточнение видимости из сохранённого ADR 029: `runtimeState` — приватное состояние координатора. Обычные события публикуются через контекст; имя приватного helper не часть API.
 
@@ -206,7 +206,7 @@ Minecraft / NeoForge
           → energyRuntimePrepared = true
           → synchronizeEnergyTransferPorts()
           → synchronizeExposedEnergyPorts(..., collector)
-      → Item.open(collector)    [согласованный, не реализован]
+      → Item.open(collector)
       → OPEN
       → публикация объединённых позиций
 ```
@@ -235,7 +235,7 @@ setBlockState(newState)
   → Energy.onFacingChanged(old, new, collector)
       → отозвать перемещённые привязки
       → согласовать доступные выходы и снимок
-  → Item.onFacingChanged(old, new, collector)  [согласованный, не реализован]
+  → Item.onFacingChanged(old, new, collector)
   → facingSynchronizationInProgress = false
   → публикация объединённых позиций
 ```
@@ -259,7 +259,7 @@ setBlockState(newState)
 ```text
 onChunkUnloaded() / setRemoved()
   → CLOSING: внешний доступ немедленно закрыт
-  → Item.close(collector)    [согласованный, не реализован]
+  → Item.close(collector)
   → Energy.close(collector)
       → prepared = false
       → сообщить прежние предоставляемые позиции
@@ -291,10 +291,10 @@ OPENING
 
 ## Границы проверки
 
-Machine Core и FE-контур проверены серверными интеграционными и модульными тестами. Результаты регрессии и сопоставление с требованиями — [test-matrix.md](../test-matrix.md#фактическое-покрытие-machine-runtime-и-fe-2026-12-05).
+Machine Core, FE и Item проверены серверными интеграционными и модульными тестами. Результаты регрессии и сопоставление с требованиями — [test-matrix.md](../test-matrix.md#фактическое-покрытие-machine-runtime-и-fe-2026-12-05).
 
 - Проверки настоящего ClientLevel, физического unload/reload с диска и перезапуска сервера остаются открытыми; callback-level не равнозначен физической выгрузке.
-- MR-G проверяет FE и тестовый ProbeParticipant, не production ItemRuntimeParticipant. Реальный Item, Fluid и удалённые хэтчи остаются последующими интеграциями.
+- MR-G проверяет FE и тестовый ProbeParticipant; EI01–EI13 проверяют настоящие EnergyRuntimeParticipant и ItemRuntimeParticipant. [Покрытие Item](../test-matrix.md#фактическое-покрытие-item-системы). Fluid, конкретные Coal/Lava и удалённые хэтчи остаются последующими интеграциями.
 - Отдельная fault-injection в самих super callbacks не выполнялась. Не обещать устойчивость к произвольному реентерабельному разрушению внутри передачи или гарантии уже начатой транзакции при смене доступности.
 - Обычные события используют общий context.capabilityInvalidator; lifecycle — collector. Клиентские update-пути и границы внешних эффектов конкретных машин проверяются при их миграции.
 

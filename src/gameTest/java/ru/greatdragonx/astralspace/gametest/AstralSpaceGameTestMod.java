@@ -52,5 +52,6 @@ public final class AstralSpaceGameTestMod {
 
         AbstractMachineRuntimeGameTests.register(modEventBus);
         AbstractEnergyMachineIntegrationGameTests.register(modEventBus);
+        EnergyItemIntegrationGameTests.register(modEventBus);
     }
 }
