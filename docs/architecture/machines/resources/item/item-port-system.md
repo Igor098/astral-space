@@ -1,13 +1,13 @@
 # Предметные порты (Item)
 
-**Статус:** технические контракты четырнадцати компонентов Item-портов спроектированы; Java-реализация и тесты впереди.  
-**Область:** common/item/port: идентичность, режимы, правила, политики, конфигурация, фабрика, маршрутизация, логический и физический обработчики.  
+**Статус:** Item-порты, маршрутизация, обработчики, топология, ItemRuntimeParticipant и его NBT реализованы; самостоятельные тесты и серверная композиция с FE проверены.  
+**Область:** common/item/port и common/item/runtime.  
 **Связанные решения:** [AS-MACHINE-030](../../decisions/AS-MACHINE-030.md), [AS-MACHINE-029](../../decisions/AS-MACHINE-029.md), [AS-MACHINE-024](../../decisions/AS-MACHINE-024.md).  
 **Источник:** [сохранённое решение PR #8, 9cd0bcf](https://github.com/Igor098/astral-space/blob/9cd0bcfc6568d950b60d207339ebf0f98db9c665/docs/architecture/machines/decisions/AS-MACHINE-030.md) и сохранённая техническая спецификация.
 
 ## Назначение и границы
 
-Каноническая техническая спецификация компонентов портов из [предметной архитектуры](item-system.md#целевая-архитектура-предметной-подсистемы). Переиспользуются принципы [FE-портов](../energy/energy-port-system.md), но Item-контракты самостоятельны. Сигнатуры ниже — согласованный API, не компилируемая реализация. Порядок жизненного цикла — [machine-lifecycle.md](../../core/machine-lifecycle.md); [Предметное хранилище](item-storage-system.md) спроектировано; маршрутизация и оба обработчика спроектированы; топология и Item-runtime спроектированы; NBT спроектирован; конкретная интеграция Coal спроектирована. Не выводить из аналогии с FE новые методы или гарантии.
+Каноническая техническая спецификация [предметной подсистемы](item-system.md#целевая-архитектура-предметной-подсистемы). Переиспользуются принципы [FE-портов](../energy/energy-port-system.md), но Item-контракты самостоятельны. Сигнатуры описывают API, порядок жизненного цикла — [machine-lifecycle.md](../../core/machine-lifecycle.md), хранилище — [item-storage-system.md](item-storage-system.md). Конкретная интеграция Coal остаётся целевой. Не выводить из аналогии с FE новые методы или гарантии.
 
 <a id="a41-itemportid-и-itemportmode"></a>
 
@@ -439,7 +439,7 @@ public record ItemPortTopology(@NonNull List<ItemPortPoint> points) {
 
 ## Сборка владельца и Item-runtime
 
-Владелец первого предметного контура — CoalGeneratorBlockEntity, приватно хранит самостоятельный ItemRuntimeParticipant и регистрирует его. Общие FE и генераторная базы не знают о предметах. Пакет common.item.runtime, public final класс реализует MachineRuntimeParticipant. Не вводить AbstractItemMachineBlockEntity, generic runtime или фабрику участника.
+Владелец предметного контура приватно хранит самостоятельный ItemRuntimeParticipant и регистрирует его. Для Coal применяется эта схема при его миграции. Общие FE и генераторная базы не знают о предметах. Пакет common.item.runtime, public final класс реализует MachineRuntimeParticipant. Не вводить AbstractItemMachineBlockEntity, generic runtime или фабрику участника.
 
 ```java
 public ItemRuntimeParticipant(
@@ -537,7 +537,7 @@ BooleanSupplier физического обработчика замыкает �
 
 getStorage — доверенный внутренний доступ для владельца, меню и производственного процесса; не выдавать через capability. Mutable configuration, карты и snapshot не раскрывать. save/load сохраняют и восстанавливают весь предметный контур (item_storage и item_ports) по [общему NBT-контракту](../../core/persistence-and-networking.md#сохранение-предметного-контура); владелец делегирует сериализацию участнику. Validity проверяет ready, context.ownerPresent, идентичность binding и актуальную геометрию, endpointPresent подтверждает физическую принадлежность; не смешивать с structureReady/portPhysicallyAvailable и режимом. Для Coal локальные точки в ZERO; внешняя проверка не грузит чанки.
 
-Coal хранит private final ItemRuntimeParticipant itemParticipant; прежние getItemPortMode/changeItemPortMode/getItemHandlerForSide/getItemHandlerAt — делегаты. Регистрация на конкретном BE type:
+При миграции Coal хранит private final ItemRuntimeParticipant itemParticipant; getItemPortMode/changeItemPortMode/getItemHandlerForSide/getItemHandlerAt — делегаты. Регистрация на конкретном BE type:
 
 ```java
 event.registerBlockEntity(
@@ -563,10 +563,10 @@ public void onPortEndpointChanged(@NonNull ItemPortId portId);
 | Изменение доступности | Не обязательно | Да |
 | Замена физической точки | Не обязательно | Да, с отзывом binding |
 
-Учитывать root commit хранилища; одинаковый режим не вызывает callback. При явной замене отозвать binding даже при той же геометрии; сообщить затронутые предоставляемые позиции. Обычные события используют локальный сборщик и context.capabilityInvalidator, без самостоятельной lifecycle-публикации. Сначала отметить изменённое постоянное состояние через context.markDirty, затем согласовать новый snapshot; сохранить успешно вычисленный snapshot до публикации инвалидации. При ошибке вычисления сохранить прежний snapshot для последующего контролируемого согласования. Исключения не подавлять; записанный режим или подтверждённое изменение предметов не откатываются автоматически. Не обещать автоматический повтор, rollback инфраструктуры или изменение FE-контракта. После успешного согласования фактической смены режима вызвать onConfigurationChanged(portId) машины; это не callback lifecycle/NBT и не замена dirty. Визуальные и клиентские эффекты конкретного Coal определены в [спецификации Coal](../../generators/coal-generator-mk1.md#сохранение-gui-сеть-и-визуализация); конкретные ресурсы и исполнение проверок впереди.
+Учитывать root commit хранилища; одинаковый режим не вызывает callback. При явной замене отозвать binding даже при той же геометрии; сообщить затронутые предоставляемые позиции. Обычные события используют локальный сборщик и context.capabilityInvalidator, без самостоятельной lifecycle-публикации. Сначала отметить изменённое постоянное состояние через context.markDirty, затем согласовать новый snapshot; сохранить успешно вычисленный snapshot до публикации инвалидации. При ошибке вычисления сохранить прежний snapshot для последующего контролируемого согласования. Исключения не подавлять; записанный режим или подтверждённое изменение предметов не откатываются автоматически. Не обещать автоматический повтор, rollback инфраструктуры или изменение FE-контракта. После успешного согласования фактической смены режима вызвать onConfigurationChanged(portId) машины; это не callback lifecycle/NBT и не замена dirty. Визуальные и клиентские эффекты конкретного Coal определены в [спецификации Coal](../../generators/coal-generator-mk1.md#сохранение-gui-сеть-и-визуализация); конкретная интеграция остаётся задачей миграции Coal.
 
 ## Границы дальнейшей интеграции и проверки
 
-- Четырнадцать компонентов портов и четыре компонента [хранилища](item-storage-system.md) спроектированы: все 18 исходных компонентов [предметной архитектуры](item-system.md#целевая-архитектура-предметной-подсистемы). Дополнительно спроектированы ItemPortPoint, ItemPortTopology, самостоятельный ItemRuntimeParticipant и общие WorldPortPoint/MachineRuntimeContext; NBT и конкретная интеграция Coal спроектированы, Java-реализация впереди.
+- Самостоятельный Item-контур реализован: порты, хранилище, топология, runtime и NBT. Общие WorldPortPoint и MachineRuntimeContext используются совместно с FE; интеграция проверена на тестовой BE.
 - В [Coal Generator Mk I](../../generators/coal-generator-mk1.md) разрешены INPUT/SERVICE/DISABLED, не OUTPUT; это ограничение конкретной машины, не универсальная семантика ItemPortMode.
-- Предусмотрены девять независимых JUnit 5 классов в common/item/port, 196 проектных сценариев и обязательная регрессия энергетических аналогов. Первоначальные требования — [матрица Item-портов](../../test-matrix.md#a4--девять-item-компонентов); дополнительные сценарии маршрутизации, handlers, топологии и runtime — [единая матрица](../../test-matrix.md#irt-23). Происхождение ID — [сохранённая матрица PR #8](https://github.com/Igor098/astral-space/blob/9cd0bcfc6568d950b60d207339ebf0f98db9c665/docs/architecture/machines/coal-stage10-test-matrix.md). Наличие спецификации не означает наличия Java-кода, тестов или нового результата их выполнения.
+- Фактическое покрытие JUnit и GameTest, включая 196 требований Core и дополнительные группы, приведено в [матрице](../../test-matrix.md#фактическое-покрытие-item-системы). Физическая выгрузка/загрузка, дисковый restart, удалённые хэтчи и конкретные клиентские/топливные пути не считаются проверенными этими тестами.
