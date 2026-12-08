@@ -1053,7 +1053,7 @@ public final class EnergyRuntimeParticipant implements MachineRuntimeParticipant
         Map<EnergyPortId, WorldPortPoint> points = new HashMap<>();
 
         for (EnergyPortId portId : this.portRules.portIds()) {
-            if (!isEnergyPortExposed(portId)) {
+            if (!this.isEnergyPortExposed(portId)) {
                 continue;
             }
 

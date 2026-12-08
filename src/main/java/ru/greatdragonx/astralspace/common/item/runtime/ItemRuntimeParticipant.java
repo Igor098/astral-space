@@ -1,9 +1,12 @@
 package ru.greatdragonx.astralspace.common.item.runtime;
 
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.neoforged.neoforge.transfer.ResourceHandler;
+import net.neoforged.neoforge.transfer.item.ItemResource;
 import org.jetbrains.annotations.Unmodifiable;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
-import ru.greatdragonx.astralspace.common.energy.port.EnergyEndpointHandler;
 import ru.greatdragonx.astralspace.common.item.port.*;
 import ru.greatdragonx.astralspace.common.item.storage.ItemSlotDefinition;
 import ru.greatdragonx.astralspace.common.item.storage.MachineItemStorage;
@@ -17,6 +20,39 @@ import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 
+/**
+ * Самостоятельный участник жизненного цикла
+ * предметной подсистемы механизма.
+ *
+ * <p>Объединяет внутреннее предметное хранилище,
+ * правила и конфигурацию портов, физическую
+ * топологию, маршрутизацию и логические
+ * обработчики предметных портов.</p>
+ *
+ * <p>Управляет созданием, переиспользованием
+ * и отзывом физических привязок, предоставляемых
+ * внешним потребителям предметных ресурсов.</p>
+ *
+ * <p>Разделяет внутреннюю готовность предметной
+ * подсистемы и возможность внешнего доступа
+ * в соответствии с общим жизненным циклом
+ * механизма.</p>
+ *
+ * <p>Формирует снимок предоставляемых портов
+ * и определяет мировые позиции, требующие
+ * инвалидации capabilities при изменении
+ * состояния предметной подсистемы.</p>
+ *
+ * <p>Не управляет общим жизненным циклом механизма,
+ * не публикует lifecycle-инвалидации самостоятельно
+ * и не зависит от других ресурсных подсистем.</p>
+ *
+ * @see MachineRuntimeParticipant
+ * @see MachineRuntimeContext
+ * @see MachineItemStorage
+ * @see ItemPortHandler
+ * @see ItemEndpointHandler
+ */
 public final class ItemRuntimeParticipant implements MachineRuntimeParticipant {
     private final MachineRuntimeContext context;
 
@@ -29,15 +65,32 @@ public final class ItemRuntimeParticipant implements MachineRuntimeParticipant {
 
     private final Map<ItemPortId, ItemPortHandler> portHandlers;
     private final Map<ItemPortId, ItemEndpointBinding> endpointBindings = new HashMap<>();
-    private final Map<ItemPortId, WorldPortPoint> exposedPorts = Collections.emptyMap();
+    private Map<ItemPortId, WorldPortPoint> exposedPorts = Collections.emptyMap();
 
-    private final boolean runtimePrepared = false;
+    private boolean runtimePrepared = false;
 
     private final BooleanSupplier structureReady;
     private final Predicate<ItemPortPoint> portPhysicallyAvailable;
     private final BiPredicate<ItemPortId, WorldPortPoint> endpointPresent;
     private final Consumer<ItemPortId> onConfigurationChanged;
 
+    /**
+     * Представляет конкретную физическую привязку
+     * логического предметного порта.
+     *
+     * <p>Связывает стабильный идентификатор порта,
+     * мировую точку подключения и внешний
+     * предметный обработчик.</p>
+     *
+     * <p>Действительность привязки определяется
+     * не только её геометрией, но и идентичностью
+     * объекта в карте зарегистрированных привязок
+     * предметного участника.</p>
+     *
+     * <p>Удаление или замена зарегистрированной
+     * привязки необратимо отзывает связанный
+     * с ней внешний обработчик.</p>
+     */
     private final class ItemEndpointBinding {
         /**
          * Стабильный идентификатор логического
@@ -79,18 +132,68 @@ public final class ItemRuntimeParticipant implements MachineRuntimeParticipant {
         private ItemEndpointBinding(
             @NonNull ItemPortId portId,
             @NonNull WorldPortPoint worldPoint,
-            @NonNull ItemEndpointHandler delegate
+            @NonNull ItemPortHandler delegate
         )
         {
             this.portId = Objects.requireNonNull(portId, "portId cannot be null");
             this.worldPoint = Objects.requireNonNull(worldPoint, "worldPoint cannot be null");
-            this.handler = new EnergyEndpointHandler(
+            this.handler = new ItemEndpointHandler(
                 delegate,
                 () -> ItemRuntimeParticipant.this.isItemEndpointValid(this)
             );
         }
     }
 
+    /**
+     * Создаёт самостоятельного участника жизненного цикла
+     * предметной подсистемы механизма.
+     *
+     * <p>Проверяет соответствие логических идентификаторов
+     * портов в правилах, топологии и маршрутизации,
+     * а также допустимость режимов изменяемых портов.</p>
+     *
+     * <p>Создаёт внутреннее предметное хранилище
+     * и маршрутизацию на основе одного неизменяемого
+     * набора определений предметных слотов.</p>
+     *
+     * <p>Создаёт политику портов и соответствующую
+     * ей конфигурацию через {@link ItemPortPolicyFactory}.
+     * Для фиксированной конфигурации изменяемое
+     * состояние портов отсутствует.</p>
+     *
+     * <p>Для каждого объявленного предметного порта
+     * создаётся один постоянный логический обработчик,
+     * использующий общее предметное хранилище,
+     * маршрутизацию и политику портов.</p>
+     *
+     * <p>Конструктор не открывает runtime,
+     * не создаёт физические привязки,
+     * не обращается к миру и не вызывает
+     * переданные предикаты или callbacks.</p>
+     *
+     * @param context                 общий контекст
+     *                                жизненного цикла механизма
+     * @param slotDefinitions         определения внутренних
+     *                                предметных слотов
+     * @param portRules               правила предметных портов
+     * @param portTopology            физическая топология
+     *                                предметных портов
+     * @param routes                  маршруты предметных портов
+     * @param structureReady          источник текущей готовности
+     *                                структуры механизма
+     * @param portPhysicallyAvailable предикат физической
+     *                                доступности локальной точки порта
+     * @param endpointPresent         предикат физической принадлежности
+     *                                мировой точки механизму
+     * @param onConfigurationChanged  callback фактического изменения
+     *                                режима предметного порта
+     * @throws NullPointerException     если обязательная зависимость
+     *                                  равна {@code null}
+     * @throws IllegalArgumentException если правила, топология,
+     *                                  определения слотов или маршруты
+     *                                  не соответствуют требованиям
+     *                                  предметной подсистемы
+     */
     public ItemRuntimeParticipant(
         @NonNull MachineRuntimeContext context,
         @NonNull List<ItemSlotDefinition> slotDefinitions,
@@ -149,17 +252,559 @@ public final class ItemRuntimeParticipant implements MachineRuntimeParticipant {
         this.portHandlers = this.createItemPortHandlers();
     }
 
+    /**
+     * {@inheritDoc}
+     *
+     * <p>Переводит предметную подсистему
+     * во внутренне подготовленное состояние
+     * и формирует актуальный снимок
+     * предоставляемых предметных портов.</p>
+     *
+     * <p>Передаёт позиции появившихся или изменившихся
+     * предоставляемых портов общему сборщику
+     * инвалидаций capabilities.</p>
+     *
+     * <p>Не разрешает внешний доступ самостоятельно.
+     * Внешняя готовность определяется общим
+     * состоянием жизненного цикла механизма.</p>
+     *
+     * <p>Не создаёт физические привязки
+     * и не публикует инвалидации непосредственно
+     * в мир.</p>
+     *
+     * @throws NullPointerException если сборщик
+     *                              позиций равен {@code null}
+     */
+    @Override
+    public void open(
+        @NonNull Consumer<BlockPos> capabilityChanges
+    )
+    {
+        Objects.requireNonNull(capabilityChanges, "capabilityChanges cannot be null");
+
+        this.runtimePrepared = true;
+        this.synchronizeExposedItemPorts(Collections.emptySet(), capabilityChanges);
+    }
+
+    /**
+     * {@inheritDoc}
+     *
+     * <p>Отзывает физические привязки, мировые точки
+     * которых изменились после обновления
+     * ориентации механизма.</p>
+     *
+     * <p>Привязки с неизменившейся геометрией
+     * сохраняются независимо от текущего
+     * режима и доступности соответствующих портов.</p>
+     *
+     * <p>После отзыва изменившихся привязок
+     * согласует снимок предоставляемых портов
+     * и передаёт затронутые мировые позиции
+     * общему сборщику инвалидаций.</p>
+     *
+     * <p>Актуальная ориентация получается
+     * через общий контекст механизма.
+     * Состояние блока владельца к моменту
+     * вызова уже должно быть обновлено.</p>
+     *
+     * <p>Не изменяет содержимое хранилища,
+     * конфигурацию портов, логические обработчики
+     * и состояние внутренней подготовки участника.</p>
+     *
+     * @throws NullPointerException если любой обязательный
+     *                              аргумент равен {@code null}
+     */
+    @Override
+    public void onFacingChanged(
+        @NonNull Direction previousFacing,
+        @NonNull Direction currentFacing,
+        @NonNull Consumer<BlockPos> capabilityChanges
+    )
+    {
+        Objects.requireNonNull(previousFacing, "previousFacing cannot be null");
+        Objects.requireNonNull(currentFacing, "currentFacing cannot be null");
+        Objects.requireNonNull(capabilityChanges, "capabilityChanges cannot be null");
+
+        this.revokeMovedItemEndpointBindings();
+        this.synchronizeExposedItemPorts(Collections.emptySet(), capabilityChanges);
+    }
+
+    /**
+     * {@inheritDoc}
+     *
+     * <p>Снимает состояние внутренней готовности
+     * предметной подсистемы до начала очистки
+     * её временной инфраструктуры.</p>
+     *
+     * <p>Передаёт общему сборщику позиции ранее
+     * предоставляемых предметных портов,
+     * отзывает все зарегистрированные физические
+     * привязки и очищает снимок предоставления.</p>
+     *
+     * <p>Ошибки при передаче отдельных позиций
+     * не препятствуют обработке остальных
+     * предоставляемых портов и завершению
+     * очистки участника.</p>
+     *
+     * <p>Накопленные исключения пробрасываются
+     * после завершения необходимых операций.
+     * Первичное исключение сохраняется,
+     * последующие присоединяются как подавленные.</p>
+     *
+     * <p>Содержимое предметного хранилища,
+     * конфигурация портов и постоянные логические
+     * обработчики сохраняются.</p>
+     *
+     * <p>Ранее выданные физические обработчики
+     * не восстанавливают действительность
+     * после повторного открытия участника.</p>
+     *
+     * @throws NullPointerException если сборщик
+     *                              позиций равен {@code null}
+     */
+    @Override
+    public void close(
+        @NonNull Consumer<BlockPos> capabilityChanges
+    )
+    {
+        Objects.requireNonNull(capabilityChanges, "capabilityChanges cannot be null");
+
+        this.runtimePrepared = false;
+
+        Throwable failure = null;
+
+        for (ItemPortId portId : this.portRules.portIds()) {
+            WorldPortPoint point = this.exposedPorts.get(portId);
+
+            try {
+                if (point != null) {
+                    capabilityChanges.accept(point.worldPos());
+                }
+            } catch (RuntimeException | Error exception) {
+                failure = accumulateFailure(failure, exception);
+            }
+        }
+
+        this.endpointBindings.clear();
+        this.exposedPorts = Map.of();
+
+        throwIfFailed(failure);
+    }
+
+    /**
+     * Возвращает внутреннее предметное
+     * хранилище механизма.
+     *
+     * <p>Предназначен для доверенного внутреннего
+     * доступа со стороны владельца, производственных
+     * операций, меню и механизмов сохранения
+     * и восстановления содержимого.</p>
+     *
+     * <p>Не выполняет проверку готовности runtime,
+     * режима или физической доступности портов.</p>
+     *
+     * <p>Возвращаемое хранилище не предназначено
+     * для непосредственного предоставления
+     * внешним потребителям через capability.</p>
+     *
+     * @return внутреннее предметное хранилище
+     */
+    public @NonNull MachineItemStorage getStorage() {
+        return this.storage;
+    }
+
+    /**
+     * Возвращает текущий эффективный режим
+     * указанного предметного порта.
+     *
+     * <p>Получает режим через политику портов
+     * независимо от готовности runtime
+     * и физической доступности порта.</p>
+     *
+     * <p>Для неизвестного идентификатора
+     * возвращается {@link ItemPortMode#DISABLED}.</p>
+     *
+     * @param portId идентификатор предметного порта
+     * @return текущий эффективный режим порта
+     * @throws NullPointerException если идентификатор
+     *                              равен {@code null}
+     */
+    public @NonNull ItemPortMode getPortMode(
+        @NonNull ItemPortId portId
+    )
+    {
+        Objects.requireNonNull(portId, "portId cannot be null");
+        return this.portPolicy.getMode(portId);
+    }
+
+    /**
+     * Возвращает внешний предметный обработчик
+     * для указанной стороны опорного блока механизма.
+     *
+     * <p>Использует актуальную опорную мировую позицию,
+     * полученную через общий контекст механизма,
+     * и делегирует поиск физической точки
+     * методу {@link #getHandlerAt(BlockPos, Direction)}.</p>
+     *
+     * <p>Не предоставляет внутреннее предметное
+     * хранилище или логический обработчик
+     * непосредственно.</p>
+     *
+     * @param side внешняя сторона подключения
+     *             или {@code null}
+     * @return внешний предметный обработчик
+     * либо {@code null}, если соответствующий
+     * порт не предоставляется
+     */
+    public @Nullable ResourceHandler<ItemResource> getHandlerForSide(
+        @Nullable Direction side
+    )
+    {
+        return this.getHandlerAt(this.context.origin().get(), side);
+    }
+
+    /**
+     * Возвращает внешний предметный обработчик
+     * для указанной мировой физической точки.
+     *
+     * <p>Внешний доступ допускается только
+     * при полной готовности предметной подсистемы
+     * и общего runtime механизма.</p>
+     *
+     * <p>Определяет логический идентификатор порта
+     * через физическую топологию с учётом
+     * актуальной опорной позиции и ориентации
+     * механизма.</p>
+     *
+     * <p>Проверяет живое предоставление найденного
+     * порта через его политику. При отсутствии
+     * допуска возвращает {@code null}.</p>
+     *
+     * <p>При успешном поиске переиспользует
+     * существующую физическую привязку
+     * с совпадающей мировой точкой либо создаёт
+     * новую физическую привязку.</p>
+     *
+     * <p>Действительность возвращённого обработчика
+     * дополнительно проверяется при обращении
+     * к нему. Создание физической привязки
+     * самостоятельно не инвалидирует capabilities.</p>
+     *
+     * @param worldPos мировая позиция блока порта
+     * @param side     внешняя сторона подключения
+     *                 или {@code null}
+     * @return внешний предметный обработчик
+     * либо {@code null}, если порт
+     * не предоставляется
+     * @throws NullPointerException  если мировая позиция
+     *                               равна {@code null}
+     * @throws IllegalStateException если для предоставляемого
+     *                               порта отсутствует ожидаемый
+     *                               логический обработчик
+     */
+    public @Nullable ResourceHandler<ItemResource> getHandlerAt(
+        @NonNull BlockPos worldPos,
+        @Nullable Direction side
+    )
+    {
+        Objects.requireNonNull(worldPos, "worldPos cannot be null");
+
+        if (!this.isRuntimeReady()) {
+            return null;
+        }
+
+        if (side == null) {
+            return null;
+        }
+
+        Optional<ItemPortId> portIdOptional = this.portTopology.findPort(
+            worldPos,
+            side,
+            this.context.origin().get(),
+            this.context.facing().get()
+        );
+
+        if (portIdOptional.isEmpty()) {
+            return null;
+        }
+
+        ItemPortId portId = portIdOptional.get();
+
+        if (!isItemPortExposed(portId)) {
+            return null;
+        }
+
+        WorldPortPoint point = new WorldPortPoint(worldPos, side);
+
+        return this.getOrCreateItemEndpointHandler(portId, point);
+    }
+
+    /**
+     * Запрашивает изменение режима
+     * указанного предметного порта.
+     *
+     * <p>Изменение допускается только при полной
+     * готовности runtime и наличии изменяемой
+     * конфигурации предметных портов.</p>
+     *
+     * <p>Проверка допустимости нового режима
+     * и определение фактического изменения
+     * делегируются конфигурации портов.</p>
+     *
+     * <p>При фактическом изменении режима
+     * конфигурация вызывает зарегистрированный
+     * callback предметного участника.</p>
+     *
+     * <p>Не отзывает физические привязки
+     * непосредственно и не изменяет содержимое
+     * предметного хранилища.</p>
+     *
+     * @param portId  идентификатор предметного порта
+     * @param newMode запрашиваемый новый режим
+     * @return {@code true}, если режим порта
+     * был фактически изменён;
+     * {@code false} при отсутствии допуска,
+     * недопустимом режиме или отсутствии изменений
+     * @throws NullPointerException если любой обязательный
+     *                              аргумент равен {@code null}
+     */
+    public boolean changePortMode(@NonNull ItemPortId portId, @NonNull ItemPortMode newMode) {
+        Objects.requireNonNull(portId, "portId cannot be null");
+        Objects.requireNonNull(newMode, "newMode cannot be null");
+
+        if (!isRuntimeReady()) {
+            return false;
+        }
+
+        if (this.portConfiguration == null) {
+            return false;
+        }
+
+        return this.portConfiguration.changeMode(portId, newMode, this.portPolicy);
+    }
+
+    /**
+     * Обрабатывает изменение готовности структуры
+     * механизма или физической доступности
+     * его предметных портов.
+     *
+     * <p>При готовом runtime согласует актуальный
+     * снимок предоставляемых портов и передаёт
+     * затронутые мировые позиции общему
+     * механизму инвалидации capabilities.</p>
+     *
+     * <p>При отсутствии готовности runtime
+     * не выполняет дополнительных действий.</p>
+     *
+     * <p>Не изменяет конфигурацию портов,
+     * не отмечает постоянное состояние изменённым
+     * и не отзывает существующие физические
+     * привязки непосредственно.</p>
+     */
+    public void onPortAvailabilityChanged() {
+        if (!isRuntimeReady()) {
+            return;
+        }
+        this.synchronizeExposedItemPorts(Collections.emptySet());
+    }
+
+    /**
+     * Обрабатывает явную замену физической
+     * точки указанного предметного порта.
+     *
+     * <p>При готовом runtime удаляет зарегистрированную
+     * физическую привязку известного порта
+     * независимо от его текущего режима
+     * и совпадения мировой геометрии.</p>
+     *
+     * <p>Удалённая привязка необратимо теряет
+     * действительность. При последующей выдаче
+     * обработчика создаётся новая привязка.</p>
+     *
+     * <p>Ранее предоставляемая мировая позиция
+     * дополнительно включается в набор позиций
+     * для инвалидации, даже если итоговая
+     * геометрия порта не изменилась.</p>
+     *
+     * <p>Для неизвестного порта или при отсутствии
+     * готовности runtime не выполняет
+     * дополнительных действий.</p>
+     *
+     * @param portId идентификатор заменённого порта
+     * @throws NullPointerException если идентификатор
+     *                              равен {@code null}
+     */
+    public void onPortEndpointChanged(
+        @NonNull ItemPortId portId
+    )
+    {
+        Objects.requireNonNull(portId, "portId cannot be null");
+
+        if (!this.isRuntimeReady()) {
+            return;
+        }
+
+        if (!this.portRules.portIds().contains(portId)) {
+            return;
+        }
+
+        this.endpointBindings.remove(portId);
+
+        WorldPortPoint previousPoint = this.exposedPorts.get(portId);
+        Set<BlockPos> additionalPositions = previousPoint == null ? Collections.emptySet() : Set.of(
+            previousPoint.worldPos());
+
+        this.synchronizeExposedItemPorts(additionalPositions);
+    }
+
+    /**
+     * Проверяет полную готовность предметной
+     * подсистемы к внешнему доступу.
+     *
+     * <p>Требует внутренней готовности участника,
+     * наличия серверного контекста и открытого
+     * состояния общего runtime механизма.</p>
+     *
+     * <p>Используется для внешней выдачи обработчиков,
+     * проверки действительности физических привязок,
+     * изменения конфигурации и обработки
+     * обычных событий предметной подсистемы.</p>
+     *
+     * @return {@code true}, если внешний доступ
+     * к предметной подсистеме разрешён
+     */
+    private boolean isRuntimeReady() {
+        return this.isRuntimePrepared() && this.context.runtimeOpen().getAsBoolean();
+    }
+
+    /**
+     * Проверяет внутреннюю готовность
+     * предметной подсистемы механизма.
+     *
+     * <p>Требует установленного состояния подготовки
+     * участника и наличия серверного контекста.</p>
+     *
+     * <p>Не требует открытого состояния
+     * общего runtime механизма, позволяя
+     * согласовывать предоставляемые порты
+     * во время открытия и поворота.</p>
+     *
+     * @return {@code true}, если предметная
+     * подсистема внутренне подготовлена
+     */
     private boolean isRuntimePrepared() {
         return this.runtimePrepared && this.context.serverContext().getAsBoolean();
     }
 
+    /**
+     * Проверяет необходимость предоставления
+     * указанного предметного порта
+     * внешним потребителям.
+     *
+     * <p>Порт предоставляется, если его текущая
+     * политика разрешает хотя бы одну операцию:
+     * вставку или извлечение предметов.</p>
+     *
+     * <p>Проверка учитывает актуальный режим
+     * и доступность порта через его политику,
+     * но не зависит от содержимого предметного
+     * хранилища или наличия физической привязки.</p>
+     *
+     * @param portId идентификатор предметного порта
+     * @return {@code true}, если порт должен
+     * предоставляться внешним потребителям
+     */
+    private boolean isItemPortExposed(
+        @NonNull ItemPortId portId
+    )
+    {
+        return this.portPolicy.allowsInsert(portId) || this.portPolicy.allowsExtract(portId);
+    }
+
+    /**
+     * Проверяет актуальность конкретной физической
+     * привязки предметного порта.
+     *
+     * <p>Требует полной готовности runtime,
+     * сохранения идентичности зарегистрированной
+     * привязки и присутствия владельца механизма.</p>
+     *
+     * <p>Проверяет соответствие сохранённой мировой
+     * точки актуальной физической топологии,
+     * а также принадлежность точки подключения
+     * механизму через переданный предикат.</p>
+     *
+     * <p>Идентичность привязки проверяется
+     * по ссылке на объект, а мировая точка
+     * сравнивается по значению.</p>
+     *
+     * <p>Не проверяет текущий режим порта,
+     * готовность структуры и физическую
+     * доступность логического порта.
+     * Эти проверки относятся к политике портов.</p>
+     *
+     * <p>Не изменяет зарегистрированные привязки
+     * и не выполняет принудительную загрузку
+     * мировых чанков.</p>
+     *
+     * @param binding проверяемая физическая привязка
+     * @return {@code true}, если привязка
+     * остаётся действительной
+     * @throws NullPointerException если привязка
+     *                              равна {@code null}
+     */
     private boolean isItemEndpointValid(
         @NonNull ItemEndpointBinding binding
     )
     {
-        return false;
+        Objects.requireNonNull(binding, "binding cannot be null");
+
+        if (!this.isRuntimeReady()) {
+            return false;
+        }
+
+        if (this.endpointBindings.get(binding.portId) != binding) {
+            return false;
+        }
+
+        if (!this.context.ownerPresent().getAsBoolean()) {
+            return false;
+        }
+
+        Optional<WorldPortPoint> point = this.resolvePort(binding.portId);
+        if (point.isEmpty() || !point.get().equals(binding.worldPoint)) {
+            return false;
+        }
+
+        return this.endpointPresent.test(binding.portId, binding.worldPoint);
     }
 
+    /**
+     * Проверяет текущую доступность логического
+     * предметного порта механизма.
+     *
+     * <p>Требует внутренней готовности предметной
+     * подсистемы и готовности структуры механизма.</p>
+     *
+     * <p>Находит соответствующую локальную
+     * физическую точку в топологии и проверяет
+     * её доступность через переданный предикат.</p>
+     *
+     * <p>Не проверяет текущий режим порта,
+     * наличие физической привязки и состояние
+     * предметного хранилища.</p>
+     *
+     * <p>Не требует открытого состояния
+     * общего runtime, позволяя формировать
+     * снимок предоставления во время открытия
+     * и согласования поворота механизма.</p>
+     *
+     * @param portId идентификатор предметного порта
+     * @return {@code true}, если логический порт
+     * доступен в текущем состоянии механизма
+     * @throws NullPointerException если идентификатор
+     *                              равен {@code null}
+     */
     private boolean isItemPortAvailable(
         @NonNull ItemPortId portId
     )
@@ -180,6 +825,56 @@ public final class ItemRuntimeParticipant implements MachineRuntimeParticipant {
         return point.filter(this.portPhysicallyAvailable).isPresent();
     }
 
+    /**
+     * Определяет актуальную мировую физическую
+     * точку указанного предметного порта.
+     *
+     * <p>Делегирует преобразование локальной
+     * геометрии физической топологии,
+     * используя актуальную опорную позицию
+     * и ориентацию механизма.</p>
+     *
+     * <p>Не кэширует результат преобразования
+     * и не проверяет готовность runtime,
+     * режим или доступность порта.</p>
+     *
+     * @param portId идентификатор предметного порта
+     * @return актуальная мировая точка порта
+     * либо {@link Optional#empty()},
+     * если идентификатор отсутствует
+     * в физической топологии
+     */
+    private @NonNull Optional<WorldPortPoint> resolvePort(
+        @NonNull ItemPortId portId
+    )
+    {
+        return this.portTopology.resolvePort(
+            portId,
+            this.context.origin().get(),
+            this.context.facing().get()
+        );
+    }
+
+    /**
+     * Создаёт постоянные логические обработчики
+     * всех объявленных предметных портов механизма.
+     *
+     * <p>Для каждого идентификатора из правил
+     * портов создаёт отдельный логический обработчик,
+     * использующий общую политику, маршрутизацию
+     * и предметное хранилище участника.</p>
+     *
+     * <p>Возвращаемая карта является неизменяемой.
+     * При отсутствии объявленных портов
+     * возвращается пустая карта.</p>
+     *
+     * <p>Не создаёт физические привязки,
+     * не проверяет доступность портов
+     * и не выполняет предметные операции.</p>
+     *
+     * @return неизменяемая карта логических
+     * обработчиков предметных портов
+     */
     private @NonNull @Unmodifiable Map<ItemPortId, ItemPortHandler> createItemPortHandlers() {
         Map<ItemPortId, ItemPortHandler> handlers = new HashMap<>();
 
@@ -193,14 +888,367 @@ public final class ItemRuntimeParticipant implements MachineRuntimeParticipant {
         return Map.copyOf(handlers);
     }
 
+    /**
+     * Формирует актуальный снимок предоставляемых
+     * предметных портов механизма.
+     *
+     * <p>При отсутствии внутренней готовности
+     * предметной подсистемы возвращает пустую
+     * неизменяемую карту.</p>
+     *
+     * <p>Перебирает объявленные предметные порты,
+     * проверяет их живое предоставление и определяет
+     * актуальные мировые точки подключения.</p>
+     *
+     * <p>Отсутствие мировой точки для предоставляемого
+     * порта рассматривается как нарушение
+     * инварианта предметной подсистемы.</p>
+     *
+     * <p>Снимок не зависит от наличия зарегистрированных
+     * физических привязок и текущего содержимого
+     * предметного хранилища.</p>
+     *
+     * <p>Не изменяет сохранённый снимок,
+     * не создаёт физические привязки
+     * и не инвалидирует capabilities.</p>
+     *
+     * @return неизменяемая карта предоставляемых
+     * портов и их актуальных мировых точек
+     * @throws IllegalStateException если для предоставляемого
+     *                               порта невозможно определить
+     *                               мировую точку подключения
+     */
+    private @NonNull @Unmodifiable Map<ItemPortId, WorldPortPoint> collectExposedItemPorts() {
+        if (!this.isRuntimePrepared()) {
+            return Collections.emptyMap();
+        }
+
+        Map<ItemPortId, WorldPortPoint> points = new HashMap<>();
+        for (ItemPortId portId : this.portRules.portIds()) {
+            if (!this.isItemPortExposed(portId)) {
+                continue;
+            }
+
+            WorldPortPoint worldPoint =
+                this.resolvePort(portId).orElseThrow(() -> new IllegalStateException(
+                    "Unable to resolve world point for item port: " + portId));
+
+            points.put(portId, worldPoint);
+        }
+
+        return Map.copyOf(points);
+    }
+
+    /**
+     * Определяет мировые позиции предметных портов,
+     * затронутые изменением снимка предоставления.
+     *
+     * <p>Сравнивает предыдущие и текущие мировые
+     * точки каждого объявленного предметного порта
+     * по их значениям.</p>
+     *
+     * <p>Учитывает появление, исчезновение,
+     * перемещение порта и изменение направления
+     * его внешней грани.</p>
+     *
+     * <p>При изменении мировой точки добавляет
+     * предыдущую и текущую позиции, если
+     * соответствующие точки присутствуют.</p>
+     *
+     * <p>Повторяющиеся мировые позиции исключаются.
+     * Изменение грани на том же блоке приводит
+     * к добавлению одной позиции.</p>
+     *
+     * <p>Не изменяет переданные снимки
+     * и не выполняет инвалидацию самостоятельно.</p>
+     *
+     * @param previous предыдущий снимок
+     *                 предоставляемых портов
+     * @param current  актуальный снимок
+     *                 предоставляемых портов
+     * @return неизменяемое множество затронутых
+     * мировых позиций
+     * @throws NullPointerException если любой аргумент
+     *                              равен {@code null}
+     */
+    private @NonNull @Unmodifiable Set<BlockPos> collectChangedItemPortPositions(
+        @NonNull Map<ItemPortId, WorldPortPoint> previous,
+        @NonNull Map<ItemPortId, WorldPortPoint> current
+    )
+    {
+        Objects.requireNonNull(previous, "previous cannot be null");
+        Objects.requireNonNull(current, "current cannot be null");
+
+        Set<BlockPos> changedPositions = new LinkedHashSet<>();
+
+        for (ItemPortId portId : this.portRules.portIds()) {
+            WorldPortPoint previousPoint = previous.get(portId);
+            WorldPortPoint currentPoint = current.get(portId);
+
+            if (Objects.equals(previousPoint, currentPoint)) {
+                continue;
+            }
+
+            if (previousPoint != null) {
+                changedPositions.add(previousPoint.worldPos());
+            }
+
+            if (currentPoint != null) {
+                changedPositions.add(currentPoint.worldPos());
+            }
+        }
+
+        return Collections.unmodifiableSet(changedPositions);
+    }
+
+    /**
+     * Возвращает существующий или создаёт
+     * новый физический обработчик указанного
+     * предметного порта.
+     *
+     * <p>Переиспользует зарегистрированную привязку,
+     * если её мировая точка совпадает
+     * с переданной точкой подключения.</p>
+     *
+     * <p>При отсутствии соответствующей привязки
+     * получает постоянный логический обработчик
+     * порта и создаёт новую физическую привязку.</p>
+     *
+     * <p>Замена записи в карте зарегистрированных
+     * привязок необратимо отзывает ранее
+     * связанный с ней физический обработчик.</p>
+     *
+     * <p>Не проверяет режим или доступность порта.
+     * Не изменяет снимок предоставления
+     * и не инвалидирует capabilities.</p>
+     *
+     * @param portId     идентификатор предметного порта
+     * @param worldPoint актуальная мировая точка
+     *                   физического подключения
+     * @return физический обработчик предметного порта
+     * @throws NullPointerException  если любой обязательный
+     *                               аргумент равен {@code null}
+     * @throws IllegalStateException если отсутствует ожидаемый
+     *                               логический обработчик порта
+     */
+    private @NonNull ItemEndpointHandler getOrCreateItemEndpointHandler(
+        @NonNull ItemPortId portId,
+        @NonNull WorldPortPoint worldPoint
+    )
+    {
+        Objects.requireNonNull(portId, "portId cannot be null");
+        Objects.requireNonNull(worldPoint, "worldPoint cannot be null");
+
+        ItemEndpointBinding binding = this.endpointBindings.get(portId);
+        if (binding != null && binding.worldPoint.equals(worldPoint)) {
+            return binding.handler;
+        }
+
+        ItemPortHandler handler = this.portHandlers.get(portId);
+        if (handler == null) {
+            throw new IllegalStateException("Item port handler is missing for port: " + portId);
+        }
+
+        ItemEndpointBinding newBinding = new ItemEndpointBinding(portId, worldPoint, handler);
+        this.endpointBindings.put(portId, newBinding);
+
+        return newBinding.handler;
+    }
+
+    /**
+     * Согласует сохранённый снимок предоставляемых
+     * предметных портов с актуальным состоянием
+     * предметной подсистемы.
+     *
+     * <p>При отсутствии внутренней готовности
+     * участника не выполняет согласование.</p>
+     *
+     * <p>Формирует новый снимок предоставления,
+     * определяет изменившиеся мировые позиции
+     * и объединяет их с дополнительными позициями,
+     * требующими инвалидации.</p>
+     *
+     * <p>Передаёт каждую затронутую позицию
+     * указанному сборщику и после успешного
+     * сбора сохраняет новый снимок.</p>
+     *
+     * <p>При ошибке вычисления снимка или сбора
+     * позиций ранее сохранённый снимок
+     * не заменяется.</p>
+     *
+     * <p>Не публикует инвалидации непосредственно
+     * в мир и не отзывает физические привязки.</p>
+     *
+     * @param additionalPositions дополнительные мировые
+     *                            позиции для инвалидации
+     * @param capabilityChanges   сборщик затронутых
+     *                            мировых позиций
+     * @throws NullPointerException если любой обязательный
+     *                              аргумент равен {@code null}
+     */
+    private void synchronizeExposedItemPorts(
+        @NonNull Set<BlockPos> additionalPositions,
+        @NonNull Consumer<BlockPos> capabilityChanges
+    )
+    {
+        Objects.requireNonNull(additionalPositions, "additionalPositions cannot be null");
+        Objects.requireNonNull(capabilityChanges, "capabilityChanges cannot be null");
+
+        if (!isRuntimePrepared()) {
+            return;
+        }
+
+        Map<ItemPortId, WorldPortPoint> current = this.collectExposedItemPorts();
+        Set<BlockPos> positions =
+            new LinkedHashSet<>(this.collectChangedItemPortPositions(this.exposedPorts, current));
+
+        positions.addAll(additionalPositions);
+        positions.forEach(capabilityChanges);
+
+        this.exposedPorts = current;
+    }
+
+    /**
+     * Согласует предоставляемые предметные порты
+     * при обработке обычного события
+     * предметной подсистемы.
+     *
+     * <p>Использует локальный сборщик мировых
+     * позиций и сохраняет их в неизменяемом
+     * представлении с исключением повторений.</p>
+     *
+     * <p>После успешного согласования передаёт
+     * собранные позиции общему механизму
+     * инвалидации capabilities через контекст
+     * жизненного цикла механизма.</p>
+     *
+     * <p>Новый снимок предоставления сохраняется
+     * до публикации инвалидаций. При ошибке
+     * публикации успешно вычисленный снимок
+     * не откатывается.</p>
+     *
+     * <p>Не выполняет автоматических повторных
+     * попыток согласования или публикации.</p>
+     *
+     * @param additionalPositions дополнительные мировые
+     *                            позиции для инвалидации
+     * @throws NullPointerException если множество
+     *                              позиций равно {@code null}
+     */
+    private void synchronizeExposedItemPorts(
+        @NonNull Set<BlockPos> additionalPositions
+    )
+    {
+        Objects.requireNonNull(additionalPositions, "additionalPositions cannot be null");
+        Set<BlockPos> positions = new LinkedHashSet<>();
+
+        this.synchronizeExposedItemPorts(
+            additionalPositions,
+            pos -> positions.add(pos.immutable())
+        );
+
+        this.context.capabilityInvalidator().accept(positions);
+    }
+
+    /**
+     * Отзывает зарегистрированные физические
+     * привязки предметных портов, мировые точки
+     * которых больше не соответствуют
+     * актуальной физической топологии.
+     *
+     * <p>Для каждой зарегистрированной привязки
+     * вычисляет текущую мировую точку
+     * соответствующего логического порта.</p>
+     *
+     * <p>Удаляет привязку при отсутствии
+     * актуальной точки или несовпадении
+     * её позиции и внешней грани
+     * с сохранённой мировой точкой.</p>
+     *
+     * <p>Привязки с неизменившейся геометрией
+     * сохраняются. Режим и доступность
+     * соответствующих портов не учитываются.</p>
+     *
+     * <p>Удаление привязки необратимо отзывает
+     * связанный с ней внешний обработчик.</p>
+     *
+     * <p>Не изменяет снимок предоставления
+     * и не публикует инвалидации самостоятельно.</p>
+     */
+    private void revokeMovedItemEndpointBindings() {
+        this.endpointBindings.entrySet().removeIf(entry -> {
+            ItemPortId portId = entry.getKey();
+            ItemEndpointBinding binding = entry.getValue();
+
+            Optional<WorldPortPoint> currentPoint = this.resolvePort(portId);
+
+            return currentPoint.filter(binding.worldPoint::equals).isEmpty();
+        });
+    }
+
+    /**
+     * Обрабатывает подтверждённое изменение
+     * содержимого внутреннего предметного хранилища.
+     *
+     * <p>Отмечает постоянное состояние механизма
+     * изменённым через общий контекст
+     * жизненного цикла.</p>
+     *
+     * <p>Для транзакционных операций вызывается
+     * хранилищем после подтверждения изменения
+     * корневой транзакцией.</p>
+     *
+     * <p>Не вызывается при тихом восстановлении
+     * сохранённого содержимого или откате транзакции.</p>
+     *
+     * <p>Не согласует предоставляемые порты,
+     * не изменяет физические привязки
+     * и не инвалидирует capabilities.</p>
+     */
     private void handleItemChanged() {
         this.context.markDirty().run();
     }
 
+    /**
+     * Обрабатывает фактическое изменение
+     * конфигурации предметного порта.
+     *
+     * <p>Сначала отмечает постоянное состояние
+     * механизма изменённым, затем согласует
+     * предоставляемые предметные порты
+     * и публикует необходимые инвалидации.</p>
+     *
+     * <p>После успешного согласования вызывает
+     * адресный callback владельца, передавая
+     * идентификатор изменившегося порта.</p>
+     *
+     * <p>Обычное изменение режима не приводит
+     * к непосредственному отзыву физической
+     * привязки соответствующего порта.</p>
+     *
+     * <p>Исключения при выполнении операций
+     * не подавляются. Уже записанное изменение
+     * конфигурации автоматически не откатывается.</p>
+     *
+     * <p>При ошибке согласования или публикации
+     * последующий callback владельца
+     * не вызывается.</p>
+     *
+     * @param portId идентификатор предметного порта,
+     *               режим которого был изменён
+     * @throws NullPointerException если идентификатор
+     *                              равен {@code null}
+     */
     private void handleItemPortConfigurationChanged(
         @NonNull ItemPortId portId
     )
-    {}
+    {
+        Objects.requireNonNull(portId, "portId cannot be null");
+
+        this.context.markDirty().run();
+        this.synchronizeExposedItemPorts(Collections.emptySet());
+        this.onConfigurationChanged.accept(portId);
+    }
 
     /**
      * Проверяет соответствие логических идентификаторов
@@ -267,6 +1315,74 @@ public final class ItemRuntimeParticipant implements MachineRuntimeParticipant {
                 throw new IllegalArgumentException(
                     "Configurable item port must allow DISABLED mode: " + portId.value());
             }
+        }
+    }
+
+    /**
+     * Накапливает исключения, сохраняя исходное
+     * первичное исключение.
+     *
+     * <p>При отсутствии первичного исключения возвращает
+     * новое исключение. В противном случае присоединяет
+     * новое исключение к первичному как подавленное.</p>
+     *
+     * <p>Не допускает присоединения исключения
+     * к самому себе.</p>
+     *
+     * @param primary ранее накопленное первичное
+     *                исключение или {@code null}
+     * @param failure новое возникшее исключение
+     * @return первичное исключение
+     */
+    private static @NonNull Throwable accumulateFailure(
+        @Nullable Throwable primary,
+        @NonNull Throwable failure
+    )
+    {
+        if (primary == null) {
+            return failure;
+        }
+
+        if (primary == failure) {
+            return primary;
+        }
+
+        primary.addSuppressed(failure);
+        return primary;
+    }
+
+    /**
+     * Пробрасывает накопленное исключение после завершения
+     * необходимых операций обработки или очистки.
+     *
+     * <p>Сохраняет исходный экземпляр непроверяемого
+     * исключения, включая его причину, стек вызовов
+     * и подавленные исключения.</p>
+     *
+     * <p>При отсутствии накопленного исключения
+     * завершает выполнение без дополнительных действий.</p>
+     *
+     * @param failure накопленное исключение или {@code null}
+     * @throws RuntimeException      накопленное исключение
+     *                               соответствующего типа
+     * @throws Error                 накопленная ошибка
+     * @throws IllegalStateException если накоплено
+     *                               неожиданное проверяемое
+     *                               исключение
+     */
+    private static void throwIfFailed(
+        @Nullable Throwable failure
+    )
+    {
+        switch (failure) {
+            case null -> {
+            }
+            case RuntimeException runtimeException -> throw runtimeException;
+            case Error error -> throw error;
+            default -> throw new IllegalStateException(
+                "Unexpected checked exception during machine runtime operation",
+                failure
+            );
         }
     }
 }
