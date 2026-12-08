@@ -149,29 +149,31 @@ Generator сохраняет `redstone_control_mode` и `generation_process` д�
 
 ## Сохранение предметного контура
 
-Целевой контракт CoalGeneratorBlockEntity, реализация впереди. Каждый уровень BE вызывает super.saveAdditional/loadAdditional и отвечает за собственное состояние. FE и генераторные форматы не меняются. Coal владеет ItemRuntimeParticipant: участник сохраняет/восстанавливает item_ports, Coal выбирает ключ и делегирует содержимое хранилищу через getStorage().
+Общий контракт ItemRuntimeParticipant, реализация сериализации впереди. Каждый уровень BE вызывает super.saveAdditional/loadAdditional и отвечает за собственное состояние; владелец делегирует сохранение и восстановление всего предметного контура через itemParticipant.save(output) / itemParticipant.load(input). Участник владеет ключами item_storage и item_ports, хранилище — кодеком содержимого. FE и генераторные форматы не меняются.
 
 | Ключ | Формат |
 |---|---|
 | item_ports | CompoundTag: строковый portId.value() → StringTag mode.name() |
-| fuel_inventory | CompoundTag стандартной сериализации MachineItemStorage |
-| fuel_inventory.stacks | Позиционный список ItemStack через унаследованный codec NeoForge (ItemStack.OPTIONAL_CODEC); пустые слоты сохраняются |
+| item_storage | CompoundTag стандартной сериализации MachineItemStorage |
+| item_storage.stacks | Позиционный список ItemStack через унаследованный codec NeoForge (ItemStack.OPTIONAL_CODEC); пустые слоты сохраняются |
 
 ```java
 // ItemRuntimeParticipant
+private static final String ITEM_STORAGE_KEY = "item_storage";
 private static final String ITEM_PORTS_KEY = "item_ports";
-public void savePorts(@NonNull ValueOutput output);
-public void loadPorts(@NonNull ValueInput input);
-
-// CoalGeneratorBlockEntity
-private static final String FUEL_INVENTORY_KEY = "fuel_inventory";
-private void saveFuelInventory(@NonNull ValueOutput output);
-private void loadFuelInventory(@NonNull ValueInput input);
+public void save(@NonNull ValueOutput output);
+public void load(@NonNull ValueInput input);
+private void saveItemStorage(@NonNull ValueOutput output);
+private void loadItemStorage(@NonNull ValueInput input);
+private void saveItemPorts(@NonNull ValueOutput output);
+private void loadItemPorts(@NonNull ValueInput input);
 ```
+
+Публичные save/load проверяют обязательный аргумент на null, затем последовательно делегируют содержимое и режимы соответствующим приватным методам. Секции не зависят друг от друга при ожидаемых ошибках данных. FIXED сохраняет содержимое на общих основаниях. Не вводить общий интерфейс сериализации участников, настраиваемый ключ или generic runtime.
 
 **Режимы.** CONFIGURABLE сохраняет snapshot() по ID и name(), не ordinal; пустая конфигурация без записей портов. FIXED не пишет и игнорирует пользовательские режимы. При загрузке каждый раз сформировать полную карту из defaultModes(), независимо от прежнего состояния. Читать исходный Tag через ExtraCodecs.NBT, как в FE. Отсутствующая секция или ключ — default; присутствующая секция не CompoundTag — все DISABLED; присутствующая запись не StringTag, неизвестное имя либо запрещённый политикой режим — DISABLED конкретного порта. Строгое valueOf без trim или числовых преобразований, неизвестные ID игнорировать. Однократно restoreModes с выбранными значениями и policy, без callback. DISABLED гарантируется при сборке CONFIGURABLE-владельца. Не менять существующую merge-семантику restoreModes.
 
-**Содержимое.** saveFuelInventory вызывает itemParticipant.getStorage().serialize(output.child(FUEL_INVENTORY_KEY)); используется наследуемый VALUE_IO_KEY "stacks". loadFuelInventory различает отсутствие секции и неверный тип через чтение исходного Tag. Отсутствие — no-op (новая BE остаётся пустой); неверный тип — предупреждение и no-op; CompoundTag — делегировать deserialize для дочерней секции с исходным контекстом регистров. Не подменять повреждённую секцию пустым вводом. [Контракт MachineItemStorage](../resources/item/item-storage-system.md#тихое-восстановление) проверяет успешное декодирование всего списка и точный размер, применяет защитные копии через super.setStacks, без фильтра и clamp. Неуспех оставляет прежнее содержимое, предупреждение в лог; отдельное резервирование исходного NBT, специальное исключение, блокировка GUI/capability/цикла и дополнительные состояния не вводятся. При следующем сохранении записывается текущее содержимое, даже если исходный повреждённый или несовместимый список был отклонён. Восстановление повреждённых миров и миграция неопубликованных форматов не поддерживаются.
+**Содержимое.** saveItemStorage вызывает storage.serialize(output.child(ITEM_STORAGE_KEY)); используется наследуемый VALUE_IO_KEY "stacks". loadItemStorage различает отсутствие секции и неверный тип через чтение исходного Tag. Отсутствие — no-op (новая BE остаётся пустой); неверный тип — предупреждение и no-op; CompoundTag — делегировать deserialize для дочерней секции с исходным контекстом регистров. Не подменять повреждённую секцию пустым вводом. [Контракт MachineItemStorage](../resources/item/item-storage-system.md#тихое-восстановление) проверяет успешное декодирование всего списка и точный размер, применяет защитные копии через super.setStacks, без фильтра и clamp. Неуспех оставляет прежнее содержимое, предупреждение в лог; отдельное резервирование исходного NBT, специальное исключение, блокировка GUI/capability/цикла и дополнительные состояния не вводятся. При следующем сохранении записывается текущее содержимое, даже если исходный повреждённый или несовместимый список был отклонён. Восстановление повреждённых миров и миграция неопубликованных форматов не поддерживаются.
 
 **Границы.** Восстановление тихое, до открытия серверного runtime, без незавершённых транзакций, dirty, callbacks, инвалидации, визуальных событий и запуска процесса; onLoad согласует runtime после восстановления всех уровней. Сохранение OPEN допустимо вне незавершённых транзакций. Не вводить жёсткий guard loadAdditional до проверки реальных клиентских путей, горячая внешняя модификация не поддерживается. Не сериализовать определения/маршруты, топологию, runtime, handlers, bindings, snapshot и вычисленную доступность. front_state, меню, сетевые/update-пути и топливная интеграция определены в [Coal-спецификации](../generators/coal-generator-mk1.md#сохранение-gui-сеть-и-визуализация). Реальные round-trip с компонентами, ошибки декодирования и размер, клиентские пути и регрессии требуют тестов.
 

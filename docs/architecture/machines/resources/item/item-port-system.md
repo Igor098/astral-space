@@ -521,8 +521,8 @@ public @Nullable ResourceHandler<ItemResource> getHandlerAt(
 
 public void onPortAvailabilityChanged();
 public void onPortEndpointChanged(@NonNull ItemPortId portId);
-public void savePorts(@NonNull ValueOutput output);
-public void loadPorts(@NonNull ValueInput input);
+public void save(@NonNull ValueOutput output);
+public void load(@NonNull ValueInput input);
 
 private final class ItemEndpointBinding {
     private final ItemPortId portId;
@@ -535,7 +535,7 @@ private final class ItemEndpointBinding {
 
 BooleanSupplier физического обработчика замыкает конкретный binding; проверка `endpointBindings.get(binding.portId) == binding` обязательна наряду с остальными проверками [ItemEndpointHandler](#itemendpointhandler). Удаление/замена записи навсегда отзывает старую ссылку. Не смешивать идентичность binding с равенством WorldPortPoint.
 
-getStorage — доверенный внутренний доступ для владельца, меню, производственного процесса и сериализации; не выдавать через capability. Mutable configuration, карты и snapshot не раскрывать. savePorts/loadPorts реализуют согласованный item_ports без изменения формата или тихой загрузки. Validity проверяет ready, context.ownerPresent, идентичность binding и актуальную геометрию, endpointPresent подтверждает физическую принадлежность; не смешивать с structureReady/portPhysicallyAvailable и режимом. Для Coal локальные точки в ZERO; внешняя проверка не грузит чанки.
+getStorage — доверенный внутренний доступ для владельца, меню и производственного процесса; не выдавать через capability. Mutable configuration, карты и snapshot не раскрывать. save/load сохраняют и восстанавливают весь предметный контур (item_storage и item_ports) по [общему NBT-контракту](../../core/persistence-and-networking.md#сохранение-предметного-контура); владелец делегирует сериализацию участнику. Validity проверяет ready, context.ownerPresent, идентичность binding и актуальную геометрию, endpointPresent подтверждает физическую принадлежность; не смешивать с structureReady/portPhysicallyAvailable и режимом. Для Coal локальные точки в ZERO; внешняя проверка не грузит чанки.
 
 Coal хранит private final ItemRuntimeParticipant itemParticipant; прежние getItemPortMode/changeItemPortMode/getItemHandlerForSide/getItemHandlerAt — делегаты. Регистрация на конкретном BE type:
 
