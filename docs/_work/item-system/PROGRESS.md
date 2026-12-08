@@ -14,8 +14,8 @@
 | 4. ItemPortHandler | Завершён |
 | 5. Топология | Завершён |
 | 6. ItemEndpointHandler | Завершён |
-| 7. ItemRuntimeParticipant | Следующий шаг |
-| 8. Persistence | Ожидает |
+| 7. ItemRuntimeParticipant | Завершён |
+| 8. Persistence | Следующий шаг |
 | 9. Energy + Item Integration | Ожидает |
 | 10. Аудит, регрессия и документация | Ожидает |
 
@@ -112,3 +112,13 @@ Production-коммиты блоков 5–6 содержат только но�
 ### Следующий шаг — 7. ItemRuntimeParticipant
 
 Реализовать самостоятельный участник жизненного цикла в common.item.runtime по [согласованному контракту](../../architecture/machines/resources/item/item-port-system.md#сборка-владельца-и-item-runtime), сверяя действующие EnergyRuntimeParticipant, MachineRuntimeContext и MachineRuntimeParticipant. Сборка зависимостей, prepared/ready, логические обработчики, физические привязки, snapshot предоставления и collector событий; проверки IRP (29) с учётом последующих Persistence и Integration. Не переносить обязанности владельца Coal, не вводить bindOperations или generic runtime. Persistence — блок 8; реальная композиция Energy + Item — блок 9.
+
+## Checkpoint ItemRuntimeParticipant — 2026-12-08
+
+Блок 7 завершён в части самостоятельного runtime без Persistence и реальной интеграции владельца. Production-коммит: [7e4de94](https://github.com/Igor098/astral-space/commit/7e4de9472982ca051e6d48601193384d36fd6e98). Тестовый коммит: [7168852](https://github.com/Igor098/astral-space/commit/7168852c98227109a00a7db1adf716d6ab13576d). ItemRuntimeParticipantTest содержит 39 методов @Test; успешный локальный прогон подтверждён владельцем. Всего с предыдущими checkpoint — 411 методов предметной подсистемы и 9 общих тестов StrictCodecs, итого 420 методов, не число полной регрессии. Завершены 11 из 14 строк плана. Точный лог, длительность и число тестов полного прогона не предоставлены. Новый GameTest и clean build отдельно не подтверждены.
+
+Самостоятельный участник собирает storage, routing, policy/configuration и постоянные логические обработчики; разделяет prepared и ready, управляет физическими привязками и отдельным snapshot предоставления. Проверены сценарии IRP-01–20 и IRP-23–27 на уровне самостоятельного участника с управляемым MachineRuntimeContext: выдача и действительность удерживаемых ссылок, смена режима и доступности, явная замена, поворот, закрытие с накоплением исключений, транзакции, порядок callbacks и ошибки согласования/публикации. Внутренние инварианты сборки и отсутствие зависимостей от FE также проверены статически. Реальная регистрация и внешний gate владельца, capability cache, отсутствие force-load в конкретных предикатах, композиция двух контуров и регрессия общего lifecycle не считаются закрытыми этими тестами. IRP-21/22/28/29 и интеграционные части IRP-04/06/11/18/20 остаются блоку 9 и итоговой регрессии; не считать все 29 требований полностью закрытыми. В production-коммите также добавлен квалификатор this перед существующим вызовом isEnergyPortExposed в EnergyRuntimeParticipant; поведение FE не изменено. Постоянные спецификации и матрица не менялись.
+
+### Переход к 8. Persistence
+
+Добавить ITEM_PORTS_KEY, публичные savePorts(ValueOutput) и loadPorts(ValueInput) в ItemRuntimeParticipant по [согласованному формату](../../architecture/machines/core/persistence-and-networking.md#сохранение-предметного-контура), сверяя действующие saveEnergyPorts/loadEnergyPorts и их вспомогательные методы. CONFIGURABLE сохраняет snapshot по ID и name(); FIXED и пустая конфигурация не пишут секцию. Загрузка формирует полную карту defaults заново, читает raw Tag через ExtraCodecs.NBT, строго различает отсутствие и повреждение секции/записи, восстанавливает одним тихим restoreModes. Существующую merge-семантику restoreModes не менять. MachineItemStorage.serialize/deserialize уже реализованы и проверены в блоке 2. Сериализация конкретного fuel_inventory и подключение к saveAdditional/loadAdditional Coal остаются миграции владельца. Проверить применимые INBT, не закрывать сценарии реального владельца преждевременно. Затем блок 9 — Energy + Item Integration.
