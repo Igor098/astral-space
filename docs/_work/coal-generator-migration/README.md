@@ -2,7 +2,7 @@
 
 **Ветка:** `feature/coal-generator-migration`.
 **База:** [e4f4ea0](https://github.com/Igor098/astral-space/commit/e4f4ea0672e45e87d1f027e12816df230d7786aa), PR [#16](https://github.com/Igor098/astral-space/pull/16) слит.
-**Статус:** подготовка миграции; production-код не изменён.
+**Статус:** локальная миграция, блок 4 (Codec и Menu); кодек принят по ревью, следующий шаг — ContainerData. Локальный Java-код ещё не компилируется и не опубликован; см. [последнюю контрольную точку](PROGRESS.md#контрольная-точка--2026-12-09).
 
 ## Цель и границы
 

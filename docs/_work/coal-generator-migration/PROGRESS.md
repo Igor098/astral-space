@@ -26,3 +26,51 @@
 При восстановлении контекста замечена устаревшая формулировка этапа 2 постоянного плана о несогласованных codec/ContainerData: точные контракты уже зафиксированы в спецификации Coal, их фактическая интеграция ещё предстоит. Исправить при соответствующей актуализации документации, не менять контракт попутно.
 
 **Следующий шаг после ревью текущего коммита:** сверить production-исходники Coal и готовой базы, реальные зависимости прежней инфраструктуры, определить границу первого компилируемого серверного изменения и представить её владельцу. Не начинать правки Java до этого согласования.
+
+## Контрольная точка — 2026-12-09
+
+**Текущая работа:** локальная миграция Coal, блок 4 (Codec и Menu), остановились непосредственно перед переработкой `ContainerData`. Изменения Java выполняет владелец, по сообщениям и фрагментам кода в ходе ревью; полный локальный diff не проверен. На момент фиксации код не компилируется из-за оставшихся зависимостей Coal от прежней реализации. Java и тесты не закоммичены в ветку; этот checkpoint не является подтверждением сборки.
+
+| Блок | Текущее состояние |
+|---|---|
+| 0. Подготовка | Ревью плана и аудит исходных зависимостей выполнены |
+| 1. Серверная база | Основная реализация локально; ревью отдельных фрагментов, сборка не подтверждена |
+| 2. Item и топливо | Основная реализация локально; ревью отдельных фрагментов, сборка не подтверждена |
+| 3. Persistence и серверная интеграция | save/load, capability и ticker подключены локально; интеграционные проверки впереди |
+| 4. Codec и Menu | Кодек принят по ревью, тестовый файл подготовлен; ContainerData и меню ещё не адаптированы |
+| 5–7. Сеть, визуализация, cleanup | Предстоят |
+| 8–9. Итог и PR | Предстоят |
+
+### Локальные изменения и принятые решения
+
+- Coal наследует AbstractGeneratorBlockEntity; GeneratorEnergySpec(40_000L, 80, 40), пять FE-портов OUTPUT/DISABLED (BACK по умолчанию OUTPUT). Самостоятельный ItemRuntimeParticipant, пять Item-портов INPUT/SERVICE/DISABLED (TOP по умолчанию INPUT), общий маршрут в один слот fuel (индекс 0, вместимость 64), независимые конфигурации. FRONT не имеет ресурсных портов. Конфигурационные объявления и сборка зависимостей сделаны владельцем локально; сверить полный класс после push.
+- FuelCycleComponent привязан через FuelCycleGenerationProcess; фильтр использует FuelValues, исключает пустые ресурсы, crafting remainder и неположительное время горения. tryConsumeFuel списывает один предмет в переданной транзакции, возвращает OptionalInt длительности, не создаёт/завершает транзакцию и не запускает цикл сам. calculateTotalBurnTime использует long (remainingTicks + amount * burnTime); determineFrontState выбирает OFF при отсутствии производства и порог 8000 для RUNNING_NORMAL/RUNNING_LOW_FUEL.
+- frontState хранится в BE. onProductionStateUpdated изменяет поле, отмечает dirty и уведомляет только при смене состояния. FE и Item callbacks делегируют notifyVisualStateChanged(), который проверяет серверный контекст и вызывает sendBlockUpdated с Block.UPDATE_CLIENTS; повторно не маркирует dirty и не инвалидирует capabilities.
+- Публичные перегрузки чтения/изменения режимов по MachineSide проверяют аргументы, один раз находят ID в карте и делегируют участнику/родителю. Отсутствующий порт: null при чтении, false при изменении; DISABLED — существующий порт. getItemHandlerForSide(Direction) делегирует физический доступ участнику; регистрация Capabilities.Item.BLOCK добавлена в EnergyCapabilitiesRegistration. FE-регистрация сохраняется, Lava не меняется.
+- getBurnTime()/getBurnDuration() делегируют remainingTicks/totalTicks; getFrontState() возвращает поле. Публичный геттер внутреннего storage не добавляем: createMenu получает itemParticipant.getStorage() непосредственно.
+- saveAdditional/loadAdditional: проверка аргумента, super, Item save/load, front_state через enum.name(); getStringOr с OFF, valueOf с узким catch IllegalArgumentException и fallback OFF. Без уведомлений, повторного dirty, проверки открытости runtime или миграции старого NBT.
+- Согласован новый protected final @NonNull ServerLevel requireServerLevel() в AbstractMachineBlockEntity: pattern matching instanceof ServerLevel и !isRemoved(); иначе IllegalStateException("Machine server context is not available"). CLOSED допустим, проверки чанка/присутствия владельца не добавляются. Подробный Javadoc принят. Предупреждение IDE о ресурсе относится к заимствованному ServerLevel: закрывать его нельзя; при необходимости точечно настроить инспекцию, результат настройки не подтверждён.
+- Согласован общий public static void serverTick(Level, BlockPos, BlockState, AbstractGeneratorBlockEntity) в AbstractGeneratorBlockEntity, делегирующий существующему protected final void serverTick(). Сигнатура и Javadoc приняты. Старый статический Coal-метод удалён по подтверждению владельца; существующая ссылка CoalGeneratorBlockEntity::serverTick оставлена (наследуемый статический метод), getTicker и Lava не меняем. Оба расширения общего API дополнительно проверить и документировать после интеграции.
+- MachinePortDataCodec: Energy INPUT=1/OUTPUT=2, добавлены encodeItem/decodeItem с null=-1, DISABLED=0, INPUT=1, OUTPUT=2, SERVICE=3; неизвестный код — IAE. Side и Fluid без изменений. Javadoc обновлён владельцем. Lava BE и Menu используют общий encodeEnergy/decodeEnergy; править коды вручную там не нужно, полную регрессию потребителей провести позже.
+- Подготовлен и передан владельцу обновлённый MachinePortDataCodecTest.java: Energy expectations и четыре новых Item-метода (стабильные коды encode/decode, отклонение неизвестных, round-trip режимов и null). Всего 17 тестовых методов. Установка файла в локальный проект отдельно не подтверждена; при продолжении проверить наличие. Тесты не запускались: компиляция основного Coal пока блокирует даже отдельный JUnit-класс.
+
+### Точная точка возобновления
+
+Начать с индексов и серверного ContainerData в CoalGeneratorBlockEntity (старые индексы/реализация ещё требуют замены).
+
+| Индекс | Значение |
+|---|---|
+| 0 | DATA_ENERGY (полный int, ёмкость Coal 40000) |
+| 1–5 | DATA_BURN_TIME, DATA_BURN_DURATION, DATA_FRONT_STATE, DATA_PRODUCTION, DATA_TRANSFER |
+| 6–11 | DATA_ENERGY_PORT_START = 6; шесть логических сторон |
+| 12–17 | DATA_ITEM_PORT_START = 12; шесть логических сторон |
+| 18–20 | DATA_REDSTONE_MODE, DATA_REDSTONE_BLOCKED, DATA_REDSTONE_SIGNAL |
+| — | DATA_COUNT = 21 |
+
+Использовать существующие геттеры, MachinePortDataCodec.decodeSide для индексов групп и encodeEnergy/encodeItem для режимов. Не добавлять LOW/HIGH в Coal; подтвердить полный int на реальном клиенте (32768, 40000, Integer.MAX_VALUE, -1) для начальных и последующих обновлений. DATA_OUTPUT_MASK удалять вместе с переносом зависимых потребителей; не оставлять параллельную авторитетную конфигурацию. Затем createMenu/CoalGeneratorMenu (внутреннее storage и доверенный setter, отдельное клиентское хранилище, shift-click, redstone), сетевой payload/handler, GUI и ModelData/update packets, очистка старых зависимостей, компиляция, JUnit и GameTests.
+
+До восстановления компиляции не вводить заглушки, не коммитить промежуточный нерабочий Java-код и не отмечать проверки пройденными. После полного локального diff и push сверить все фактические изменения, включая оставшиеся старые поля/методы, BlockState и тесты. Предыдущие 181 GameTest — результат исходной точки, не этой миграции. Постоянные документы и матрицу актуализировать только по факту проверенной реализации.
+
+### Рабочий режим
+
+Владелец пишет production Java самостоятельно. Ассистент объясняет конкретные API (сигнатуры, назначение, аргументы, результат, крайние случаи), даёт алгоритм и проводит ревью; компактный Javadoc конкретных классов, подробные контракты общей инфраструктуры. Не выдавать полный production-код без запроса. Тестовые файлы готовит ассистент, владелец добавляет и запускает их. В репозитории ассистент меняет только docs/.
