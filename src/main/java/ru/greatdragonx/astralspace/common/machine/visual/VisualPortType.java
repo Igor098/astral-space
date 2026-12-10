@@ -1,5 +1,9 @@
 package ru.greatdragonx.astralspace.common.machine.visual;
 
+import com.mojang.serialization.Codec;
+import com.mojang.serialization.DataResult;
+import org.jspecify.annotations.NonNull;
+
 /**
  * Тип визуального порта механизма.
  *
@@ -28,26 +32,59 @@ public enum VisualPortType {
      * <p>Представляет порт, предназначенный
      * для передачи энергии.</p>
      */
-    ENERGY,
+    ENERGY("energy"),
     /**
      * Визуальный порт жидкостного подключения.
      *
      * <p>Представляет порт, предназначенный
      * для передачи жидкостей.</p>
      */
-    FLUID,
+    FLUID("fluid"),
     /**
      * Визуальный порт предметного подключения.
      *
      * <p>Представляет порт, предназначенный
      * для передачи предметов.</p>
      */
-    ITEM,
+    ITEM("item"),
     /**
      * Визуальный порт газового подключения.
      *
      * <p>Представляет порт, предназначенный
      * для передачи газообразных ресурсов.</p>
      */
-    GAS
+    GAS("gas");
+
+    private final String serializedName;
+
+    /**
+     * Кодек строкового представления
+     * типа визуального порта.
+     *
+     * <p>Использует явно определённые строковые
+     * идентификаторы типов ресурсов.</p>
+     *
+     * <p>Регистр символов имеет значение.
+     * Неизвестные идентификаторы возвращаются
+     * в виде ошибки декодирования.</p>
+     */
+    public static final Codec<VisualPortType> CODEC =
+        Codec.STRING.comapFlatMap(VisualPortType::decode, type -> type.serializedName);
+
+    VisualPortType(String serializedName) {
+        this.serializedName = serializedName;
+    }
+
+    private static @NonNull DataResult<VisualPortType> decode(
+        @NonNull String value
+    )
+    {
+        for (VisualPortType type : VisualPortType.values()) {
+            if (type.serializedName.equals(value)) {
+                return DataResult.success(type);
+            }
+        }
+
+        return DataResult.error(() -> "Unknown visual port type: " + value);
+    }
 }
