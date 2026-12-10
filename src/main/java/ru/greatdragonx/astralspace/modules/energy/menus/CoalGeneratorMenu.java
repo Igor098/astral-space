@@ -12,7 +12,6 @@ import org.jspecify.annotations.Nullable;
 import ru.greatdragonx.astralspace.common.energy.port.EnergyPortMode;
 import ru.greatdragonx.astralspace.common.item.port.ItemPortMode;
 import ru.greatdragonx.astralspace.common.machine.MachineSide;
-import ru.greatdragonx.astralspace.common.machine.SideConfiguration;
 import ru.greatdragonx.astralspace.common.machine.menu.PortConfigurableMenu;
 import ru.greatdragonx.astralspace.common.machine.menu.RedstoneConfigurableMenu;
 import ru.greatdragonx.astralspace.common.machine.redstone.RedstoneControlMode;
@@ -21,7 +20,6 @@ import ru.greatdragonx.astralspace.common.machine.visual.VisualPortType;
 import ru.greatdragonx.astralspace.modules.energy.EnergyBlocks;
 import ru.greatdragonx.astralspace.modules.energy.blockentities.CoalGeneratorBlockEntity;
 import ru.greatdragonx.astralspace.modules.energy.blocks.state.CoalGeneratorFrontState;
-import ru.greatdragonx.astralspace.modules.energy.config.CoalGeneratorEnergyOutputMapper;
 
 import java.util.Objects;
 import java.util.function.Consumer;
@@ -192,9 +190,9 @@ public class CoalGeneratorMenu extends AbstractContainerMenu implements Redstone
         return MachinePortDataCodec.decodeItem(code);
     }
 
-    public int getEnergyOutputMask() {
-        return this.data.get(CoalGeneratorBlockEntity.DATA_OUTPUT_MASK);
-    }
+//    public int getEnergyOutputMask() {
+//        return this.data.get(CoalGeneratorBlockEntity.DATA_OUTPUT_MASK);
+//    }
 
     public boolean isRedstoneBlocked() {
         int blocked = this.data.get(CoalGeneratorBlockEntity.DATA_REDSTONE_BLOCKED);
@@ -215,11 +213,11 @@ public class CoalGeneratorMenu extends AbstractContainerMenu implements Redstone
         return RedstoneControlMode.IGNORE;
     }
 
-    public SideConfiguration getEnergySideConfiguration() {
-        int mask = this.getEnergyOutputMask();
-
-        return CoalGeneratorEnergyOutputMapper.fromMask(mask);
-    }
+//    public SideConfiguration getEnergySideConfiguration() {
+//        int mask = this.getEnergyOutputMask();
+//
+//        return CoalGeneratorEnergyOutputMapper.fromMask(mask);
+//    }
 
     /**
      * Выполняет действие над актуальной блок-сущностью

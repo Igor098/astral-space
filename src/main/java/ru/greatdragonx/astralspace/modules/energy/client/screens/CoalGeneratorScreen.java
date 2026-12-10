@@ -15,13 +15,11 @@ import ru.greatdragonx.astralspace.AstralSpace;
 import ru.greatdragonx.astralspace.client.gui.components.GuiStatisticEntry;
 import ru.greatdragonx.astralspace.client.gui.components.GuiStatisticsData;
 import ru.greatdragonx.astralspace.client.gui.tabs.*;
-import ru.greatdragonx.astralspace.common.machine.MachineSide;
 import ru.greatdragonx.astralspace.common.machine.PortMode;
 import ru.greatdragonx.astralspace.common.machine.redstone.RedstoneControlMode;
 import ru.greatdragonx.astralspace.common.network.SetMachineRedstoneModePayload;
 import ru.greatdragonx.astralspace.modules.energy.blockentities.CoalGeneratorBlockEntity;
 import ru.greatdragonx.astralspace.modules.energy.menus.CoalGeneratorMenu;
-import ru.greatdragonx.astralspace.modules.energy.network.ToggleCoalGeneratorOutputPayload;
 
 import java.util.List;
 import java.util.Map;
@@ -146,14 +144,14 @@ public class CoalGeneratorScreen extends AbstractContainerScreen<CoalGeneratorMe
             tooltip
         );
 
-        this.sideConfigTab.renderTooltip(
-            graphics,
-            mouseX,
-            mouseY,
-            this.getRightTabsX(),
-            this.getRightTabsY(),
-            this.menu.getEnergySideConfiguration()
-        );
+//        this.sideConfigTab.renderTooltip(
+//            graphics,
+//            mouseX,
+//            mouseY,
+//            this.getRightTabsX(),
+//            this.getRightTabsY(),
+//            this.menu.getEnergySideConfiguration()
+//        );
 
         int redstoneTabY = this.rightTabs.getTabY(this.redstoneControlTab, this.getRightTabsY());
 
@@ -211,17 +209,17 @@ public class CoalGeneratorScreen extends AbstractContainerScreen<CoalGeneratorMe
             return true;
         }
 
-        MachineSide clickedPort = this.sideConfigTab.getClickedPort(
-            event,
-            this.getRightTabsX(),
-            this.getRightTabsY(),
-            this.menu.getEnergySideConfiguration()
-        );
+//        MachineSide clickedPort = this.sideConfigTab.getClickedPort(
+//            event,
+//            this.getRightTabsX(),
+//            this.getRightTabsY(),
+//            this.menu.getEnergySideConfiguration()
+//        );
 
-        if (clickedPort != null) {
-            ClientPacketDistributor.sendToServer(new ToggleCoalGeneratorOutputPayload(clickedPort));
-            return true;
-        }
+//        if (clickedPort != null) {
+//            ClientPacketDistributor.sendToServer(new ToggleCoalGeneratorOutputPayload(clickedPort));
+//            return true;
+//        }
 
         int redstoneTabY = this.rightTabs.getTabY(this.redstoneControlTab, this.getRightTabsY());
 
@@ -336,15 +334,15 @@ public class CoalGeneratorScreen extends AbstractContainerScreen<CoalGeneratorMe
             this.createStatisticsData()
         );
 
-        this.sideConfigTab.render(
-            graphics,
-            getRightTabsX(),
-            getRightTabsY(),
-            partialTick,
-            Component.translatable("gui.astralspace.side_config.title"),
-            this.menu.getEnergySideConfiguration(),
-            ENERGY_PORT_TEXTURES
-        );
+//        this.sideConfigTab.render(
+//            graphics,
+//            getRightTabsX(),
+//            getRightTabsY(),
+//            partialTick,
+//            Component.translatable("gui.astralspace.side_config.title"),
+//            this.menu.getEnergySideConfiguration(),
+//            ENERGY_PORT_TEXTURES
+//        );
 
         int redstoneTabY = this.rightTabs.getTabY(this.redstoneControlTab, this.getRightTabsY());
 
