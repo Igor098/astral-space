@@ -25,12 +25,12 @@ import ru.greatdragonx.astralspace.common.fluid.port.FluidPortMode;
 import ru.greatdragonx.astralspace.common.machine.MachineSide;
 import ru.greatdragonx.astralspace.common.machine.redstone.RedstoneControlMode;
 import ru.greatdragonx.astralspace.common.machine.visual.VisualPortType;
+import ru.greatdragonx.astralspace.common.network.SetMachinePortModePayload;
 import ru.greatdragonx.astralspace.common.network.SetMachineRedstoneModePayload;
 import ru.greatdragonx.astralspace.modules.energy.EnergyBlocks;
 import ru.greatdragonx.astralspace.modules.energy.blockentities.LavaGeneratorBlockEntity;
 import ru.greatdragonx.astralspace.modules.energy.blocks.LavaGeneratorBlock;
 import ru.greatdragonx.astralspace.modules.energy.menus.LavaGeneratorMenu;
-import ru.greatdragonx.astralspace.modules.energy.network.SetLavaGeneratorPortModePayload;
 
 import java.util.*;
 
@@ -178,7 +178,7 @@ public class LavaGeneratorScreen extends AbstractContainerScreen<LavaGeneratorMe
 
         this.sideConfigTab = new GuiSideConfigTab(
             this.font, SIDE_CONFIG_ICON, (side, portType, modeId) -> {
-            ClientPacketDistributor.sendToServer(new SetLavaGeneratorPortModePayload(
+            ClientPacketDistributor.sendToServer(new SetMachinePortModePayload(
                 side,
                 portType,
                 modeId

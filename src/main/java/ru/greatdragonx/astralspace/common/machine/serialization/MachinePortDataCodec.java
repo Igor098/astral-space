@@ -4,6 +4,7 @@ import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import ru.greatdragonx.astralspace.common.energy.port.EnergyPortMode;
 import ru.greatdragonx.astralspace.common.fluid.port.FluidPortMode;
+import ru.greatdragonx.astralspace.common.item.port.ItemPortMode;
 import ru.greatdragonx.astralspace.common.machine.MachineSide;
 
 import java.util.Objects;
@@ -14,14 +15,14 @@ import java.util.Objects;
  * в целочисленные значения.
  *
  * <p>Поддерживает независимое кодирование
- * логических сторон, энергетических режимов
- * и жидкостных режимов.</p>
+ * логических сторон, энергетических, жидкостных
+ * и предметных режимов.</p>
  *
  * <p>Числовые коды определяются явно
  * и не зависят от порядковых номеров
  * констант перечислений.</p>
  *
- * <p>Для энергетических и жидкостных портов
+ * <p>Для режимов ресурсных портов
  * поддерживается специальный код {@code -1},
  * обозначающий отсутствие значения режима.</p>
  *
@@ -38,6 +39,7 @@ import java.util.Objects;
  * @see MachineSide
  * @see EnergyPortMode
  * @see FluidPortMode
+ * @see ItemPortMode
  */
 public final class MachinePortDataCodec {
     private MachinePortDataCodec() {
@@ -130,8 +132,8 @@ public final class MachinePortDataCodec {
         return switch (mode) {
             case null -> -1;
             case DISABLED -> 0;
-            case OUTPUT -> 1;
-            case INPUT -> 2;
+            case INPUT -> 1;
+            case OUTPUT -> 2;
         };
     }
 
@@ -159,8 +161,8 @@ public final class MachinePortDataCodec {
         return switch (code) {
             case -1 -> null;
             case 0 -> EnergyPortMode.DISABLED;
-            case 1 -> EnergyPortMode.OUTPUT;
-            case 2 -> EnergyPortMode.INPUT;
+            case 1 -> EnergyPortMode.INPUT;
+            case 2 -> EnergyPortMode.OUTPUT;
             default -> throw new IllegalArgumentException("Unknown energy port mode code: " + code);
         };
     }
@@ -228,6 +230,72 @@ public final class MachinePortDataCodec {
             case 2 -> FluidPortMode.OUTPUT;
             case 3 -> FluidPortMode.SERVICE;
             default -> throw new IllegalArgumentException("Unknown fluid port mode code: " + code);
+        };
+    }
+
+    /**
+     * Кодирует режим предметного порта
+     * в соответствующее целочисленное значение.
+     *
+     * <p>Использует следующие числовые коды:</p>
+     *
+     * <ul>
+     *     <li>{@code -1} — отсутствие значения;</li>
+     *     <li>{@code 0} — DISABLED;</li>
+     *     <li>{@code 1} — INPUT;</li>
+     *     <li>{@code 2} — OUTPUT;</li>
+     *     <li>{@code 3} — SERVICE.</li>
+     * </ul>
+     *
+     * <p>Кодирование не зависит от порядкового
+     * номера константы перечисления.</p>
+     *
+     * @param mode кодируемый предметный режим
+     *             или {@code null}, если значение
+     *             отсутствует
+     * @return числовой код предметного режима
+     */
+    public static int encodeItem(
+        @Nullable ItemPortMode mode
+    )
+    {
+        return switch (mode) {
+            case null -> -1;
+            case DISABLED -> 0;
+            case INPUT -> 1;
+            case OUTPUT -> 2;
+            case SERVICE -> 3;
+        };
+    }
+
+    /**
+     * Восстанавливает режим предметного порта
+     * по его целочисленному коду.
+     *
+     * <p>Выполняет обратное преобразование
+     * относительно {@link #encodeItem(ItemPortMode)}.</p>
+     *
+     * <p>Код {@code -1} преобразуется в {@code null},
+     * а код {@code 0} — в явно заданный режим
+     * {@link ItemPortMode#DISABLED}.</p>
+     *
+     * @param code числовой код предметного режима
+     * @return соответствующий предметный режим
+     * или {@code null}, если значение отсутствует
+     * @throws IllegalArgumentException если передан
+     *                                  неизвестный код
+     */
+    public static @Nullable ItemPortMode decodeItem(
+        int code
+    )
+    {
+        return switch (code) {
+            case -1 -> null;
+            case 0 -> ItemPortMode.DISABLED;
+            case 1 -> ItemPortMode.INPUT;
+            case 2 -> ItemPortMode.OUTPUT;
+            case 3 -> ItemPortMode.SERVICE;
+            default -> throw new IllegalArgumentException("Unknown item port mode code: " + code);
         };
     }
 }

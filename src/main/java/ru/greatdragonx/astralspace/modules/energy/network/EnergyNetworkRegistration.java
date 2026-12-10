@@ -22,11 +22,5 @@ public final class EnergyNetworkRegistration {
             ToggleCoalGeneratorOutputPayload.STREAM_CODEC,
             ToggleCoalGeneratorOutputHandler::handle
         );
-
-        registrar.playToServer(
-            SetLavaGeneratorPortModePayload.TYPE,
-            SetLavaGeneratorPortModePayload.STREAM_CODEC,
-            SetLavaGeneratorPortModeHandler::handle
-        );
     }
 }

@@ -21,9 +21,10 @@ public final class MachineNetworkRegistration {
      * Регистрирует сетевые пакеты механизмов
      * для версии протокола {@code "1"}.
      *
-     * <p>Регистрирует пакет изменения режима
-     * редстоун-управления, передаваемый
-     * от клиента к серверу.</p>
+     * <p>Регистрирует передаваемые от клиента
+     * к серверу запросы на изменение режима
+     * редстоун-управления и конфигурации
+     * ресурсных портов механизмов.</p>
      *
      * @param event событие регистрации сетевых пакетов
      */
@@ -35,6 +36,12 @@ public final class MachineNetworkRegistration {
             SetMachineRedstoneModePayload.TYPE,
             SetMachineRedstoneModePayload.STREAM_CODEC,
             SetMachineRedstoneModeHandler::handle
+        );
+
+        registrar.playToServer(
+            SetMachinePortModePayload.TYPE,
+            SetMachinePortModePayload.STREAM_CODEC,
+            SetMachinePortModeHandler::handle
         );
     }
 }

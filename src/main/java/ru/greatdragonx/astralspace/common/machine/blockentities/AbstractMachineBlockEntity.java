@@ -439,6 +439,39 @@ public abstract class AbstractMachineBlockEntity extends BlockEntity {
     }
 
     /**
+     * Возвращает серверный уровень механизма.
+     *
+     * <p>Получение уровня допускается только в том случае,
+     * если владелец связан с серверным миром
+     * и не отмечен как удалённый.</p>
+     *
+     * <p>Не требует открытого ресурсного runtime,
+     * не проверяет загруженность чанка или фактическое
+     * присутствие данного экземпляра блок-сущности
+     * в игровом мире.</p>
+     *
+     * <p>Предназначен для операций, выполнение которых
+     * невозможно без серверного контекста.
+     * Если отсутствие серверного контекста является
+     * допустимой ситуацией, следует предварительно
+     * использовать {@link #hasServerContext()}.</p>
+     *
+     * @return ненулевой серверный уровень механизма
+     * @throws IllegalStateException если уровень отсутствует,
+     *                               является клиентским
+     *                               или владелец отмечен
+     *                               как удалённый
+     * @see #hasServerContext()
+     */
+    protected final @NonNull ServerLevel requireServerLevel() {
+        if (!(this.level instanceof ServerLevel serverLevel) || this.isRemoved()) {
+            throw new IllegalStateException("Machine server context is not available");
+        }
+
+        return serverLevel;
+    }
+
+    /**
      * Проверяет общий допуск к внешним ресурсным операциям.
      *
      * <p>Допуск разрешён только при открытом runtime,
