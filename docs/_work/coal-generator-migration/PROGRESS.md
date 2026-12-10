@@ -314,3 +314,64 @@ variant_slots и ports необязательны. Для Lava — тот же l
 Сохранить прежние открытые интеграционные проверки (полный int ContainerData, lifecycle, NBT, capabilities, network, повороты/ModelData, реальный клиент, физические unload/reload/restart) и все ID матрицы. Владелец пишет Java, ассистент предоставляет конкретные API/алгоритмы, сообщения исключений и полный необходимый Javadoc с указанием места, проводит ревью и готовит тесты. В репозитории ассистент изменяет только docs/. Соблюдать форматирование линтера. Интегрировать новый удалённый docs-коммит перед публикацией дальнейшего Java без force-push и потери локальных изменений.
 
 В этом checkpoint изменены только три рабочих Markdown-файла; production Java/ресурсы/тесты ассистентом не изменялись, тесты самостоятельно не запускались.
+
+## Контрольная точка — 2026-12-10, компонент сменных областей завершён
+
+Блок 6, общая динамическая визуализация. Шесть из десяти согласованных верхнеуровневых классов реализованы и приняты по ревью. Точка продолжения — PortModelDefinition; его реализация и окончательное принятие ещё не подтверждены.
+
+### Публикация и проверка текущего дерева
+
+- [52c5f51](https://github.com/Igor098/astral-space/commit/52c5f51aadfa4849a885507b3c24c148cf8323bd), «feat: первая часть новых визуальных компонентов и коммент старого кода»: пять классов предыдущего checkpoint, тесты двух ID, временное отключение прежнего Coal-кода и его mapper-теста.
+- [fe5005e](https://github.com/Igor098/astral-space/commit/fe5005eb314697d9546d3cf7cfae7d4dfd7147d7), «feat: компонент динамической модели со сменными визуальными областями»: VariantModelComponent, VariantModelComponentTest и VariantSlotDefinitionTest. Это HEAD до текущего docs-коммита.
+- Сверено дерево fe5005e: все шесть классов и четыре тестовых файла присутствуют. Повторно просмотрены исходники VariantModelComponent и его теста; Javadoc класса, BakedSlot, slots, bake(), ResolvedVariants, его компактного конструктора и resolve() присутствуют. Javadoc CODEC обоих ID также добавлен. Предыдущие записи об отсутствии этих файлов в GitHub и неподтверждённом Javadoc кодеков устарели. PortModelDefinition в дереве отсутствует.
+
+### VariantModelComponent — реализованный контракт
+
+Пакет client.model.machine.variant. Public final class, не record; скрывает внутреннее хранение. Приватный BakedSlot(VisualSlotId slotId, VisualVariantId defaultVariant, Map<VisualVariantId, BlockModelPart> variants). Приватное final List<BakedSlot> slots, упорядоченное лексикографически по slotId.value(). Приватный конструктор List.copyOf(Objects.requireNonNull(slots, "slots cannot be null")). В BakedSlot неизменяемая карта передаётся фабрикой, отдельный компактный конструктор не нужен.
+
+- public static @NonNull VariantModelComponent bake(@NonNull ModelBaker baker, @NonNull ModelState modelState, @NonNull Map<VisualSlotId, VariantSlotDefinition> definitions). Проверки null: "baker cannot be null", "modelState cannot be null", "definitions cannot be null". Map.copyOf перед сортировкой и запеканием отклоняет null ключи/значения. Пустая карта допустима и не вызывает запекание. ArrayList<>(snapshot.entrySet()), sort(Map.Entry.comparingByKey(Comparator.comparing(VisualSlotId::value))). Для каждой области отдельный HashMap<VisualVariantId, BlockModelPart>; для каждого варианта SimpleModelWrapper.bake(baker, modelId, modelState). В BakedSlot передаётся исходный default и Map.copyOf(bakedVariants). Порядок обхода вариантов внутри одной области не важен, выбор по ID. Один ModelState для корпуса и сменных частей. Регистрация всех зависимостей предстоит в общем Unbaked.resolveDependencies(), не внутри runtime resolve.
+- Public nested record ResolvedVariants(List<BlockModelPart> parts, Map<VisualSlotId, VisualVariantId> selectedVariants). Compact ctor: requireNonNull ("parts cannot be null", "selectedVariants cannot be null"), List.copyOf и Map.copyOf, равенство размеров, иначе IllegalArgumentException("Resolved parts count must match selected variants count"). Две пустые коллекции допустимы. Это неизменяемость коллекций, а не утверждение о глубокой неизменяемости объектов Minecraft.
+- public @NonNull ResolvedVariants resolve(@NonNull Map<VisualSlotId, VisualVariantId> visualVariants). Проверяет аргумент ("visualVariants cannot be null"), не копирует и не изменяет входной снимок. Обходит this.slots, а не запрошенные данные; берёт visualVariants.get(slot.slotId()). Если null или !slot.variants().containsKey(selectedVariant), заменяет на slot.defaultVariant(); проверка null выполняется первой, чтобы не вызвать containsKey(null) на immutable map. Запечённая часть получается через slot.variants().get(selectedVariant); наличие обеспечивается инвариантами определения и bake. Добавляет часть в список, фактически выбранный вариант в карту. Необъявленные области игнорируются. Возвращает ResolvedVariants, повторного запекания нет.
+- Будущий collectParts добавляет resolved.parts(), createGeometryKey использует resolved.selectedVariants(), а не входной ModelData. Разрешение единым алгоритмом; порядок частей стабилен благодаря сортировке при bake. Карта selectedVariants сравнивается по содержимому, порядок обхода её ключей не является контрактом. Отсутствующий и неизвестный вариант дают тот же default, что явно запрошенный default. Согласованность общего ключа с фактической геометрией ещё предстоит проверить при интеграции. Не вводить обязательный общий ModelComponent.
+
+### Тестирование
+
+Сверены аннотации @Test в опубликованных исходниках:
+- VisualSlotIdTest — 11 методов;
+- VisualVariantIdTest — 11;
+- VariantSlotDefinitionTest — 17;
+- VariantModelComponentTest — 11.
+
+Всего 50 новых методов визуального блока. Это количество методов в четырёх классах, не подтверждённое общее число тестов одного запуска. Владелец подтвердил успешный запуск предыдущих тестов и затем всех тестов VariantModelComponent («Все прошло»); точная команда, общий лог и конфигурация последнего запуска не предоставлены. Самостоятельно тесты ассистент не запускал.
+
+VariantModelComponentTest покрывает пустой и непустой ResolvedVariants, сохранение ссылки на часть и выбранного ID, неизменяемость и независимость коллекций, несовпадение размеров, null аргументы и элементы, null аргументы bake и null в definitions до запекания, пустой компонент без запекания, игнорирование неизвестных областей в пустом компоненте, null вход resolve. Приватные UnusedPart и UnusedBaker реализуют интерфейсы Minecraft и намеренно выбрасывают AssertionError при обращении к реальной геометрии/запеканию. Это не моки реального bake и не интеграционная проверка. В build.gradle JUnit 5.14.1, без Mockito; не добавлять зависимость и не вскрывать BakedSlot или расширять production API исключительно для тестов.
+
+Открыты: реальное непустое запекание, выбор корректных вариантов и fallback для непустых областей, игнорирование неизвестных областей при наличии известных, порядок нескольких областей, согласованность общего geometry key/collectParts, клиентские повороты и resource reload. Проверить при интеграции общей модели. Полная регрессия пока не подтверждена.
+
+### Временное отключение старого кода — установленный перечень
+
+По diff коммита 52c5f51 обнаружены следующие шесть изменённых legacy-файлов (относительно соответствующего Java source root):
+- main/modules/energy/client/screens/CoalGeneratorScreen.java — временно отключены прежние обращения к side configuration/tooltip/click и отправке toggle; необходимо полноценное новое GUI, не считать старую настройку работоспособной.
+- main/modules/energy/config/CoalGeneratorEnergyOutputMapper.java — класс закомментирован полностью.
+- main/modules/energy/menus/CoalGeneratorMenu.java — закомментированы getEnergyOutputMask() и getEnergySideConfiguration(), удалены неиспользуемые импорты.
+- main/modules/energy/network/EnergyNetworkRegistration.java — прежняя регистрация toggle закомментирована.
+- main/modules/energy/network/ToggleCoalGeneratorOutputHandler.java — обработчик закомментирован.
+- test/modules/energy/config/CoalGeneratorEnergyOutputMapperTest.java — тест старого mapper закомментирован полностью; его проверки не считать выполненными.
+
+Это установленные изменения опубликованного diff, а не гарантия отсутствия иных локальных временных изменений. ToggleCoalGeneratorOutputPayload и старые ресурсы/прочие ссылки сверить при cleanup. После переноса обязанностей на новую модель, GUI и сеть удалить действительно заменённый legacy, восстановить/заменить необходимые тесты с сохранением требований матрицы. Не возвращать старый FE mask в качестве второй авторитетной конфигурации. Не менять общие FE-компоненты, необходимые Lava. Полная сборка, GameTests и реальные клиентские/дисковые проверки по прежнему плану.
+
+### Точка продолжения — PortModelDefinition
+
+Предложено создать client/model/machine/port/PortModelDefinition.java как public record(Identifier model, Set<MachineSide> sides). Тип VisualPortType — внешний ключ Map<VisualPortType, PortModelDefinition>, не дублировать внутри record. Описание незапечённой модели и поддерживаемых логических сторон, не серверная доступность/режим/права, не запекание или размещение.
+
+Текущая задача владельца:
+- compact ctor: requireNonNull(model, "model cannot be null"); sides = Set.copyOf(Objects.requireNonNull(sides, "sides cannot be null")); null внутри множества отклоняется.
+- Предложено запрещать пустое множество (IllegalArgumentException("Port model sides cannot be empty")); отсутствие типа выражается отсутствием записи в общей карте ports. Это новое предлагаемое ограничение, подтверждение реализации ещё не получено.
+- Все шесть MachineSide допустимы, включая FRONT; конкретная машина определяет стороны. Не проверять существование ресурсов в конструкторе.
+- Javadoc record и компактного конструктора уже передан; после реализации провести ревью.
+
+Затем общий связанный шаг кодеков: существующие MachineSide и VisualPortType в опубликованных исходниках не имеют CODEC. Предложены строковые MachineSide.CODEC (front/back/left/right/top/bottom), VisualPortType.CODEC (energy/fluid/item/gas), PortModelDefinition.CODEC (обязательные model и sides). Точный API и правила case sensitivity, неизвестных значений, повторов в JSON-массиве sides, частичных результатов, encode/decode и порядок проверки ещё согласовать; не менять MachinePortDataCodec и числовой сетевой/ContainerData-контракт. Не использовать непроверенные ordinal/enum API для JSON. После тестов — PortModelKey, PortModelComponent, MachineBlockStateModel/Unbaked, визуальная миграция Lava, Coal GUI/ресурсы и cleanup. Политика несовместимых type/side до группировки портов пока не согласована.
+
+Сохраняются прежние границы, все 789 ID матрицы, все открытые проверки. Владелец пишет production Java. Ассистент при объяснении даёт конкретное расположение класса, сигнатуры и семантику используемого API, алгоритм и небольшие примеры без выдачи готового production-класса, английские сообщения исключений и русский Javadoc для класса/конструктора/существенных публичных методов и полей с точным местом размещения. Не ограничиваться перечнем действий без пояснения используемых методов. Тесты готовит ассистент, владелец добавляет и запускает. Ассистент изменяет только docs/. Соблюдать форматирование линтера. Интегрировать docs-коммит перед дальнейшим push без force-push и потери работы.
+
+Текущий checkpoint меняет только три рабочих Markdown-файла, не Java, ресурсы, постоянную архитектурную документацию и матрицу.
