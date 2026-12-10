@@ -375,3 +375,64 @@ VariantModelComponentTest покрывает пустой и непустой Re
 Сохраняются прежние границы, все 789 ID матрицы, все открытые проверки. Владелец пишет production Java. Ассистент при объяснении даёт конкретное расположение класса, сигнатуры и семантику используемого API, алгоритм и небольшие примеры без выдачи готового production-класса, английские сообщения исключений и русский Javadoc для класса/конструктора/существенных публичных методов и полей с точным местом размещения. Не ограничиваться перечнем действий без пояснения используемых методов. Тесты готовит ассистент, владелец добавляет и запускает. Ассистент изменяет только docs/. Соблюдать форматирование линтера. Интегрировать docs-коммит перед дальнейшим push без force-push и потери работы.
 
 Текущий checkpoint меняет только три рабочих Markdown-файла, не Java, ресурсы, постоянную архитектурную документацию и матрицу.
+
+## Контрольная точка — 2026-12-10, описание модели порта и кодеки
+
+**Текущая задача:** блок 6, общая динамическая визуализация. Семь из десяти согласованных верхнеуровневых классов реализованы и приняты. PortModelDefinition и два строковых enum-кодека завершены, тесты прошли по сообщению владельца. Точка продолжения — PortModelKey.
+
+### Опубликованный код
+
+HEAD до документационного коммита — [e5db4cd](https://github.com/Igor098/astral-space/commit/e5db4cd9d263e7a11b665b2601d63f5e370a54f3), «feat: кодеки», родитель 4953328. Сверены diff, дерево и три production-исходника; в коммите ровно шесть Java-файлов: PortModelDefinition, MachineSide, VisualPortType и три соответствующих тестовых класса. Все новые файлы присутствуют в опубликованном дереве; код соответствует представленному и принятому ревью. Javadoc класса, компактного конструктора и обоих полей codec PortModelDefinition, а также CODEC обоих enum присутствуют. PortModelKey в дереве пока отсутствует. Старые временно отключённые файлы этим коммитом не менялись.
+
+### Реализованные контракты
+
+- client.model.machine.port.PortModelDefinition — public record(@NonNull Identifier model, @NonNull Set<MachineSide> sides). Внешний ключ будущей карты — VisualPortType; внутри не дублируется. Описывает незапечённую модель и поддерживаемые логические стороны, не серверные права или доступность. Compact ctor: requireNonNull(model, "model cannot be null"); sides = Set.copyOf(Objects.requireNonNull(sides, "sides cannot be null")); null-элементы отклоняются. Пустое множество запрещено: IllegalArgumentException("Port model sides cannot be empty"). Отсутствие типа выражается отсутствием записи в общей карте ports. Все шесть сторон, включая FRONT, допустимы. Существование ресурса в конструкторе не проверяется.
+- common.machine.MachineSide: FRONT("front"), BACK("back"), LEFT("left"), RIGHT("right"), TOP("top"), BOTTOM("bottom"). Private final String serializedName, enum-конструктор сохраняет строку. Public static final Codec<MachineSide> CODEC = Codec.STRING.comapFlatMap(MachineSide::decode, side -> side.serializedName). Private static @NonNull DataResult<MachineSide> decode(@NonNull String value) перебирает MachineSide.values(), сравнивает serializedName.equals(value), возвращает DataResult.success(side) либо DataResult.error(() -> "Unknown machine side: " + value).
+- common.machine.visual.VisualPortType: ENERGY("energy"), FLUID("fluid"), ITEM("item"), GAS("gas"); аналогичный private serializedName, CODEC и decode, ошибка "Unknown visual port type: " + value. Строковые имена определены явно, не выводятся из name()/ordinal(). Регистр значим, пробелы не удаляются, нормализации нет. Порядок enum сохранён; MachinePortDataCodec и существующая сетевая сериализация не менялись.
+- PortModelDefinition.SIDES_CODEC: private static final Codec<List<MachineSide>> = StrictCodecs.rejectPartial(MachineSide.CODEC.listOf()). Не допускает использования частично декодированного списка.
+- PortModelDefinition.CODEC: public static final Codec<PortModelDefinition> = Codec.mapPair(Identifier.CODEC.fieldOf("model"), SIDES_CODEC.fieldOf("sides")).codec().comapFlatMap(PortModelDefinition::decode, PortModelDefinition::encode). Оба поля обязательны.
+- Private static @NonNull DataResult<PortModelDefinition> decode(@NonNull Pair<Identifier, List<MachineSide>> data): getFirst/getSecond; new HashSet<>(sides); если uniqueSides.size() != sides.size(), DataResult.error(() -> "Port model sides must not contain duplicates"); затем try DataResult.success(new PortModelDefinition(model, uniqueSides)), catch IllegalArgumentException -> DataResult.error(exception::getMessage). Пустота проверяется только конструктором. Дубликаты отклоняются до потери информации при преобразовании списка в множество.
+- Private static @NonNull Pair<Identifier, List<MachineSide>> encode(@NonNull PortModelDefinition definition): definition.sides().stream().sorted().toList(); Pair.of(definition.model(), sides). Стабильный порядок JSON-массива по порядку объявления MachineSide; числовой ordinal в JSON не записывается. Внутренний Set не обещает порядок обхода.
+- Строгий внешний codec карты ports ещё предстоит при реализации Unbaked; использовать явные строковые VisualPortType.CODEC и PortModelDefinition.CODEC, не допускать частично декодированных конфигураций. Не дублировать валидацию определения.
+
+### Тестирование
+
+Передан архив astral-space-port-model-tests.zip. Сверено количество аннотаций @Test и имена методов в опубликованных исходниках e5db4cd:
+
+| Тестовый класс | Методов | Результат по сообщению владельца |
+|---|---:|---|
+| VisualSlotIdTest | 11 | Прошли ранее |
+| VisualVariantIdTest | 11 | Прошли ранее |
+| VariantSlotDefinitionTest | 17 | Прошли ранее |
+| VariantModelComponentTest | 11 | Прошли ранее |
+| MachineSideCodecTest | 7 | Прошли |
+| VisualPortTypeCodecTest | 7 | Прошли |
+| PortModelDefinitionTest | 18 | Прошли |
+| Всего | 82 | Успешные прогоны по этапам |
+
+Новые тесты: common/machine/MachineSideCodecTest.java и common/machine/visual/VisualPortTypeCodecTest.java покрывают все enum-константы, кодирование и декодирование всех имён, round-trip, неизвестное имя и сообщение, регистр/whitespace, неподходящие JSON-типы. client/model/machine/port/PortModelDefinitionTest.java покрывает создание, каждую сторону отдельно и все вместе, неизменяемый снимок, null аргументы и элемент, пустое множество, декодирование, FRONT, произвольный входной порядок, стабильное кодирование, round-trip, обязательные поля, пустоту/дубликаты/частичный список, некорректный тип sides и Identifier модели. JUnit 5 и JsonOps.INSTANCE; дополнительных зависимостей нет.
+
+Владелец сообщил 2026-12-10: «тесты прошли, чекпойнт». Зафиксирован успешный прогон 32 новых тестовых методов по сообщению владельца. 82 — суммарное число методов семи классов, а не общий результат одного запуска проекта. Точная команда, общий лог и конфигурация запуска не предоставлены. Ассистент тесты не запускал. Предыдущий перечень шести временно отключённых legacy-файлов из 52c5f51 сохраняется; mapper-тест не считать пройденным. Полная регрессия, реальное непустое запекание и клиентские проверки не подтверждены.
+
+### Актуальный статус и точка продолжения
+
+| Класс | Статус |
+|---|---|
+| VisualSlotId | Готов |
+| VisualVariantId | Готов |
+| MachineModelProperties | Готов |
+| MachineModelDataReader | Готов |
+| VariantSlotDefinition | Готов |
+| VariantModelComponent | Готов, интеграционные проверки открыты |
+| PortModelDefinition | Готов |
+| PortModelKey | Следующий шаг |
+| PortModelComponent | Предстоит |
+| MachineBlockStateModel / Unbaked | Предстоит |
+
+Следующая задача — client/model/machine/port/PortModelKey.java. В существующей Lava-модели ключ является private record(VisualPortType type, MachineSide side, float offsetU, float offsetV, float scale). Использовать это как исходную структуру для общей системы; перед реализацией сверить PortLayout, PortPlacement, PortLayoutPreset и существующие проверки, уточнить инварианты ключа и способ преобразования из placement. Не включать VisualPortId, режим передачи, runtime-доступность или мировую позицию в ключ запечённой части; геометрическая идентичность должна зависеть от типа, логической стороны и размещения в пределах конкретной модели. Точные Java-сигнатуры, валидация float и Javadoc согласовываются при реализации, не считаются утверждёнными данным checkpoint. PortLayout не менять без необходимости.
+
+Затем PortModelComponent: предварительное запекание комбинаций объявленных типов, сторон и трёх поддерживаемых пресетов; единое разрешение выбранных частей и ключей через PortLayout, стабильный порядок, пустые определения допустимы. Политику неподдерживаемых type/side до группировки ещё согласовать, чтобы неподдерживаемые порты не меняли размещение поддерживаемых. Проверить FRONT-преобразование по исходной ориентации модели и сохранение матричных преобразований Lava. Общий MachineBlockStateModel/Unbaked, визуальная миграция Lava, Coal GUI/ресурсы и cleanup — последующие шаги. Не начинать серверную миграцию Lava.
+
+Сохранить все 789 ID матрицы и прежние открытые интеграционные проверки. Владелец пишет production Java, ассистент объясняет конкретные API и их семантику, алгоритмы с небольшими фрагментами, предоставляет английские сообщения исключений и русский Javadoc с точным местом размещения (включая compact ctor), ревью и тесты. В репозитории ассистент меняет только docs/. Соблюдать линтер, не вводить новые абстракции без необходимости. Интегрировать удалённый docs-коммит перед дальнейшим push без force-push и потери работы.
+
+Текущий checkpoint изменяет только три рабочих Markdown-файла, не Java, ресурсы, постоянную архитектурную документацию и матрицу.
