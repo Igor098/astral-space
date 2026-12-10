@@ -262,3 +262,55 @@ variant_slots и ports необязательны. Для Lava — тот же l
 8. Тесты общих ID, codec, валидации, fallback, детерминированности и ключей, layout/bake/ориентаций и интеграции обоих генераторов. Полная регрессия согласно плану, реальный клиент, актуализация постоянных документов и матрицы с сохранением ID.
 
 Непосредственная следующая задача владельца — реализовать два ID из п. 1. Java-код, ресурсы и тесты этим checkpoint не изменены; новых запусков нет. Сохраняются все прежние неподтверждённые правки и проверки, включая локальное исправление Item modeId и Javadoc. Интегрировать удалённые docs-коммиты перед публикацией локального Java, без force-push. Владелец пишет production Java, ассистент объясняет API/алгоритмы, ревьюит и готовит тесты/Javadoc; в репозитории ассистент изменяет только docs/.
+
+## Контрольная точка — 2026-12-10, контракт визуализации и кодеки
+
+**Текущая задача:** блок 6, общая динамическая визуализация. Первые пять из десяти согласованных верхнеуровневых классов реализованы владельцем и приняты по статическому ревью. Следующий класс — VariantModelComponent. Согласованная архитектура из предыдущего решения сохраняется.
+
+### Опубликованный код и локальные изменения
+
+На момент контрольной точки HEAD до документационного коммита — [f733026](https://github.com/Igor098/astral-space/commit/f733026917c7dbcdf0bfe1549066990fa572787e), «feat: сделал часть миграции угольного генератора», родитель 3680d99. В нём 20 изменённых путей Java: серверная база Coal, BE/Block/Menu, общий port-mode network, адаптация Lava меню/сетевой отправки, capability registration, MachinePortDataCodec и его тест, новый SetMachinePortModePayloadTest, удаление старых Lava payload/handler/test. Это подтверждает публикацию предыдущих локальных изменений, но не прохождение полной сборки данной ревизии.
+
+Повторно сверены опубликованные MachineNetworkRegistration (Javadoc исправлен), оба menu-интерфейса (@NonNull и @throws NPE присутствуют), CoalGeneratorBlock (Javadoc добавлен), CoalGeneratorMenu (FLUID/GAS игнорируются явно, ошибка Item modeId исправлена: input соответствует INPUT). MachinePortDataCodecTest и SetMachinePortModePayloadTest присутствуют в дереве. Предыдущие записи об отсутствии этих файлов или публикации устарели. Полный повторный аудит Java и тестов не выполнялся.
+
+Пять новых классов визуализации и три новых тестовых класса пока отсутствуют в опубликованном дереве f733026; их реализация и результат запуска относятся к локальной рабочей копии владельца. Точный diff временно закомментированного кода не представлен.
+
+### Реализованные классы и контракты
+
+| Класс | Статус |
+|---|---|
+| common.machine.visual.VisualSlotId | Реализован, ревью принято |
+| common.machine.visual.VisualVariantId | Реализован, ревью принято |
+| common.machine.visual.MachineModelProperties | Реализован, ревью принято |
+| client.model.machine.MachineModelDataReader | Реализован, ревью принято |
+| client.model.machine.variant.VariantSlotDefinition | Реализован, ревью принято |
+| VariantModelComponent | Следующий шаг |
+| PortModelDefinition, PortModelKey, PortModelComponent | Предстоят |
+| MachineBlockStateModel / Unbaked | Предстоят |
+
+- VisualSlotId и VisualVariantId — record(String value), Objects.requireNonNull, isBlank, сравнение со strip; регистр значим, допустимое значение сохраняется без нормализации, внутренние пробельные символы не запрещены. CODEC = Codec.STRING.comapFlatMap(Id::decode, Id::value). Приватный static @NonNull DataResult<Id> decode(@NonNull String value) создаёт record через его конструктор, возвращает DataResult.success либо DataResult.error(exception::getMessage) при IllegalArgumentException. Null от штатного строкового кодека не ожидается; NullPointerException не перехватывается, общий RuntimeException не перехватывается. Javadoc record и компактных конструкторов представлен; Javadoc CODEC дан владельцу, окончательный фрагмент после добавления не показан.
+- MachineModelProperties — final utility class с приватным конструктором и двумя общими публичными static final ModelProperty: VISUAL_PORTS (List<VisualPort>), VISUAL_VARIANTS (Map<VisualSlotId, VisualVariantId>). Оба необязательны, ключи создаются единожды. Неизменяемость снимков обеспечивает производитель ModelData, не сами ключи. Класс и поля документированы.
+- MachineModelDataReader — final utility class в client/model/machine, приватный конструктор; public static @NonNull @Unmodifiable List<VisualPort> readVisualPorts(@NonNull BlockAndTintGetter level,@NonNull BlockPos pos), аналогичный readVisualVariants с Map<VisualSlotId, VisualVariantId>. Обе функции проверяют аргументы, читают level.getModelData(pos).get(общий ключ), при null возвращают Collections.emptyList/emptyMap; иначе возвращают снимок без копирования. Не интерпретируют варианты и порты. Javadoc принят. Старые BE-ключи и Lava reader пока сохраняются до миграции.
+- VariantSlotDefinition — public record(VisualVariantId defaultVariant, Map<VisualVariantId, Identifier> variants), идентификатор области хранится во внешней карте. Compact ctor проверяет defaultVariant и variants на null, делает Map.copyOf (отклоняет null-ключи/значения), запрещает пустую карту ("Visual variants cannot be empty") и отсутствующий default ("Default visual variant is not defined: " + defaultVariant.value()). Не запекает и не выбирает геометрию. Javadoc класса, конструктора и обоих codec-полей принят.
+- VariantSlotDefinition.VARIANTS_CODEC — private static final Codec<Map<VisualVariantId, Identifier>> = StrictCodecs.rejectPartial(Codec.unboundedMap(VisualVariantId.CODEC, Identifier.CODEC)). Публичный CODEC = Codec.mapPair(VisualVariantId.CODEC.fieldOf("default"), VARIANTS_CODEC.fieldOf("variants")).codec().comapFlatMap(VariantSlotDefinition::decode, VariantSlotDefinition::encode). Приватный encode возвращает Pair.of(defaultVariant(), variants()); decode создаёт record из pair и переводит IllegalArgumentException в DataResult.error. Оба JSON-поля обязательны, валидация централизована в конструкторе, частичная карта не принимается. Не вводить RecordCodecBuilder с бросающим конструктором без обработки ошибки. Точный представленный код принят; новые правки не требуются.
+
+### Тестирование
+
+Передан архив astral-space-visual-contract-tests.zip с путями от корня проекта:
+- src/test/java/ru/greatdragonx/astralspace/common/machine/visual/VisualSlotIdTest.java — 11 тестовых методов;
+- src/test/java/ru/greatdragonx/astralspace/common/machine/visual/VisualVariantIdTest.java — 11;
+- src/test/java/ru/greatdragonx/astralspace/client/model/machine/variant/VariantSlotDefinitionTest.java — 17.
+
+Итого 39 методов заявленного нового набора (не общее число тестов проекта). Покрытие: конструкторы ID, равенство, регистр, внутренний whitespace, строковый codec; инварианты области, defensive copy, обязательные поля, round-trip JSON, недопустимый default/ID/model Identifier, отклонение частично корректной карты без partial result. Тесты используют JUnit 5 и JsonOps, без правок production ради тестируемости.
+
+Владелец 2026-12-10 сообщил: «Пришлось часть старого кода закомментировать, чтобы тесты запустить... Все тесты прошли». Результат зафиксирован как успешный запуск в локальной временно адаптированной конфигурации, по сообщению владельца. Команда, точный суммарный счётчик, лог, перечень закомментированных файлов и охват старых тестов не предоставлены. Не приписывать конкретному git SHA успешный clean build, полный JUnit/181+ GameTests или реальные клиентские проверки. Временное комментирование не является согласованным окончательным решением и не означает переноса обязанностей старого кода.
+
+Перед итоговой публикацией/интеграцией инвентаризировать временно отключённые участки (в том числе тесты, если были отключены), восстановить необходимые обязанности либо удалить окончательно заменённый код; проверить отсутствие случайных временных исключений, выполнить чистую сборку, полный набор JUnit/GameTests и клиентские проверки. Не изменять или удалять общие механизмы, ещё используемые Lava. Не использовать закомментированный старый код как финальное состояние PR.
+
+### Точка продолжения — VariantModelComponent
+
+Следующий шаг — спроектировать и реализовать client/model/machine/variant/VariantModelComponent, используя готовый VariantSlotDefinition. Перед написанием уточнить конкретные поля, типы ключей/результата и сигнатуры: подготовка всех запечённых частей через ModelBaker/SimpleModelWrapper и общий ModelState, неизменяемые снимки, выбор одного варианта каждой объявленной области; fallback на default при отсутствии/неизвестном варианте, игнорирование неизвестных областей, детерминированность обхода, эквивалентность ключа и реально выбранных частей. Пустая карта определений означает отсутствие сменных частей. Не создавать общий ModelComponent без доказанной необходимости, не привязываться к enum конкретного генератора. Точные структуры результата, валидация и API компонента пока не утверждены; согласовывать по ходу реализации. Затем PortModelDefinition/Key/Component, MachineBlockStateModel/Unbaked, визуальная миграция Lava, Coal GUI/ресурсы и cleanup.
+
+Сохранить прежние открытые интеграционные проверки (полный int ContainerData, lifecycle, NBT, capabilities, network, повороты/ModelData, реальный клиент, физические unload/reload/restart) и все ID матрицы. Владелец пишет Java, ассистент предоставляет конкретные API/алгоритмы, сообщения исключений и полный необходимый Javadoc с указанием места, проводит ревью и готовит тесты. В репозитории ассистент изменяет только docs/. Соблюдать форматирование линтера. Интегрировать новый удалённый docs-коммит перед публикацией дальнейшего Java без force-push и потери локальных изменений.
+
+В этом checkpoint изменены только три рабочих Markdown-файла; production Java/ресурсы/тесты ассистентом не изменялись, тесты самостоятельно не запускались.
