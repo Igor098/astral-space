@@ -2,7 +2,13 @@ package ru.greatdragonx.astralspace.modules.energy.blockentities;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.Connection;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.protocol.Packet;
+import net.minecraft.network.protocol.game.ClientGamePacketListener;
+import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
 import net.minecraft.world.MenuProvider;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
@@ -12,36 +18,92 @@ import net.minecraft.world.inventory.ContainerLevelAccess;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.block.entity.BlockEntity;
-import net.minecraft.world.level.block.entity.FuelValues;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
-import net.neoforged.neoforge.capabilities.Capabilities;
-import net.neoforged.neoforge.transfer.energy.EnergyHandler;
+import net.neoforged.neoforge.model.data.ModelData;
+import net.neoforged.neoforge.model.data.ModelProperty;
+import net.neoforged.neoforge.transfer.ResourceHandler;
 import net.neoforged.neoforge.transfer.item.ItemResource;
-import net.neoforged.neoforge.transfer.item.ItemStacksResourceHandler;
-import net.neoforged.neoforge.transfer.transaction.Transaction;
+import net.neoforged.neoforge.transfer.transaction.TransactionContext;
+import org.jetbrains.annotations.Unmodifiable;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
-import ru.greatdragonx.astralspace.common.energy.*;
-import ru.greatdragonx.astralspace.common.energy.component.EnergyComponent;
+import ru.greatdragonx.astralspace.common.energy.blockentities.AbstractGeneratorBlockEntity;
+import ru.greatdragonx.astralspace.common.energy.generation.FuelCycleComponent;
+import ru.greatdragonx.astralspace.common.energy.generation.FuelCycleGenerationProcess;
+import ru.greatdragonx.astralspace.common.energy.generation.GeneratorConfiguration;
+import ru.greatdragonx.astralspace.common.energy.generation.GeneratorEnergySpec;
 import ru.greatdragonx.astralspace.common.energy.port.*;
+import ru.greatdragonx.astralspace.common.item.port.*;
+import ru.greatdragonx.astralspace.common.item.runtime.ItemRuntimeParticipant;
+import ru.greatdragonx.astralspace.common.item.storage.ItemSlotDefinition;
+import ru.greatdragonx.astralspace.common.item.storage.ItemSlotId;
+import ru.greatdragonx.astralspace.common.item.storage.ItemSlotRole;
+import ru.greatdragonx.astralspace.common.item.storage.MachineItemStorage;
 import ru.greatdragonx.astralspace.common.machine.MachineSide;
-import ru.greatdragonx.astralspace.common.machine.MachineSideDirections;
-import ru.greatdragonx.astralspace.common.machine.redstone.RedstoneControlMode;
+import ru.greatdragonx.astralspace.common.machine.WorldPortPoint;
+import ru.greatdragonx.astralspace.common.machine.serialization.MachinePortDataCodec;
+import ru.greatdragonx.astralspace.common.machine.visual.VisualPort;
+import ru.greatdragonx.astralspace.common.machine.visual.VisualPortId;
+import ru.greatdragonx.astralspace.common.machine.visual.VisualPortType;
 import ru.greatdragonx.astralspace.modules.energy.EnergyBlockEntities;
-import ru.greatdragonx.astralspace.modules.energy.blocks.CoalGeneratorBlock;
 import ru.greatdragonx.astralspace.modules.energy.blocks.state.CoalGeneratorFrontState;
-import ru.greatdragonx.astralspace.modules.energy.config.CoalGeneratorEnergyOutputMapper;
 import ru.greatdragonx.astralspace.modules.energy.menus.CoalGeneratorMenu;
 
 import java.util.*;
 
-public class CoalGeneratorBlockEntity extends BlockEntity implements MenuProvider {
+/**
+ * Блок-сущность угольного генератора Mk I.
+ *
+ * <p>Представляет одноблочный генератор,
+ * преобразующий энергию твёрдого топлива
+ * в электрическую энергию.</p>
+ *
+ * <p>Специализация генератора определяет:</p>
+ *
+ * <ul>
+ *     <li>энергетические характеристики;</li>
+ *     <li>конфигурацию и топологию ресурсных портов;</li>
+ *     <li>предметное хранилище топлива;</li>
+ *     <li>правила пригодности и потребления топлива;</li>
+ *     <li>состояние лицевой панели;</li>
+ *     <li>данные меню и визуального представления.</li>
+ * </ul>
+ *
+ * <p>Управление жизненным циклом механизма,
+ * энергетической подсистемой, редстоун-контролем
+ * и выполнением производственного процесса
+ * делегируется родительской инфраструктуре.</p>
+ *
+ * <p>Предметная подсистема управляется
+ * {@link ItemRuntimeParticipant}, зарегистрированным
+ * в общем runtime механизма.</p>
+ *
+ * <p>Потребление топлива выполняется транзакционно
+ * в рамках {@link FuelCycleGenerationProcess}.
+ * Состояние оплаченного топливного цикла
+ * хранится в {@link FuelCycleComponent}.</p>
+ *
+ * <p>Энергетические и предметные порты
+ * конфигурируются независимо друг от друга.
+ * На лицевой стороне генератора ресурсные
+ * порты отсутствуют.</p>
+ *
+ * <p>Визуальное представление формируется
+ * на основании состояния лицевой панели
+ * и настроенных активных ресурсных портов
+ * независимо от готовности runtime.</p>
+ *
+ * @see AbstractGeneratorBlockEntity
+ * @see ItemRuntimeParticipant
+ * @see FuelCycleGenerationProcess
+ * @see CoalGeneratorMenu
+ */
+public class CoalGeneratorBlockEntity extends AbstractGeneratorBlockEntity implements MenuProvider {
     public static final int FUEL_SLOT = 0;
 
-    public static final int ENERGY_CAPACITY = 10_000;
+    public static final int ENERGY_CAPACITY = 40_000;
     public static final int MAX_EXTRACT = 80;
     public static final int ENERGY_GENERATION_PER_TICK = 40;
 
@@ -51,14 +113,20 @@ public class CoalGeneratorBlockEntity extends BlockEntity implements MenuProvide
     public static final int DATA_FRONT_STATE = 3;
     public static final int DATA_PRODUCTION = 4;
     public static final int DATA_TRANSFER = 5;
-    public static final int DATA_OUTPUT_MASK = 6;
-    public static final int DATA_REDSTONE_MODE = 7;
-    public static final int DATA_REDSTONE_BLOCKED = 8;
-    public static final int DATA_REDSTONE_SIGNAL = 9;
-    public static final int DATA_COUNT = 10;
+    public static final int DATA_ENERGY_PORT_START = 6;
+    public static final int DATA_ITEM_PORT_START = 12;
+    public static final int DATA_REDSTONE_MODE = 18;
+    public static final int DATA_REDSTONE_BLOCKED = 19;
+    public static final int DATA_REDSTONE_SIGNAL = 20;
+    public static final int DATA_COUNT = 21;
+
+    public static final ModelProperty<CoalGeneratorFrontState> FRONT_STATE = new ModelProperty<>();
+    public static final ModelProperty<List<VisualPort>> VISUAL_PORTS = new ModelProperty<>();
 
     private static final long LOW_FUEL_THRESHOLD = 8_000L;
-    private static final Map<MachineSide, EnergyPortId> OUTPUT_PORT_IDS = Map.of(
+    private static final String FRONT_STATE_KEY = "front_state";
+
+    private static final Map<MachineSide, EnergyPortId> ENERGY_PORT_IDS = Map.of(
         MachineSide.BACK,
         new EnergyPortId("coal_generator.back"),
         MachineSide.LEFT,
@@ -71,59 +139,158 @@ public class CoalGeneratorBlockEntity extends BlockEntity implements MenuProvide
         new EnergyPortId("coal_generator.bottom")
     );
 
-    private final EnergyTransferTracker transferTracker;
-    private final EnergyTransferBudget extractionBudget;
-    private final EnergyTransferCoordinator transferCoordinator;
-    private final EnergyDistributionManager distributionManager;
-    private final EnergyComponent energyComponent;
-    private final EnergyPortPolicy energyPortPolicy;
-    private final EnergyPushTransferOld energyPushTransfer;
-    private final ItemStacksResourceHandler fuelInventory;
-    private final Map<EnergyPortId, EnergyPortHandler> outputHandlers = new HashMap<>();
+    private static final GeneratorEnergySpec ENERGY_SPEC = new GeneratorEnergySpec(
+        ENERGY_CAPACITY,
+        MAX_EXTRACT,
+        ENERGY_GENERATION_PER_TICK
+    );
 
-    private int burnTime = 0;
-    private int burnDuration = 0;
-    private int currentProductionRate = 0;
-    private RedstoneControlMode redstoneControlMode = RedstoneControlMode.IGNORE;
+    private static final Set<EnergyPortMode> ALLOWED_ENERGY_PORT_MODES =
+        Set.of(EnergyPortMode.OUTPUT, EnergyPortMode.DISABLED);
+    private static final EnergyPortRules ENERGY_PORT_RULES = new EnergyPortRules(
+        EnergyPortRules.ConfigurationType.CONFIGURABLE, List.of(
+        new EnergyPortRule(
+            ENERGY_PORT_IDS.get(MachineSide.BACK),
+            EnergyPortMode.OUTPUT,
+            ALLOWED_ENERGY_PORT_MODES
+        ), new EnergyPortRule(
+            ENERGY_PORT_IDS.get(MachineSide.LEFT),
+            EnergyPortMode.DISABLED,
+            ALLOWED_ENERGY_PORT_MODES
+        ), new EnergyPortRule(
+            ENERGY_PORT_IDS.get(MachineSide.RIGHT),
+            EnergyPortMode.DISABLED,
+            ALLOWED_ENERGY_PORT_MODES
+        ), new EnergyPortRule(
+            ENERGY_PORT_IDS.get(MachineSide.TOP),
+            EnergyPortMode.DISABLED,
+            ALLOWED_ENERGY_PORT_MODES
+        ), new EnergyPortRule(
+            ENERGY_PORT_IDS.get(MachineSide.BOTTOM),
+            EnergyPortMode.DISABLED,
+            ALLOWED_ENERGY_PORT_MODES
+        )
+    )
+    );
+    private static final EnergyPortTopology ENERGY_PORT_TOPOLOGY = new EnergyPortTopology(List.of(
+        new EnergyPortPoint(ENERGY_PORT_IDS.get(MachineSide.BACK), BlockPos.ZERO, Direction.SOUTH),
+        new EnergyPortPoint(ENERGY_PORT_IDS.get(MachineSide.LEFT), BlockPos.ZERO, Direction.EAST),
+        new EnergyPortPoint(ENERGY_PORT_IDS.get(MachineSide.RIGHT), BlockPos.ZERO, Direction.WEST),
+        new EnergyPortPoint(ENERGY_PORT_IDS.get(MachineSide.TOP), BlockPos.ZERO, Direction.UP),
+        new EnergyPortPoint(ENERGY_PORT_IDS.get(MachineSide.BOTTOM), BlockPos.ZERO, Direction.DOWN)
+    ));
+
+    private static final GeneratorConfiguration GENERATOR_CONFIGURATION =
+        new GeneratorConfiguration(ENERGY_SPEC, ENERGY_PORT_RULES, ENERGY_PORT_TOPOLOGY);
+
+    private static final ItemSlotId FUEL_SLOT_ID = new ItemSlotId("fuel");
+    private static final int FUEL_SLOT_CAPACITY = 64;
+
+    private static final Map<MachineSide, ItemPortId> ITEM_PORT_IDS = Map.of(
+        MachineSide.BACK,
+        new ItemPortId("coal_generator.back"),
+        MachineSide.LEFT,
+        new ItemPortId("coal_generator.left"),
+        MachineSide.RIGHT,
+        new ItemPortId("coal_generator.right"),
+        MachineSide.TOP,
+        new ItemPortId("coal_generator.top"),
+        MachineSide.BOTTOM,
+        new ItemPortId("coal_generator.bottom")
+    );
+
+    private static final Set<ItemPortMode> ALLOWED_ITEM_PORT_MODES = Set.of(
+        ItemPortMode.INPUT,
+        ItemPortMode.SERVICE,
+        ItemPortMode.DISABLED
+    );
+    private static final ItemPortRules ITEM_PORT_RULES = new ItemPortRules(
+        ItemPortRules.ConfigurationType.CONFIGURABLE, List.of(
+        new ItemPortRule(
+            ITEM_PORT_IDS.get(MachineSide.BACK),
+            ItemPortMode.DISABLED,
+            ALLOWED_ITEM_PORT_MODES
+        ),
+        new ItemPortRule(
+            ITEM_PORT_IDS.get(MachineSide.LEFT),
+            ItemPortMode.DISABLED,
+            ALLOWED_ITEM_PORT_MODES
+        ),
+        new ItemPortRule(
+            ITEM_PORT_IDS.get(MachineSide.RIGHT),
+            ItemPortMode.DISABLED,
+            ALLOWED_ITEM_PORT_MODES
+        ),
+        new ItemPortRule(
+            ITEM_PORT_IDS.get(MachineSide.TOP),
+            ItemPortMode.INPUT,
+            ALLOWED_ITEM_PORT_MODES
+        ),
+        new ItemPortRule(
+            ITEM_PORT_IDS.get(MachineSide.BOTTOM),
+            ItemPortMode.DISABLED,
+            ALLOWED_ITEM_PORT_MODES
+        )
+    )
+    );
+
+    private static final ItemPortTopology ITEM_PORT_TOPOLOGY = new ItemPortTopology(List.of(
+        new ItemPortPoint(ITEM_PORT_IDS.get(MachineSide.BACK), BlockPos.ZERO, Direction.SOUTH),
+        new ItemPortPoint(ITEM_PORT_IDS.get(MachineSide.LEFT), BlockPos.ZERO, Direction.EAST),
+        new ItemPortPoint(ITEM_PORT_IDS.get(MachineSide.RIGHT), BlockPos.ZERO, Direction.WEST),
+        new ItemPortPoint(ITEM_PORT_IDS.get(MachineSide.TOP), BlockPos.ZERO, Direction.UP),
+        new ItemPortPoint(ITEM_PORT_IDS.get(MachineSide.BOTTOM), BlockPos.ZERO, Direction.DOWN)
+    ));
+
+    private static final ItemPortRoute FUEL_PORT_ROUTE = new ItemPortRoute(
+        List.of(FUEL_SLOT_ID),
+        List.of(),
+        List.of(FUEL_SLOT_ID)
+    );
+    private static final Map<ItemPortId, ItemPortRoute> ITEM_PORT_ROUTES = Map.of(
+        ITEM_PORT_IDS.get(MachineSide.BACK),
+        FUEL_PORT_ROUTE,
+        ITEM_PORT_IDS.get(MachineSide.LEFT),
+        FUEL_PORT_ROUTE,
+        ITEM_PORT_IDS.get(MachineSide.RIGHT),
+        FUEL_PORT_ROUTE,
+        ITEM_PORT_IDS.get(MachineSide.TOP),
+        FUEL_PORT_ROUTE,
+        ITEM_PORT_IDS.get(MachineSide.BOTTOM),
+        FUEL_PORT_ROUTE
+    );
+
+    private final ItemRuntimeParticipant itemParticipant;
+    private final FuelCycleComponent fuelCycle;
+    private CoalGeneratorFrontState frontState = CoalGeneratorFrontState.OFF;
 
     private final ContainerData data = new ContainerData() {
         @Override
         public int get(int index) {
+            if (index >= DATA_ENERGY_PORT_START && index < DATA_ITEM_PORT_START) {
+                int offset = index - DATA_ENERGY_PORT_START;
+                MachineSide side = MachinePortDataCodec.decodeSide(offset);
+
+                return getEnergyPortData(side);
+            }
+
+            if (index >= DATA_ITEM_PORT_START && index < DATA_REDSTONE_MODE) {
+                int offset = index - DATA_ITEM_PORT_START;
+                MachineSide side = MachinePortDataCodec.decodeSide(offset);
+
+                return getItemPortData(side);
+            }
+
             return switch (index) {
-                case DATA_ENERGY ->
-                    (int) CoalGeneratorBlockEntity.this.energyComponent.getStoredEnergy();
-                case DATA_BURN_TIME -> CoalGeneratorBlockEntity.this.burnTime;
-                case DATA_BURN_DURATION -> CoalGeneratorBlockEntity.this.burnDuration;
-                case DATA_FRONT_STATE -> {
-                    CoalGeneratorFrontState frontState =
-                        CoalGeneratorBlockEntity.this.getBlockState()
-                            .getValue(CoalGeneratorBlock.FRONT_STATE);
-                    yield switch (frontState) {
-                        case OFF -> 0;
-                        case RUNNING_NORMAL -> 1;
-                        case RUNNING_LOW_FUEL -> 2;
-                    };
-                }
-                case DATA_PRODUCTION -> CoalGeneratorBlockEntity.this.getCurrentProductionRate();
-                case DATA_TRANSFER -> CoalGeneratorBlockEntity.this.getCurrentTransferRate();
-                case DATA_OUTPUT_MASK -> CoalGeneratorBlockEntity.this.getEnergyOutputMask();
-                case DATA_REDSTONE_MODE ->
-                    CoalGeneratorBlockEntity.this.redstoneControlMode.ordinal();
-                case DATA_REDSTONE_BLOCKED -> {
-                    Level level = CoalGeneratorBlockEntity.this.getLevel();
-                    if (level == null) {
-                        yield 0;
-                    }
-
-                    boolean hasSignal = level.hasNeighborSignal(worldPosition);
-                    boolean canOperate = redstoneControlMode.allowsOperation(hasSignal);
-
-                    yield canOperate ? 0 : 1;
-                }
-                case DATA_REDSTONE_SIGNAL -> {
-                    Level level = CoalGeneratorBlockEntity.this.getLevel();
-                    yield level != null && level.hasNeighborSignal(worldPosition) ? 1 : 0;
-                }
+                case DATA_ENERGY -> (int) getStoredEnergy();
+                case DATA_BURN_TIME -> getBurnTime();
+                case DATA_BURN_DURATION -> getBurnDuration();
+                case DATA_FRONT_STATE -> getFrontState().ordinal();
+                case DATA_PRODUCTION -> getCurrentProductionRate();
+                case DATA_TRANSFER -> getCurrentTransferRate();
+                case DATA_REDSTONE_MODE -> getRedstoneControlMode().ordinal();
+                case DATA_REDSTONE_BLOCKED -> isRedstoneBlockingOperation() ? 1 : 0;
+                case DATA_REDSTONE_SIGNAL -> hasRedstoneSignal() ? 1 : 0;
                 default -> 0;
             };
         }
@@ -139,154 +306,119 @@ public class CoalGeneratorBlockEntity extends BlockEntity implements MenuProvide
         }
     };
 
-    public CoalGeneratorBlockEntity(BlockPos pos, BlockState blockState)
+    public CoalGeneratorBlockEntity(@NonNull BlockPos pos, @NonNull BlockState blockState)
     {
-        super(EnergyBlockEntities.COAL_GENERATOR_BLOCK_ENTITY.get(), pos, blockState);
-
-        this.transferTracker = new EnergyTransferTracker();
-        this.extractionBudget = new EnergyTransferBudget(MAX_EXTRACT);
-        this.distributionManager = new EnergyDistributionManager(MAX_EXTRACT);
-        this.energyComponent = new EnergyComponent(ENERGY_CAPACITY, this::setChanged);
-        EnergyTransferBudget insertionBudget = new EnergyTransferBudget(1);
-
-        this.transferCoordinator = new EnergyTransferCoordinator(
-            this.energyComponent,
-            this.distributionManager,
-            insertionBudget,
-            this.extractionBudget,
-            this.transferTracker,
-            () -> Objects.requireNonNull(this.level, "Generator level is not initialized")
-                .getGameTime()
+        super(
+            EnergyBlockEntities.COAL_GENERATOR_BLOCK_ENTITY.get(),
+            pos,
+            blockState,
+            GENERATOR_CONFIGURATION
         );
 
-        Map<EnergyPortId, EnergyPortMode> outputModes = new HashMap<>();
-
-        for (EnergyPortId portId : OUTPUT_PORT_IDS.values()) {
-            outputModes.put(portId, EnergyPortMode.OUTPUT);
-        }
-
-        this.energyPortPolicy = new FixedEnergyPortPolicy(
-            outputModes,
-            this::isEnergyOutputPortEnabled
+        this.itemParticipant = new ItemRuntimeParticipant(
+            this.getRuntimeContext(),
+            List.of(new ItemSlotDefinition(
+                FUEL_SLOT_ID,
+                ItemSlotRole.INPUT,
+                FUEL_SLOT_CAPACITY,
+                resource -> this.getFuelBurnTime(resource) > 0
+            )),
+            ITEM_PORT_RULES,
+            ITEM_PORT_TOPOLOGY,
+            ITEM_PORT_ROUTES,
+            this::isStructureReady,
+            this::isItemPortPhysicallyAvailable,
+            this::isItemEndpointPresent,
+            this::onItemPortConfigurationChanged
         );
 
-        this.energyPushTransfer = new EnergyPushTransferOld(
-            this.transferCoordinator,
-            this.energyPortPolicy
-        );
+        this.registerRuntimeParticipant(this.itemParticipant);
 
-        this.fuelInventory = new ItemStacksResourceHandler(1) {
-            @Override
-            protected void onContentsChanged(int index, @NonNull ItemStack previousContents)
-            {
-                CoalGeneratorBlockEntity.this.setChanged();
-            }
+        this.fuelCycle = new FuelCycleComponent(this::setChanged);
 
-            @Override
-            public boolean isValid(int index, @NonNull ItemResource resource)
-            {
-                ItemStack stack = resource.toStack();
-                Level level = CoalGeneratorBlockEntity.this.level;
-
-                if (level == null) {
-                    return false;
-                }
-
-                if (!stack.getCraftingRemainder().isEmpty()) {
-                    return false;
-                }
-
-                FuelValues fuelValues = level.fuelValues();
-                return stack.getBurnTime(null, fuelValues) > 0;
-            }
-        };
-
-        this.syncAvailableEnergyPorts(blockState);
+        this.bindGenerationProcess(new FuelCycleGenerationProcess(
+            this.fuelCycle,
+            this::tryConsumeFuel
+        ));
     }
 
-    public @Nullable EnergyHandler getEnergyHandlerForSide(
-        @Nullable Direction side
+    /**
+     * {@inheritDoc}
+     *
+     * <p>Предоставляет состояние лицевой панели
+     * и снимок активных визуальных портов генератора.</p>
+     */
+    @Override
+    public @NonNull ModelData getModelData() {
+        return ModelData.builder().with(FRONT_STATE, this.getFrontState()).with(
+            VISUAL_PORTS,
+            this.createVisualPortsSnapshot()
+        ).build();
+    }
+
+    /**
+     * {@inheritDoc}
+     *
+     * <p>Использует сохраняемые данные генератора
+     * для синхронизации его состояния с клиентом.</p>
+     */
+    @Override
+    public @NonNull CompoundTag getUpdateTag(
+        HolderLookup.@NonNull Provider registries
     )
     {
-        if (side == null) {
-            return null;
-        }
-
-        EnergyPortId portId = this.getEnergyPortId(side);
-
-        if (portId == null) {
-            return null;
-        }
-
-        if (!this.energyPortPolicy.allowsExtract(portId)) {
-            return null;
-        }
-
-        return this.outputHandlers.computeIfAbsent(
-            portId,
-            id -> new EnergyPortHandler(id, this.energyPortPolicy, this.transferCoordinator)
-        );
+        return this.saveWithoutMetadata(registries);
     }
 
-    public static void serverTick(
-        Level level,
-        BlockPos pos,
-        BlockState state,
-        @NonNull CoalGeneratorBlockEntity blockEntity
-    )
-    {
-        blockEntity.currentProductionRate = 0;
-        blockEntity.syncAvailableEnergyPorts(state);
-        blockEntity.pushEnergyToNeighbors(level, pos);
+    @Override
+    public @NonNull Packet<ClientGamePacketListener> getUpdatePacket() {
+        return ClientboundBlockEntityDataPacket.create(this);
+    }
 
-        if (blockEntity.energyComponent.getStoredEnergy() >= ENERGY_CAPACITY) {
-            blockEntity.updateFrontState(state, false);
-            return;
-        }
+    /**
+     * {@inheritDoc}
+     *
+     * <p>После восстановления полученного состояния
+     * запрашивает обновление данных модели генератора.</p>
+     */
+    @Override
+    public void handleUpdateTag(@NonNull ValueInput input) {
+        super.handleUpdateTag(input);
+        this.requestModelDataUpdate();
+    }
 
-        boolean hasSignal = level.hasNeighborSignal(pos);
-        boolean canOperate = blockEntity.redstoneControlMode.allowsOperation(hasSignal);
+    /**
+     * {@inheritDoc}
+     *
+     * <p>Сравнивает визуальное состояние генератора
+     * до и после применения полученных данных.</p>
+     *
+     * <p>Запрашивает обновление данных модели
+     * и уведомляет клиентский мир только при изменении
+     * состояния лицевой панели или состава
+     * активных визуальных портов.</p>
+     */
+    @Override
+    public void onDataPacket(@NonNull Connection connection, @NonNull ValueInput input) {
+        CoalGeneratorFrontState previousState = this.getFrontState();
+        Set<VisualPort> previousPortsState = Set.copyOf(this.createVisualPortsSnapshot());
+        super.onDataPacket(connection, input);
 
-        if (!canOperate) {
-            blockEntity.updateFrontState(state, false);
-            return;
-        }
+        CoalGeneratorFrontState currentState = this.getFrontState();
+        Set<VisualPort> currentPortsState = Set.copyOf(this.createVisualPortsSnapshot());
 
-        if (blockEntity.burnTime <= 0) {
-            boolean isBurningStarted = blockEntity.tryStartBurning();
+        boolean hasChanged =
+            !previousPortsState.equals(currentPortsState) || previousState != currentState;
 
-            if (!isBurningStarted || blockEntity.burnTime <= 0) {
-                blockEntity.updateFrontState(state, false);
-                return;
+        if (hasChanged) {
+            this.requestModelDataUpdate();
+
+            Level level = this.getLevel();
+            if (level != null && level.isClientSide()) {
+                BlockState state = this.getBlockState();
+                level.sendBlockUpdated(this.getBlockPos(), state, state, Block.UPDATE_CLIENTS);
             }
         }
-
-        int generatedEnergy = blockEntity.energyComponent.storeProducedEnergy(
-            ENERGY_GENERATION_PER_TICK);
-        blockEntity.currentProductionRate = generatedEnergy;
-        blockEntity.burnTime -= 1;
-        blockEntity.setChanged();
-        blockEntity.updateFrontState(state, true);
-
-        if (generatedEnergy > 0 &&
-            blockEntity.extractionBudget.getRemaining(level.getGameTime()) > 0)
-        {
-            blockEntity.pushEnergyToNeighbors(level, pos);
-        }
-    }
-
-    public int getCurrentTransferRate() {
-        if (this.level == null) {
-            return 0;
-        }
-
-        long currentTick = this.level.getGameTime();
-
-        return this.transferTracker.getCurrentTransferRate(currentTick);
-    }
-
-    public int getCurrentProductionRate() {
-        return this.currentProductionRate;
     }
 
     @Override
@@ -308,207 +440,359 @@ public class CoalGeneratorBlockEntity extends BlockEntity implements MenuProvide
         return new CoalGeneratorMenu(
             containerId,
             playerInventory,
-            this.fuelInventory,
+            this.itemParticipant.getStorage(),
             ContainerLevelAccess.create(this.level, this.worldPosition),
             this.data
         );
     }
 
-    public void toggleEnergyOutput(MachineSide side) {
-        if (this.level == null) {
-            return;
-        }
-
-        if (this.level.isClientSide()) {
-            return;
-        }
-
-        BlockState currentState = this.getBlockState();
-        BlockState newState = CoalGeneratorEnergyOutputMapper.toggleOutput(currentState, side);
-
-        if (currentState == newState) {
-            return;
-        }
-
-        boolean isSuccess = this.level.setBlock(this.getBlockPos(), newState, Block.UPDATE_ALL);
-
-        if (isSuccess) {
-            this.level.invalidateCapabilities(this.worldPosition);
-            this.syncAvailableEnergyPorts(newState);
-        }
+    public @NonNull CoalGeneratorFrontState getFrontState() {
+        return this.frontState;
     }
 
-    public void setRedstoneControlMode(RedstoneControlMode mode) {
-        if (this.level == null) {
-            return;
+    /**
+     * Возвращает текущий режим энергетического порта
+     * указанной логической стороны генератора.
+     *
+     * @param side логическая сторона генератора
+     * @return текущий режим или null при отсутствии порта
+     * @throws NullPointerException если side равен null
+     */
+    public @Nullable EnergyPortMode getEnergyPortMode(
+        @NonNull MachineSide side
+    )
+    {
+        Objects.requireNonNull(side, "side cannot be null");
+
+        EnergyPortId portId = ENERGY_PORT_IDS.get(side);
+        if (portId == null) {
+            return null;
         }
 
-        if (this.level.isClientSide()) {
-            return;
-        }
-
-        Objects.requireNonNull(mode, "Redstone control mode cannot be null");
-
-        if (this.redstoneControlMode == mode) {
-            return;
-        }
-
-        this.redstoneControlMode = mode;
-        this.setChanged();
+        return this.getEnergyPortMode(portId);
     }
 
+    /**
+     * Возвращает текущий режим предметного порта
+     * указанной логической стороны генератора.
+     *
+     * @param side логическая сторона генератора
+     * @return текущий режим или null при отсутствии порта
+     * @throws NullPointerException если side равен null
+     */
+    public @Nullable ItemPortMode getItemPortMode(
+        @NonNull MachineSide side
+    )
+    {
+        Objects.requireNonNull(side, "side cannot be null");
+
+        ItemPortId portId = ITEM_PORT_IDS.get(side);
+        if (portId == null) {
+            return null;
+        }
+
+        return this.itemParticipant.getPortMode(portId);
+    }
+
+    /**
+     * Возвращает внешний предметный обработчик
+     * указанной стороны блока генератора.
+     *
+     * @param side внешняя сторона подключения
+     *             или {@code null}
+     * @return физический предметный обработчик
+     * или {@code null}, если capability
+     * не предоставляется
+     */
+    public @Nullable ResourceHandler<ItemResource> getItemHandlerForSide(
+        @Nullable Direction side
+    )
+    {
+        return this.itemParticipant.getHandlerForSide(side);
+    }
+
+    /**
+     * Изменяет режим энергетического порта
+     * указанной логической стороны генератора.
+     *
+     * @param side    логическая сторона генератора
+     * @param newMode новый режим порта
+     * @return true при фактическом изменении режима;
+     * false при отсутствии порта, отказе
+     * или отсутствии изменений
+     * @throws NullPointerException если любой
+     *                              из аргументов равен null
+     */
+    public boolean changeEnergyPortMode(@NonNull MachineSide side, @NonNull EnergyPortMode newMode)
+    {
+        Objects.requireNonNull(side, "side cannot be null");
+        Objects.requireNonNull(newMode, "newMode cannot be null");
+
+        EnergyPortId portId = ENERGY_PORT_IDS.get(side);
+        if (portId == null) {
+            return false;
+        }
+
+        return this.changeEnergyPortMode(portId, newMode);
+    }
+
+    /**
+     * Изменяет режим предметного порта
+     * указанной логической стороны генератора.
+     *
+     * @param side    логическая сторона генератора
+     * @param newMode новый режим порта
+     * @return true при фактическом изменении режима;
+     * false при отсутствии порта, отказе
+     * или отсутствии изменений
+     * @throws NullPointerException если любой
+     *                              из аргументов равен null
+     */
+    public boolean changeItemPortMode(@NonNull MachineSide side, @NonNull ItemPortMode newMode) {
+        Objects.requireNonNull(side, "side cannot be null");
+        Objects.requireNonNull(newMode, "newMode cannot be null");
+
+        ItemPortId portId = ITEM_PORT_IDS.get(side);
+        if (portId == null) {
+            return false;
+        }
+
+        return this.itemParticipant.changePortMode(portId, newMode);
+    }
+
+    public int getBurnTime() {
+        return this.fuelCycle.getRemainingTicks();
+    }
+
+    public int getBurnDuration() {
+        return this.fuelCycle.getTotalTicks();
+    }
+
+    /**
+     * {@inheritDoc}
+     *
+     * <p>Обновляет состояние лицевой панели и уведомляет
+     * клиентов только при его фактическом изменении.</p>
+     */
     @Override
-    protected void loadAdditional(@NonNull ValueInput input) {
-        super.loadAdditional(input);
-        this.energyComponent.restoreStoredEnergy(input.getIntOr("energyStored", 0));
-        this.burnTime = Math.max(0, input.getIntOr("burnTime", 0));
-        this.burnDuration = Math.max(0, input.getIntOr("burnDuration", 0));
-        this.fuelInventory.deserialize(input.childOrEmpty("fuelInventory"));
-        String savedMode = input.getStringOr(
-            "redstoneControlMode",
-            RedstoneControlMode.IGNORE.name()
-        );
-        try {
-            this.redstoneControlMode = RedstoneControlMode.valueOf(savedMode);
-        } catch (IllegalArgumentException e) {
-            this.redstoneControlMode = RedstoneControlMode.IGNORE;
+    protected void onProductionStateUpdated(boolean producing) {
+        CoalGeneratorFrontState actualState = this.determineFrontState(producing);
+        if (actualState == this.frontState) {
+            return;
         }
+
+        this.frontState = actualState;
+        this.setChanged();
+
+        this.notifyVisualStateChanged();
     }
 
+    /**
+     * {@inheritDoc}
+     *
+     * <p>Инициирует обновление визуального представления
+     * энергетических портов генератора.</p>
+     */
+    @Override
+    protected void onEnergyPortConfigurationChanged(
+        @NonNull EnergyPortId portId
+    )
+    {
+        this.notifyVisualStateChanged();
+    }
+
+    /**
+     * {@inheritDoc}
+     *
+     * <p>Дополнительно сохраняет состояние предметной
+     * подсистемы и лицевой панели генератора.</p>
+     */
     @Override
     protected void saveAdditional(@NonNull ValueOutput output) {
         super.saveAdditional(output);
-        ValueOutput fuelOutput = output.child("fuelInventory");
-        output.putInt("energyStored", (int) this.energyComponent.getStoredEnergy());
-        output.putInt("burnTime", this.burnTime);
-        output.putInt("burnDuration", this.burnDuration);
-        output.putString("redstoneControlMode", this.redstoneControlMode.name());
-        this.fuelInventory.serialize(fuelOutput);
+
+        this.itemParticipant.save(output);
+        output.putString(FRONT_STATE_KEY, this.frontState.name());
     }
 
-    private boolean isEnergyOutputPortEnabled(EnergyPortId portId) {
-        if (this.getLevel() == null) {
-            return false;
-        }
+    /**
+     * {@inheritDoc}
+     *
+     * <p>Дополнительно восстанавливает состояние предметной
+     * подсистемы и лицевой панели генератора.</p>
+     *
+     * <p>При отсутствии корректного состояния лицевой
+     * панели устанавливает {@link CoalGeneratorFrontState#OFF}.
+     * Не инициирует клиентские обновления.</p>
+     */
+    @Override
+    protected void loadAdditional(@NonNull ValueInput input) {
+        super.loadAdditional(input);
 
-        for (Map.Entry<MachineSide, EnergyPortId> entry : OUTPUT_PORT_IDS.entrySet()) {
-            if (entry.getValue().equals(portId)) {
-                return CoalGeneratorEnergyOutputMapper.isOutputEnabled(
-                    this.getBlockState(),
-                    entry.getKey()
-                );
-            }
-        }
+        this.itemParticipant.load(input);
+        String savedState = input.getStringOr(FRONT_STATE_KEY, CoalGeneratorFrontState.OFF.name());
 
-        return false;
-    }
-
-    private boolean consumeFuel() {
-        int amount = fuelInventory.getAmountAsInt(FUEL_SLOT);
-        if (amount == 0) {
-            return false;
-        }
-
-        ItemResource resource = fuelInventory.getResource(FUEL_SLOT);
-
-        try (Transaction tx = Transaction.openRoot()) {
-            int extracted = fuelInventory.extract(FUEL_SLOT, resource, 1, tx);
-            if (extracted == 1) {
-                tx.commit();
-                return true;
-            }
-
-            return false;
+        try {
+            this.frontState = CoalGeneratorFrontState.valueOf(savedState);
+        } catch (IllegalArgumentException e) {
+            this.frontState = CoalGeneratorFrontState.OFF;
         }
     }
 
-    private boolean tryStartBurning() {
-        if (burnTime > 0) {
-            return false;
+    private boolean isItemPortPhysicallyAvailable(
+        @NonNull ItemPortPoint point
+    )
+    {
+        Objects.requireNonNull(point, "point cannot be null");
+        return point.localOffset().equals(BlockPos.ZERO);
+    }
+
+    private boolean isItemEndpointPresent(
+        @NonNull ItemPortId portId,
+        @NonNull WorldPortPoint worldPoint
+    )
+    {
+        Objects.requireNonNull(portId, "portId cannot be null");
+        Objects.requireNonNull(worldPoint, "worldPoint cannot be null");
+
+        return this.getBlockPos().equals(worldPoint.worldPos());
+    }
+
+    /**
+     * Определяет длительность топливного цикла
+     * для указанного предметного ресурса.
+     *
+     * <p>Не допускает использование топлива,
+     * оставляющего остаточный предмет после
+     * потребления.</p>
+     *
+     * @param resource проверяемый предметный ресурс
+     * @return длительность горения в тиках
+     * или 0 при непригодности топлива
+     * либо отсутствии уровня
+     * @throws NullPointerException если resource равен null
+     */
+    private int getFuelBurnTime(
+        @NonNull ItemResource resource
+    )
+    {
+        Objects.requireNonNull(resource, "resource cannot be null");
+        if (resource.isEmpty()) {
+            return 0;
         }
 
-        if (this.energyComponent.getStoredEnergy() >= this.energyComponent.getCapacity()) {
-            return false;
+        Level level = this.getLevel();
+        if (level == null) {
+            return 0;
         }
 
-        if (this.level == null) {
-            return false;
-        }
-        FuelValues fuelValues = this.level.fuelValues();
-
-        if (fuelInventory.getAmountAsInt(FUEL_SLOT) == 0) {
-            return false;
-        }
-        ItemResource resource = fuelInventory.getResource(FUEL_SLOT);
         ItemStack stack = resource.toStack();
-
         if (!stack.getCraftingRemainder().isEmpty()) {
-            return false;
+            return 0;
         }
 
-        int burningTime = stack.getBurnTime(null, fuelValues);
-
-        if (burningTime <= 0) {
-            return false;
-        }
-
-        boolean fuelConsumed = this.consumeFuel();
-        if (fuelConsumed) {
-            this.burnDuration = burningTime;
-            this.burnTime = burningTime;
-            this.setChanged();
-
-            return true;
-        }
-        return false;
+        return Math.max(0, stack.getBurnTime(null, level.fuelValues()));
     }
 
-    private boolean isEnergyOutputEnabled(Direction side) {
-        if (side == null) {
-            return false;
+    /**
+     * Транзакционно списывает одну единицу пригодного топлива
+     * из внутреннего топливного слота генератора.
+     *
+     * <p>Не создаёт и не завершает транзакцию,
+     * не запускает топливный цикл.</p>
+     *
+     * @param transaction контекст транзакции
+     * @return длительность оплачиваемого топливного цикла
+     * или пустой результат при отказе
+     * @throws NullPointerException если transaction равен null
+     */
+    private OptionalInt tryConsumeFuel(
+        @NonNull TransactionContext transaction
+    )
+    {
+        Objects.requireNonNull(transaction, "transaction cannot be null");
+        if (!this.hasServerContext()) {
+            return OptionalInt.empty();
         }
 
-        BlockState state = this.getBlockState();
+        MachineItemStorage storage = this.itemParticipant.getStorage();
+        if (storage.getAmountAsInt(FUEL_SLOT) == 0) {
+            return OptionalInt.empty();
+        }
 
-        Direction facing = state.getValue(CoalGeneratorBlock.FACING);
+        ItemResource resource = storage.getResource(FUEL_SLOT);
 
-        MachineSide machineSide = MachineSideDirections.fromWorld(side, facing);
+        int duration = this.getFuelBurnTime(resource);
+        if (duration <= 0) {
+            return OptionalInt.empty();
+        }
 
-        return CoalGeneratorEnergyOutputMapper.isOutputEnabled(state, machineSide);
+        int extracted = storage.extract(FUEL_SLOT, resource, 1, transaction);
+        if (extracted == 1) {
+            return OptionalInt.of(duration);
+        }
+
+        return OptionalInt.empty();
     }
 
+    /**
+     * Рассчитывает суммарный запас топлива в производственных
+     * тиках с учётом оплаченного цикла и содержимого
+     * топливного слота.
+     *
+     * @return суммарная длительность доступного топлива
+     */
     private long calculateTotalBurnTime() {
-        long totalBurnTime = Math.max(0, this.burnTime);
-        if (fuelInventory.getAmountAsInt(FUEL_SLOT) == 0) {
-            return totalBurnTime;
+        MachineItemStorage storage = this.itemParticipant.getStorage();
+
+        int remainingTicks = this.fuelCycle.getRemainingTicks();
+        long amount = storage.getAmountAsLong(FUEL_SLOT);
+
+        if (amount <= 0) {
+            return remainingTicks;
         }
 
-        if (this.level == null) {
-            return totalBurnTime;
-        }
-        FuelValues fuelValues = this.level.fuelValues();
+        ItemResource resource = storage.getResource(FUEL_SLOT);
+        int burnTime = this.getFuelBurnTime(resource);
 
-        ItemResource resource = fuelInventory.getResource(FUEL_SLOT);
-        ItemStack stack = resource.toStack();
-        int burningTime = stack.getBurnTime(null, fuelValues);
-
-        long fuelCount = fuelInventory.getAmountAsLong(FUEL_SLOT);
-
-        return totalBurnTime + fuelCount * burningTime;
+        return remainingTicks + amount * burnTime;
     }
 
-    private int getEnergyOutputMask() {
-        BlockState state = this.getBlockState();
-
-        return CoalGeneratorEnergyOutputMapper.toMask(state);
+    /**
+     * Возвращает закодированный режим энергетического
+     * порта для синхронизации данных меню.
+     *
+     * @param side логическая сторона генератора
+     * @return числовой код режима порта
+     * @see MachinePortDataCodec#encodeEnergy(EnergyPortMode)
+     */
+    private int getEnergyPortData(@NonNull MachineSide side) {
+        EnergyPortMode mode = this.getEnergyPortMode(side);
+        return MachinePortDataCodec.encodeEnergy(mode);
     }
 
-    private CoalGeneratorFrontState determineFrontState(boolean isRunning) {
-        if (!isRunning) {
+    /**
+     * Возвращает закодированный режим предметного
+     * порта для синхронизации данных меню.
+     *
+     * @param side логическая сторона генератора
+     * @return числовой код режима порта
+     * @see MachinePortDataCodec#encodeItem(ItemPortMode)
+     */
+    private int getItemPortData(@NonNull MachineSide side) {
+        ItemPortMode mode = this.getItemPortMode(side);
+        return MachinePortDataCodec.encodeItem(mode);
+    }
+
+    private @NonNull CoalGeneratorFrontState determineFrontState(
+        boolean producing
+    )
+    {
+        if (!producing) {
             return CoalGeneratorFrontState.OFF;
         }
 
-        long totalBurnTime = calculateTotalBurnTime();
+        long totalBurnTime = this.calculateTotalBurnTime();
         if (totalBurnTime >= LOW_FUEL_THRESHOLD) {
             return CoalGeneratorFrontState.RUNNING_NORMAL;
         }
@@ -516,155 +800,78 @@ public class CoalGeneratorBlockEntity extends BlockEntity implements MenuProvide
         return CoalGeneratorFrontState.RUNNING_LOW_FUEL;
     }
 
-    private void updateFrontState(BlockState state, boolean isRunning)
+    /**
+     * Формирует неизменяемый снимок визуальных
+     * ресурсных портов генератора.
+     *
+     * <p>Включает настроенные активные энергетические
+     * и предметные порты независимо от готовности
+     * ресурсного runtime.</p>
+     *
+     * @return неизменяемый список визуальных портов
+     */
+    private @NonNull @Unmodifiable List<VisualPort> createVisualPortsSnapshot() {
+        List<VisualPort> visualPorts = new ArrayList<>();
+
+        for (Map.Entry<MachineSide, EnergyPortId> entry : ENERGY_PORT_IDS.entrySet()) {
+            MachineSide side = entry.getKey();
+            EnergyPortId portId = entry.getValue();
+
+            EnergyPortMode mode = this.getEnergyPortMode(side);
+            if (mode == EnergyPortMode.DISABLED) {
+                continue;
+            }
+
+            VisualPortId visualPortId = new VisualPortId("energy." + portId.value());
+
+            visualPorts.add(new VisualPort(visualPortId, VisualPortType.ENERGY, side));
+        }
+
+        for (Map.Entry<MachineSide, ItemPortId> entry : ITEM_PORT_IDS.entrySet()) {
+            MachineSide side = entry.getKey();
+            ItemPortId portId = entry.getValue();
+
+            ItemPortMode mode = this.getItemPortMode(side);
+            if (mode == ItemPortMode.DISABLED) {
+                continue;
+            }
+
+            VisualPortId visualPortId = new VisualPortId("item." + portId.value());
+
+            visualPorts.add(new VisualPort(visualPortId, VisualPortType.ITEM, side));
+        }
+
+        return List.copyOf(visualPorts);
+    }
+
+    /**
+     * Инициирует обновление визуального представления
+     * после изменения режима предметного порта.
+     *
+     * @param portId идентификатор изменившегося порта
+     */
+    private void onItemPortConfigurationChanged(
+        @NonNull ItemPortId portId
+    )
     {
-        if (level == null) {
-            return;
-        }
-        CoalGeneratorFrontState desiredState = determineFrontState(isRunning);
-        CoalGeneratorFrontState currentState = state.getValue(CoalGeneratorBlock.FRONT_STATE);
-
-        if (currentState == desiredState) {
-            return;
-        }
-
-        level.setBlock(
-            worldPosition,
-            state.setValue(CoalGeneratorBlock.FRONT_STATE, desiredState),
-            Block.UPDATE_CLIENTS
-        );
+        this.notifyVisualStateChanged();
     }
 
-    private @NonNull List<Direction> getRotatedOutputSides(long currentTick) {
-        List<Direction> sides = new ArrayList<>();
-
-        for (Direction side : Direction.values()) {
-            if (this.isEnergyOutputEnabled(side)) {
-                sides.add(side);
-            }
-        }
-
-        if (sides.isEmpty()) {
-            return sides;
-        }
-
-        int distance = Math.floorMod(currentTick, sides.size());
-
-        Collections.rotate(sides, -distance);
-
-        return sides;
-    }
-
-    private void pushEnergyToNeighbors(@NonNull Level level, BlockPos pos)
-    {
-        Map<EnergyPortId, Integer> discoveryNeighbours = new LinkedHashMap<>();
-
-        List<Direction> rotatedEnergyOutputSides = this.getRotatedOutputSides(level.getGameTime());
-        for (Direction side : rotatedEnergyOutputSides) {
-            EnergyPortId portId = this.getEnergyPortId(side);
-
-            if (portId == null) {
-                continue;
-            }
-
-            EnergyHandler target = this.getNeighborEnergyHandler(level, pos, side);
-            if (target == null) {
-                continue;
-            }
-
-            int probeResult = this.probeEnergyAcceptance(target);
-            if (probeResult > 0) {
-                discoveryNeighbours.put(portId, probeResult);
-            }
-        }
-
-        this.distributionManager.updatePushAvailability(discoveryNeighbours, level.getGameTime());
-
-        for (Direction side : rotatedEnergyOutputSides) {
-            if (this.energyComponent.getStoredEnergy() <= 0 || this.extractionBudget.getRemaining(
-                level.getGameTime()) <= 0)
-            {
-                break;
-            }
-
-            EnergyHandler target = this.getNeighborEnergyHandler(level, pos, side);
-
-            if (target == null) {
-                continue;
-            }
-
-            EnergyPortId portId = this.getEnergyPortId(side);
-
-            if (portId == null) {
-                continue;
-            }
-
-            try (Transaction tx = Transaction.openRoot()) {
-                int transferred = this.energyPushTransfer.push(portId, target, MAX_EXTRACT, tx);
-
-                if (transferred > 0) {
-                    tx.commit();
-                }
-            }
-        }
-    }
-
-    private void syncAvailableEnergyPorts(BlockState state) {
-        List<EnergyPortId> portIds = new ArrayList<>();
-
-        for (MachineSide machineSide : MachineSide.values()) {
-            EnergyPortId portId = OUTPUT_PORT_IDS.get(machineSide);
-            if (portId == null) {
-                continue;
-            }
-
-            boolean isOutputEnabled = CoalGeneratorEnergyOutputMapper.isOutputEnabled(
+    /**
+     * Инициирует обновление визуального состояния
+     * генератора на клиентской стороне.
+     *
+     * <p>Не изменяет сохраняемое состояние механизма.</p>
+     */
+    private void notifyVisualStateChanged() {
+        if (this.hasServerContext()) {
+            BlockState state = this.getBlockState();
+            this.requireServerLevel().sendBlockUpdated(
+                this.getBlockPos(),
                 state,
-                machineSide
+                state,
+                Block.UPDATE_CLIENTS
             );
-            if (isOutputEnabled) {
-                portIds.add(portId);
-            }
         }
-
-        this.distributionManager.updateAvailablePorts(portIds);
-    }
-
-    private int probeEnergyAcceptance(
-        @NonNull EnergyHandler target
-    )
-    {
-        int accepted;
-
-        try (Transaction tx = Transaction.openRoot()) {
-            accepted = target.insert(CoalGeneratorBlockEntity.MAX_EXTRACT, tx);
-        }
-
-        return accepted;
-    }
-
-    private @Nullable EnergyHandler getNeighborEnergyHandler(
-        @NonNull Level level,
-        @NonNull BlockPos pos,
-        Direction side
-    )
-    {
-        BlockPos neighborPos = pos.relative(side);
-
-        if (!level.getChunkSource().hasChunk(neighborPos.getX() >> 4, neighborPos.getZ() >> 4)) {
-            return null;
-        }
-
-        return level.getCapability(Capabilities.Energy.BLOCK, neighborPos, side.getOpposite());
-    }
-
-    private @Nullable EnergyPortId getEnergyPortId(Direction worldSide) {
-        BlockState state = this.getBlockState();
-
-        Direction facing = state.getValue(CoalGeneratorBlock.FACING);
-
-        MachineSide machineSide = MachineSideDirections.fromWorld(worldSide, facing);
-
-        return OUTPUT_PORT_IDS.get(machineSide);
     }
 }

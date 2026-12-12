@@ -3,6 +3,8 @@ package ru.greatdragonx.astralspace.common.energy.blockentities;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.entity.BlockEntityTicker;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.storage.ValueInput;
@@ -347,6 +349,37 @@ public abstract class AbstractGeneratorBlockEntity extends
             this::readRedstoneSignal,
             this::setChanged
         );
+    }
+
+    /**
+     * Адаптирует серверный тик генератора к контракту
+     * {@link BlockEntityTicker}.
+     *
+     * <p>Делегирует выполнение общего алгоритма серверного
+     * тика переданному экземпляру генератора.</p>
+     *
+     * <p>Параметры уровня, позиции и состояния блока
+     * предусмотрены контрактом Minecraft и непосредственно
+     * не используются. Алгоритм тика работает с актуальным
+     * контекстом самой блок-сущности.</p>
+     *
+     * <p>Предназначен для регистрации серверных тикеров
+     * генераторов, наследующих данный класс.</p>
+     *
+     * @param level       уровень механизма
+     * @param pos         позиция блока
+     * @param state       состояние блока
+     * @param blockEntity экземпляр генератора
+     * @see #serverTick()
+     */
+    public static void serverTick(
+        @NonNull Level level,
+        @NonNull BlockPos pos,
+        @NonNull BlockState state,
+        @NonNull AbstractGeneratorBlockEntity blockEntity
+    )
+    {
+        blockEntity.serverTick();
     }
 
     /**

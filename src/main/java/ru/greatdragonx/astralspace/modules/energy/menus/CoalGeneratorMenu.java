@@ -8,17 +8,25 @@ import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.transfer.item.ItemStacksResourceHandler;
 import net.neoforged.neoforge.transfer.item.ResourceHandlerSlot;
 import org.jspecify.annotations.NonNull;
-import ru.greatdragonx.astralspace.common.machine.SideConfiguration;
+import org.jspecify.annotations.Nullable;
+import ru.greatdragonx.astralspace.common.energy.port.EnergyPortMode;
+import ru.greatdragonx.astralspace.common.item.port.ItemPortMode;
+import ru.greatdragonx.astralspace.common.machine.MachineSide;
+import ru.greatdragonx.astralspace.common.machine.menu.PortConfigurableMenu;
 import ru.greatdragonx.astralspace.common.machine.menu.RedstoneConfigurableMenu;
 import ru.greatdragonx.astralspace.common.machine.redstone.RedstoneControlMode;
+import ru.greatdragonx.astralspace.common.machine.serialization.MachinePortDataCodec;
+import ru.greatdragonx.astralspace.common.machine.visual.VisualPortType;
 import ru.greatdragonx.astralspace.modules.energy.EnergyBlocks;
 import ru.greatdragonx.astralspace.modules.energy.blockentities.CoalGeneratorBlockEntity;
 import ru.greatdragonx.astralspace.modules.energy.blocks.state.CoalGeneratorFrontState;
-import ru.greatdragonx.astralspace.modules.energy.config.CoalGeneratorEnergyOutputMapper;
 
+import java.util.Objects;
 import java.util.function.Consumer;
 
-public class CoalGeneratorMenu extends AbstractContainerMenu implements RedstoneConfigurableMenu {
+public class CoalGeneratorMenu extends AbstractContainerMenu implements RedstoneConfigurableMenu,
+    PortConfigurableMenu
+{
     private final ContainerLevelAccess access;
     private final ContainerData data;
 
@@ -58,12 +66,50 @@ public class CoalGeneratorMenu extends AbstractContainerMenu implements Redstone
         this.data = data;
     }
 
+    /**
+     * {@inheritDoc}
+     *
+     * <p>Поддерживает изменение режимов энергетических
+     * и предметных портов угольного генератора.</p>
+     */
     @Override
-    public void setRedstoneControlMode(ServerPlayer player, RedstoneControlMode mode) {
+    public void setPortMode(
+        @NonNull ServerPlayer player,
+        @NonNull MachineSide side,
+        @NonNull VisualPortType portType,
+        @NonNull String modeId
+    )
+    {
+        Objects.requireNonNull(player, "player cannot be null");
+        Objects.requireNonNull(side, "side cannot be null");
+        Objects.requireNonNull(portType, "portType cannot be null");
+        Objects.requireNonNull(modeId, "modeId cannot be null");
+
         if (!this.stillValid(player)) {
             return;
         }
-        this.withGenerator(entity -> entity.setRedstoneControlMode(mode));
+
+        switch (portType) {
+            case ENERGY -> this.setEnergyPortMode(side, modeId);
+            case ITEM -> this.setItemPortMode(side, modeId);
+            case FLUID, GAS -> {
+            }
+        }
+    }
+
+    @Override
+    public void setRedstoneControlMode(
+        @NonNull ServerPlayer player,
+        @NonNull RedstoneControlMode mode
+    )
+    {
+        Objects.requireNonNull(player, "player cannot be null");
+        Objects.requireNonNull(mode, "mode cannot be null");
+
+        if (!this.stillValid(player)) {
+            return;
+        }
+        this.withGenerator(entity -> entity.changeRedstoneControlMode(mode));
     }
 
     public int getEnergyStored() {
@@ -100,9 +146,53 @@ public class CoalGeneratorMenu extends AbstractContainerMenu implements Redstone
         return this.data.get(CoalGeneratorBlockEntity.DATA_TRANSFER);
     }
 
-    public int getEnergyOutputMask() {
-        return this.data.get(CoalGeneratorBlockEntity.DATA_OUTPUT_MASK);
+    /**
+     * Возвращает синхронизированный режим энергетического
+     * порта указанной логической стороны генератора.
+     *
+     * @param side логическая сторона генератора
+     * @return текущий режим или {@code null}
+     * при отсутствии порта
+     * @throws NullPointerException если side равен null
+     */
+    public @Nullable EnergyPortMode getEnergyPortMode(
+        @NonNull MachineSide side
+    )
+    {
+        Objects.requireNonNull(side, "side cannot be null");
+
+        int offset = MachinePortDataCodec.encodeSide(side);
+        int index = CoalGeneratorBlockEntity.DATA_ENERGY_PORT_START + offset;
+        int code = this.data.get(index);
+
+        return MachinePortDataCodec.decodeEnergy(code);
     }
+
+    /**
+     * Возвращает синхронизированный режим предметного
+     * порта указанной логической стороны генератора.
+     *
+     * @param side логическая сторона генератора
+     * @return текущий режим или {@code null}
+     * при отсутствии порта
+     * @throws NullPointerException если side равен null
+     */
+    public @Nullable ItemPortMode getItemPortMode(
+        @NonNull MachineSide side
+    )
+    {
+        Objects.requireNonNull(side, "side cannot be null");
+
+        int offset = MachinePortDataCodec.encodeSide(side);
+        int index = CoalGeneratorBlockEntity.DATA_ITEM_PORT_START + offset;
+        int code = this.data.get(index);
+
+        return MachinePortDataCodec.decodeItem(code);
+    }
+
+//    public int getEnergyOutputMask() {
+//        return this.data.get(CoalGeneratorBlockEntity.DATA_OUTPUT_MASK);
+//    }
 
     public boolean isRedstoneBlocked() {
         int blocked = this.data.get(CoalGeneratorBlockEntity.DATA_REDSTONE_BLOCKED);
@@ -123,13 +213,25 @@ public class CoalGeneratorMenu extends AbstractContainerMenu implements Redstone
         return RedstoneControlMode.IGNORE;
     }
 
-    public SideConfiguration getEnergySideConfiguration() {
-        int mask = this.getEnergyOutputMask();
+//    public SideConfiguration getEnergySideConfiguration() {
+//        int mask = this.getEnergyOutputMask();
+//
+//        return CoalGeneratorEnergyOutputMapper.fromMask(mask);
+//    }
 
-        return CoalGeneratorEnergyOutputMapper.fromMask(mask);
-    }
+    /**
+     * Выполняет действие над актуальной блок-сущностью
+     * угольного генератора, связанного с меню.
+     *
+     * <p>Если соответствующая блок-сущность отсутствует,
+     * действие не выполняется.</p>
+     *
+     * @param action выполняемое действие
+     * @throws NullPointerException если action равен null
+     */
+    public void withGenerator(@NonNull Consumer<CoalGeneratorBlockEntity> action) {
+        Objects.requireNonNull(action, "action cannot be null");
 
-    public void withGenerator(Consumer<CoalGeneratorBlockEntity> action) {
         this.access.execute((level, pos) -> {
             if (level.getBlockEntity(pos) instanceof CoalGeneratorBlockEntity entity) {
                 action.accept(entity);
@@ -176,5 +278,34 @@ public class CoalGeneratorMenu extends AbstractContainerMenu implements Redstone
         slot.onTake(player, stack);
 
         return originalStack;
+    }
+
+    private void setEnergyPortMode(@NonNull MachineSide side, @NonNull String modeId) {
+        EnergyPortMode mode = switch (modeId) {
+            case "disabled" -> EnergyPortMode.DISABLED;
+            case "output" -> EnergyPortMode.OUTPUT;
+            default -> null;
+        };
+
+        if (mode == null) {
+            return;
+        }
+
+        this.withGenerator(entity -> entity.changeEnergyPortMode(side, mode));
+    }
+
+    private void setItemPortMode(@NonNull MachineSide side, @NonNull String modeId) {
+        ItemPortMode mode = switch (modeId) {
+            case "disabled" -> ItemPortMode.DISABLED;
+            case "input" -> ItemPortMode.INPUT;
+            case "service" -> ItemPortMode.SERVICE;
+            default -> null;
+        };
+
+        if (mode == null) {
+            return;
+        }
+
+        this.withGenerator(entity -> entity.changeItemPortMode(side, mode));
     }
 }

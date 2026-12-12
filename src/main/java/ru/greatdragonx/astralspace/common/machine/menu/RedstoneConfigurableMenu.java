@@ -1,6 +1,7 @@
 package ru.greatdragonx.astralspace.common.machine.menu;
 
 import net.minecraft.server.level.ServerPlayer;
+import org.jspecify.annotations.NonNull;
 import ru.greatdragonx.astralspace.common.machine.redstone.RedstoneControlMode;
 
 /**
@@ -43,6 +44,7 @@ public interface RedstoneConfigurableMenu {
      * @param player серверный игрок,
      *               запросивший изменение режима
      * @param mode   запрошенный режим редстоун-управления
+     * @throws NullPointerException если любой аргумент равен null
      */
-    void setRedstoneControlMode(ServerPlayer player, RedstoneControlMode mode);
+    void setRedstoneControlMode(@NonNull ServerPlayer player, @NonNull RedstoneControlMode mode);
 }

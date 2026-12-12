@@ -1,0 +1,555 @@
+# Прогресс миграции Coal Generator Mk I
+
+## Старт — 2026-12-08
+
+База main — [e4f4ea0](https://github.com/Igor098/astral-space/commit/e4f4ea0672e45e87d1f027e12816df230d7786aa), PR #16 слит. Machine Core, EnergyRuntimeParticipant, общая FE/генераторная база, самостоятельная Item-система и композиция FE + Item на тестовой BE реализованы. Конкретный Coal ещё использует прежний контур. Следующий блок после Coal — Fluid-runtime, затем Lava.
+
+### Подтверждённая исходная точка
+
+- Этап 9 — 20/20; проектирование A.1–A.10 — 10/10; самостоятельный Item — 14/14 строк прежнего рабочего плана. Исторический аудит 10.1 — 6/10, миграция этапа 10 — 0/11. Не пересчитывать по новой рабочей разбивке.
+- На ревизии исходников [5c963f8](https://github.com/Igor098/astral-space/commit/5c963f8ee52b88da212685218142cfb4cc604210) подтверждены 181/181 required GameTest, 2.662 s, и успешный clean build. 429 Item + 9 StrictCodecs — новые методы JUnit, не число всех исполнений. Все 789 ID матрицы сохранены. Отдельная генерация Javadoc не подтверждена.
+- Ревью постоянной документации Item принято, рабочий каталог очищен. История — [финальный Item-checkpoint](https://github.com/Igor098/astral-space/tree/c32bd86a983c92fede7cf635ea8ba78b36371c7c/docs/_work/item-system).
+- Открытый исторический PR #8 служит источником решений; не использовать его как рабочую ветку. Неполную историческую нумерацию этапа 10 не восстанавливать по предположению.
+
+### Текущий статус
+
+| Блок | Статус |
+|---|---|
+| 0. Подготовка | Ветка и рабочий план подготовлены; ревью checkpoint и сверка зависимостей впереди |
+| 1–3. Серверная миграция | Не начата |
+| 4–6. Menu/сеть/визуализация | Не начаты |
+| 7. Cleanup кода | Не начат |
+| 8–9. Итог и PR | Не начаты |
+
+Согласован переход к отдельной ветке и checkpoint. Новые API и технические решения не утверждались. В этом коммите меняются только три рабочих Markdown-файла; production, тесты, ресурсы, сборка и постоянная документация не затрагиваются. Новый запуск тестов не выполнялся.
+
+При восстановлении контекста замечена устаревшая формулировка этапа 2 постоянного плана о несогласованных codec/ContainerData: точные контракты уже зафиксированы в спецификации Coal, их фактическая интеграция ещё предстоит. Исправить при соответствующей актуализации документации, не менять контракт попутно.
+
+**Следующий шаг после ревью текущего коммита:** сверить production-исходники Coal и готовой базы, реальные зависимости прежней инфраструктуры, определить границу первого компилируемого серверного изменения и представить её владельцу. Не начинать правки Java до этого согласования.
+
+## Контрольная точка — 2026-12-09
+
+**Текущая работа:** локальная миграция Coal, блок 4 (Codec и Menu), остановились непосредственно перед переработкой `ContainerData`. Изменения Java выполняет владелец, по сообщениям и фрагментам кода в ходе ревью; полный локальный diff не проверен. На момент фиксации код не компилируется из-за оставшихся зависимостей Coal от прежней реализации. Java и тесты не закоммичены в ветку; этот checkpoint не является подтверждением сборки.
+
+| Блок | Текущее состояние |
+|---|---|
+| 0. Подготовка | Ревью плана и аудит исходных зависимостей выполнены |
+| 1. Серверная база | Основная реализация локально; ревью отдельных фрагментов, сборка не подтверждена |
+| 2. Item и топливо | Основная реализация локально; ревью отдельных фрагментов, сборка не подтверждена |
+| 3. Persistence и серверная интеграция | save/load, capability и ticker подключены локально; интеграционные проверки впереди |
+| 4. Codec и Menu | Кодек принят по ревью, тестовый файл подготовлен; ContainerData и меню ещё не адаптированы |
+| 5–7. Сеть, визуализация, cleanup | Предстоят |
+| 8–9. Итог и PR | Предстоят |
+
+### Локальные изменения и принятые решения
+
+- Coal наследует AbstractGeneratorBlockEntity; GeneratorEnergySpec(40_000L, 80, 40), пять FE-портов OUTPUT/DISABLED (BACK по умолчанию OUTPUT). Самостоятельный ItemRuntimeParticipant, пять Item-портов INPUT/SERVICE/DISABLED (TOP по умолчанию INPUT), общий маршрут в один слот fuel (индекс 0, вместимость 64), независимые конфигурации. FRONT не имеет ресурсных портов. Конфигурационные объявления и сборка зависимостей сделаны владельцем локально; сверить полный класс после push.
+- FuelCycleComponent привязан через FuelCycleGenerationProcess; фильтр использует FuelValues, исключает пустые ресурсы, crafting remainder и неположительное время горения. tryConsumeFuel списывает один предмет в переданной транзакции, возвращает OptionalInt длительности, не создаёт/завершает транзакцию и не запускает цикл сам. calculateTotalBurnTime использует long (remainingTicks + amount * burnTime); determineFrontState выбирает OFF при отсутствии производства и порог 8000 для RUNNING_NORMAL/RUNNING_LOW_FUEL.
+- frontState хранится в BE. onProductionStateUpdated изменяет поле, отмечает dirty и уведомляет только при смене состояния. FE и Item callbacks делегируют notifyVisualStateChanged(), который проверяет серверный контекст и вызывает sendBlockUpdated с Block.UPDATE_CLIENTS; повторно не маркирует dirty и не инвалидирует capabilities.
+- Публичные перегрузки чтения/изменения режимов по MachineSide проверяют аргументы, один раз находят ID в карте и делегируют участнику/родителю. Отсутствующий порт: null при чтении, false при изменении; DISABLED — существующий порт. getItemHandlerForSide(Direction) делегирует физический доступ участнику; регистрация Capabilities.Item.BLOCK добавлена в EnergyCapabilitiesRegistration. FE-регистрация сохраняется, Lava не меняется.
+- getBurnTime()/getBurnDuration() делегируют remainingTicks/totalTicks; getFrontState() возвращает поле. Публичный геттер внутреннего storage не добавляем: createMenu получает itemParticipant.getStorage() непосредственно.
+- saveAdditional/loadAdditional: проверка аргумента, super, Item save/load, front_state через enum.name(); getStringOr с OFF, valueOf с узким catch IllegalArgumentException и fallback OFF. Без уведомлений, повторного dirty, проверки открытости runtime или миграции старого NBT.
+- Согласован новый protected final @NonNull ServerLevel requireServerLevel() в AbstractMachineBlockEntity: pattern matching instanceof ServerLevel и !isRemoved(); иначе IllegalStateException("Machine server context is not available"). CLOSED допустим, проверки чанка/присутствия владельца не добавляются. Подробный Javadoc принят. Предупреждение IDE о ресурсе относится к заимствованному ServerLevel: закрывать его нельзя; при необходимости точечно настроить инспекцию, результат настройки не подтверждён.
+- Согласован общий public static void serverTick(Level, BlockPos, BlockState, AbstractGeneratorBlockEntity) в AbstractGeneratorBlockEntity, делегирующий существующему protected final void serverTick(). Сигнатура и Javadoc приняты. Старый статический Coal-метод удалён по подтверждению владельца; существующая ссылка CoalGeneratorBlockEntity::serverTick оставлена (наследуемый статический метод), getTicker и Lava не меняем. Оба расширения общего API дополнительно проверить и документировать после интеграции.
+- MachinePortDataCodec: Energy INPUT=1/OUTPUT=2, добавлены encodeItem/decodeItem с null=-1, DISABLED=0, INPUT=1, OUTPUT=2, SERVICE=3; неизвестный код — IAE. Side и Fluid без изменений. Javadoc обновлён владельцем. Lava BE и Menu используют общий encodeEnergy/decodeEnergy; править коды вручную там не нужно, полную регрессию потребителей провести позже.
+- Подготовлен и передан владельцу обновлённый MachinePortDataCodecTest.java: Energy expectations и четыре новых Item-метода (стабильные коды encode/decode, отклонение неизвестных, round-trip режимов и null). Всего 17 тестовых методов. Установка файла в локальный проект отдельно не подтверждена; при продолжении проверить наличие. Тесты не запускались: компиляция основного Coal пока блокирует даже отдельный JUnit-класс.
+
+### Точная точка возобновления
+
+Начать с индексов и серверного ContainerData в CoalGeneratorBlockEntity (старые индексы/реализация ещё требуют замены).
+
+| Индекс | Значение |
+|---|---|
+| 0 | DATA_ENERGY (полный int, ёмкость Coal 40000) |
+| 1–5 | DATA_BURN_TIME, DATA_BURN_DURATION, DATA_FRONT_STATE, DATA_PRODUCTION, DATA_TRANSFER |
+| 6–11 | DATA_ENERGY_PORT_START = 6; шесть логических сторон |
+| 12–17 | DATA_ITEM_PORT_START = 12; шесть логических сторон |
+| 18–20 | DATA_REDSTONE_MODE, DATA_REDSTONE_BLOCKED, DATA_REDSTONE_SIGNAL |
+| — | DATA_COUNT = 21 |
+
+Использовать существующие геттеры, MachinePortDataCodec.decodeSide для индексов групп и encodeEnergy/encodeItem для режимов. Не добавлять LOW/HIGH в Coal; подтвердить полный int на реальном клиенте (32768, 40000, Integer.MAX_VALUE, -1) для начальных и последующих обновлений. DATA_OUTPUT_MASK удалять вместе с переносом зависимых потребителей; не оставлять параллельную авторитетную конфигурацию. Затем createMenu/CoalGeneratorMenu (внутреннее storage и доверенный setter, отдельное клиентское хранилище, shift-click, redstone), сетевой payload/handler, GUI и ModelData/update packets, очистка старых зависимостей, компиляция, JUnit и GameTests.
+
+До восстановления компиляции не вводить заглушки, не коммитить промежуточный нерабочий Java-код и не отмечать проверки пройденными. После полного локального diff и push сверить все фактические изменения, включая оставшиеся старые поля/методы, BlockState и тесты. Предыдущие 181 GameTest — результат исходной точки, не этой миграции. Постоянные документы и матрицу актуализировать только по факту проверенной реализации.
+
+### Рабочий режим
+
+Владелец пишет production Java самостоятельно. Ассистент объясняет конкретные API (сигнатуры, назначение, аргументы, результат, крайние случаи), даёт алгоритм и проводит ревью; компактный Javadoc конкретных классов, подробные контракты общей инфраструктуры. Не выдавать полный production-код без запроса. Тестовые файлы готовит ассистент, владелец добавляет и запускает их. В репозитории ассистент меняет только docs/.
+
+## Контрольная точка — 2026-12-09, генератор и меню
+
+**Текущая работа:** локальная реализация `CoalGeneratorBlockEntity` завершена по плану и принята по статическому ревью; основная адаптация `CoalGeneratorMenu` выполнена. Владелец прислал полный актуальный класс BE (817 строк на момент ревью, до добавления итогового Javadoc) и подтвердил добавление Javadoc. Остальные изменения подтверждены отдельными фрагментами и сообщениями владельца. Полный diff всей рабочей копии не проверен. Java-код не опубликован; сборка всё ещё блокируется потребителями старого Coal API. Не считать этот checkpoint подтверждением компиляции или тестов.
+
+| Блок | Текущее состояние |
+|---|---|
+| 0. Подготовка | Выполнена |
+| 1–2. Серверная база, Item и топливо | Реализация локально, статическое ревью BE завершено |
+| 3. Persistence и серверная интеграция | save/load, capability и ticker реализованы локально; проверки впереди |
+| 4. Codec и Menu | Codec, ContainerData и основная адаптация меню приняты по ревью; удаление старых методов меню и интеграционные проверки впереди |
+| 5. Сеть | Следующий блок; контракт разобран, новый payload ещё не представлен на ревью |
+| 6. GUI и визуализация | BE-side ModelData и update-пути реализованы и приняты; Block, динамическая модель и GUI впереди |
+| 7. Cleanup кода | Устаревший код внутри BE удалён; внешние потребители и старые ресурсы ещё предстоит убрать |
+| 8–9. Итог и PR | Предстоят |
+
+### Что завершено с предыдущего checkpoint
+
+- ContainerData: реализованы все 21 значение по согласованной таблице предыдущего checkpoint; диапазоны 6–11 Energy и 12–17 Item декодируют логическую сторону через MachinePortDataCodec.decodeSide(index - start). Приватные getEnergyPortData/getItemPortData кодируют режим через соответствующий codec; FRONT передаётся как -1 (отсутствие порта). Индексы 0–5 получают энергию (int, 40000 безопасно), remaining/total ticks, frontState.ordinal(), production/transfer. Индексы 18–20 читают getRedstoneControlMode().ordinal(), isRedstoneBlockingOperation() и hasRedstoneSignal() (boolean в 0/1). set() пустой; getCount() = 21; неизвестный индекс возвращает 0. Старый DATA_OUTPUT_MASK удалён. Полный int по сети ещё не проверен.
+- createMenu: сохранена проверка level != null; серверное меню получает itemParticipant.getStorage() напрямую, ContainerLevelAccess и ContainerData. MachineItemStorage совместим с существующим параметром ItemStacksResourceHandler. Не использовать внешний capability для ручного слота; отдельный публичный getter storage не введён.
+- CoalGeneratorMenu (пакет modules.energy.menus): setRedstoneControlMode сохраняет stillValid(player) и withGenerator, делегирует changeRedstoneControlMode. Добавлены nullable getEnergyPortMode(MachineSide) и getItemPortMode(MachineSide): проверка side, encodeSide, чтение start + offset из data, decodeEnergy/decodeItem. withGenerator(@NonNull Consumer<CoalGeneratorBlockEntity>) проверяет action и получает актуальную BE через access.execute; stillValid остаётся обязанностью вызывающего кода. Существующие конструкторы, ResourceHandlerSlot и доверенный setter, клиентский ItemStacksResourceHandler(1), SimpleContainerData(DATA_COUNT), quickMoveStack пока сохранены. Старые getEnergyOutputMask()/getEnergySideConfiguration() должны быть удалены при переносе GUI; временных заглушек не делать.
+- По просьбе владельца до сети завершили сам CoalGeneratorBlockEntity. Удалены прежние собственные FE handlers/tracker/budget/push/policy, ручная реализация ticker/топливного цикла, старые getCurrentProductionRate/getCurrentTransferRate/getEnergyHandlerForSide, toggleEnergyOutput, setRedstoneControlMode, маска и BlockState-based updateFrontState. Карта OUTPUT_PORT_IDS переименована в ENERGY_PORT_IDS во всех обращениях; сами значения ID и правила не изменены. Общая инфраструктура, ещё используемая Lava, не удаляется.
+- createVisualPortsSnapshot(): неизменяемый List.copyOf, перебор ENERGY_PORT_IDS и ITEM_PORT_IDS, пропуск DISABLED. VisualPortId формируется с префиксом energy. или item. + ресурсный ID; тип ENERGY/ITEM, логическая сторона. Для зарегистрированного ID режим non-null (сверено с API участников); не проверяется готовность runtime, capability, ориентация или наличие ресурса. Начальный снимок — Energy BACK и Item TOP. INPUT ↔ SERVICE визуально эквивалентны. Порядок обхода карт не считается визуально значимым.
+- Публичные static final ModelProperty<CoalGeneratorFrontState> FRONT_STATE и ModelProperty<List<VisualPort>> VISUAL_PORTS в BE; getModelData() формирует снимок через builder.with(...).build(). Не кэшировать вторую авторитетную конфигурацию.
+- getUpdateTag(HolderLookup.Provider) использует saveWithoutMetadata(registries); getUpdatePacket() — ClientboundBlockEntityDataPacket.create(this). handleUpdateTag(ValueInput) вызывает super, затем requestModelDataUpdate(). onDataPacket(Connection, ValueInput) сохраняет frontState и Set.copyOf(visualPorts) до super и после него, сравнивает enum и множества; только при визуальном изменении запрашивает ModelData и при наличии клиентского level вызывает sendBlockUpdated(getBlockPos(), state, state, Block.UPDATE_CLIENTS). Без dirty, capability invalidation или серверного notify. Сверено с Lava и IBlockEntityExtension ветки NeoForge 1.21.11: оба default load-пути независимо вызывают loadWithComponents; фактическое поведение на клиенте не проверено. Полный update tag по согласованному контракту; изменения только содержимого хранилищ без визуального изменения не требуют перестройки модели.
+- Финальное статическое ревью присланного BE: функциональных замечаний не выявлено, явных лишних импортов нет, порядок групп полей/методов принят. Владелец подтвердил добавление Javadoc класса и getFuelBurnTime. Форматирование задаётся линтером проекта; не требовать ручного переформатирования правил портов и других подобных мест.
+
+### Точная точка возобновления
+
+Начать с `modules/energy/network/SetCoalGeneratorPortModePayload.java` (внутри src/main/java/ru/greatdragonx/astralspace/). Эталон — существующий SetLavaGeneratorPortModePayload; реализация нового файла ещё не подтверждена.
+
+- Record: MachineSide side, VisualPortType portType, String modeId; implements CustomPacketPayload. TYPE — Identifier.fromNamespaceAndPath(AstralSpace.MOD_ID, "set_coal_generator_port_mode"); type() возвращает TYPE. STREAM_CODEC типа StreamCodec<FriendlyByteBuf, SetCoalGeneratorPortModePayload>: composite(enumCodec(MachineSide.class), ::side, enumCodec(VisualPortType.class), ::portType, ByteBufCodecs.stringUtf8(32), ::modeId, ::new) с ссылками на новый record. Не вводить отдельный сетевой формат для Coal; ограничения на допустимые значения применяет серверный handler.
+- Затем SetCoalGeneratorPortModeHandler: сверить актуальный Lava handler и регистрацию сети; проверить ServerPlayer, CoalGeneratorMenu, stillValid и актуальную BE через withGenerator. ENERGY принимает disabled/output; ITEM — disabled/input/service; FLUID/GAS, неизвестные строки и FRONT не изменяют состояние. Делегировать changeEnergyPortMode/changeItemPortMode, не дублировать политику, dirty или invalidation. Повтор текущего режима не изменяет конфигурацию. Редстоун-пакет сохраняется. Новый payload/handler зарегистрировать; прежний toggle удалить после переноса потребителей.
+- Далее согласованный порядок: CoalGeneratorBlock (удалить устаревшие OUTPUT_* и FRONT_STATE BlockState, сохранить FACING, ориентацию и lifecycle), динамическая модель мира по ModelData (ориентир Lava), GUI (GuiSideConfigTab, независимая конфигурация FE/Item, статусы и обычное preview), окончательный cleanup Coal-специфичных mapper, payload/handler, старых ресурсов и тестовых ссылок. Не вводить заглушки или параллельную конфигурацию. Уточнить границы связанных правок Block/модели/ресурсов, чтобы избежать промежуточного нерабочего коммита.
+- GUI: порядок статусов REDSTONE_DISABLED, BUFFER_FULL (свободно меньше 40 FE), затем frontState/остаток цикла (RUNNING при remaining > 0, иначе NO_FUEL для OFF). Точные области текстур и размещение совместных портов сверить при переносе; не менять ранее согласованные визуальные контракты.
+
+### Проверки и рабочий режим
+
+Нового запуска тестов не было. Предыдущие 181/181 GameTest относятся к Item-базе, а не миграции Coal. Проверить существование и содержание обновлённого MachinePortDataCodecTest.java в локальной копии: ранее его передача была заявлена, но создание и установка файла не подтверждены; при необходимости подготовить проверенный файл заново. Сверить всех потребителей общего codec, включая Lava, тесты requireServerLevel и общего ticker, конкретные CG-G/CG-M/CG-N/CG-V, ручной доступ/shift-click, физические unload/reload и дисковый restart. Отдельно проверить на реальном клиенте начальные и последующие полные int (32768, 40000, Integer.MAX_VALUE, -1), синхронизацию BE, визуальные изменения, GUI и сетевые запросы. Не утверждать покрытие или успешную сборку до фактических результатов.
+
+Владелец пишет production Java, ассистент объясняет конкретные API и алгоритмы, проводит ревью, готовит тесты и Javadoc; в репозитории ассистент изменяет только docs/. Соблюдать форматирование линтера. Не дробить мелкие однотипные правки без необходимости. Не менять согласованные контракты, постоянную документацию и матрицу до подтверждения реализации. Перед публикацией локального Java-кода учесть удалённые docs-коммиты ветки, интегрировать их без force-push и потери локальных изменений.
+
+## Решение — 2026-12-09, общая сеть портов
+
+Владелец предложил обобщить payload и пакет, согласовал общее решение для Coal и Lava. Это осознанное изменение ранее согласованного сетевого контракта (спецификация Coal явно называла SetCoalGeneratorPortModePayload/Handler и astralspace:set_coal_generator_port_mode). Нижеследующее решение заменяет только сетевую часть прежних точек возобновления; все остальные контракты и результаты ревью сохраняются. Реализация ещё не начата/не представлена на ревью. Постоянную документацию актуализировать по факту реализации.
+
+### Контракт и ответственность
+
+- `common.machine.menu.PortConfigurableMenu`: интерфейс по аналогии с RedstoneConfigurableMenu, метод `void setPortMode(@NonNull ServerPlayer player, @NonNull MachineSide side, @NonNull VisualPortType portType, @NonNull String modeId)`. Серверный запрос к механизму, обслуживаемому текущим меню; конкретное меню отвечает за допустимость взаимодействия и применение запроса к актуальной BE.
+- `common.network.SetMachinePortModePayload`: record(MachineSide side, VisualPortType portType, String modeId) implements CustomPacketPayload. TYPE — astralspace:set_machine_port_mode. STREAM_CODEC типа StreamCodec<FriendlyByteBuf, SetMachinePortModePayload>, тот же composite как у Lava: enumCodec для side/type, stringUtf8(32) для modeId, соответствующие record-accessors и конструктор. Не добавлять координаты, тип машины или отдельный ID BE; запрос относится к текущему открытому меню игрока. Не смешивать с MachinePortDataCodec и NBT.
+- `common.network.SetMachinePortModeHandler`: по аналогии с SetMachineRedstoneModeHandler проверить ServerPlayer, текущее player.containerMenu instanceof PortConfigurableMenu, stillValid(player); делегировать setPortMode(player, side, portType, modeId). Общий handler не знает конкретных меню/BE, режимов ресурсов и их политики.
+- CoalGeneratorMenu и LavaGeneratorMenu реализуют интерфейс, сохраняют проверку stillValid(player) в методе и используют withGenerator/ContainerLevelAccess для актуальной BE соответствующего типа. Преобразование строки в типизированный режим — в конкретном меню, не в общем handler. Coal: ENERGY disabled/output, ITEM disabled/input/service; Lava: ENERGY disabled/output, FLUID disabled/input/service. Остальные типы, неизвестные строки, FRONT не приводят к изменению. Делегирование действующим changeEnergyPortMode/changeItemPortMode/changeFluidPortMode; допустимость стороны/режима и побочные эффекты — ответственность BE/участника, без прямой мутации конфигурации, повторного dirty или invalidation. Не вводить универсальный ресурсный runtime.
+- Зарегистрировать один новый playToServer в MachineNetworkRegistration, сохранив существующий общий redstone payload и версию регистратора "1". Согласованный объём: модифицированные клиент и сервер одной актуальной версии; не сохранять устаревшие сетевые запросы ради смешанных версий. После перевода отправителей и проверки ссылок удалить ToggleCoalGeneratorOutputPayload/Handler, SetLavaGeneratorPortModePayload/Handler и EnergyNetworkRegistration, если регистрация пуста. Перенести/адаптировать существующие тесты Lava payload и дополнить общими/интеграционными проверками. GUI Coal переводится на общий пакет при своей миграции; GUI Lava меняет только сетевую отправку.
+- Не менять Lava BE, Fluid-runtime, баланс, числовую раскладку меню LOW/HIGH, алгоритмы и визуальное поведение Lava. Сохранить все 789 ID матрицы; проверить регрессию сетевой настройки обоих генераторов, отклонение неподдерживаемых меню/ресурсов/режимов/сторон, повтор запроса, актуальную BE, серверную авторитетность.
+
+### Точка продолжения
+
+1. Создать PortConfigurableMenu в common.machine.menu; ориентир — RedstoneConfigurableMenu.
+2. Создать SetMachinePortModePayload и SetMachinePortModeHandler в common.network; зарегистрировать в MachineNetworkRegistration.
+3. Реализовать контракт в CoalGeneratorMenu и LavaGeneratorMenu, перенести отправку Lava; Coal GUI — при переходе на новый GuiSideConfigTab.
+4. Продолжить ранее согласованный план Block/динамическая модель/GUI, затем удалить старые сетевые и прочие Coal-specific зависимости. Все связанные правки довести до компилируемого состояния без временных заглушек.
+5. Интеграционные проверки и обновление постоянных документов с учётом согласованного общего сетевого контракта.
+
+Изменяются только рабочие Markdown-файлы. Java-код, ресурсы и тесты не изменены этим checkpoint; компиляция и тесты не запускались. Не выдавать общую сеть за реализованную. Владелец пишет production Java самостоятельно; ассистент предоставляет конкретные сигнатуры, алгоритмы, Javadoc и ревью. Форматирование линтера сохраняется.
+
+## Контрольная точка — 2026-12-09, сеть и блок завершены
+
+**Текущая работа:** локальная миграция Coal. Общий сетевой контур реализован по ранее согласованному решению, основные меню Coal/Lava адаптированы, LavaScreen переведён на новый пакет; реализация CoalGeneratorBlock принята по статическому ревью. Владелец предложил остановиться перед созданием reader/model Coal и обсудить обобщение динамической визуализации, поскольку в моде будет много блоков с динамической отрисовкой. Не считать какой-либо вариант общей модели согласованным или реализованным.
+
+| Блок | Текущее состояние |
+|---|---|
+| 0. Подготовка | Выполнена |
+| 1–3. Серверная реализация и интеграция | Coal BE локально реализована, статическое ревью завершено; сборка и проверки впереди |
+| 4. Codec и Menu | Основной API и ContainerData приняты; очистка старого API меню и проверки впереди |
+| 5. Сеть | Общие классы, регистрация, меню и отправка Lava реализованы локально; Coal GUI ещё использует старый toggle; тесты не запускались |
+| 6. Визуализация и GUI | BE-side ModelData/update-пути и CoalGeneratorBlock приняты; следующее действие — обсуждение общей динамической модели, затем модель/ресурсы и GUI |
+| 7. Cleanup | Старые методы BE и свойства BlockState удалены; старые Lava payload/handler и их регистрация удалены по сообщению владельца; остальные зависимости предстоят |
+| 8–9. Итог и PR | Предстоят |
+
+### Локальные изменения после решения об общей сети
+
+- Создан `common.machine.menu.PortConfigurableMenu` с void setPortMode(ServerPlayer, MachineSide, VisualPortType, String); обязательные аргументы @NonNull, Javadoc контракта принят. Созданы `common.network.SetMachinePortModePayload` и `SetMachinePortModeHandler`. Payload — три согласованных компонента и тот же composite enumCodec/enumCodec/stringUtf8(32); TYPE исправлен с ошибочно оставшегося generic Lava на SetMachinePortModePayload. Handler проверяет ServerPlayer, PortConfigurableMenu текущего меню и stillValid, делегирует запрос. Ревью фрагментов завершено.
+- MachineNetworkRegistration регистрирует redstone и общий port-mode пакет через playToServer, версия "1". На ревью замечен старый Javadoc register(), рекомендовано обновить; отдельно подтверждение правки не получено.
+- CoalGeneratorMenu реализует setPortMode с requireNonNull всех аргументов, stillValid и маршрутизацией ENERGY/ITEM в приватные setEnergyPortMode/setItemPortMode. Energy принимает disabled/output; Item disabled/input/service; остальные строки игнорируются, делегирование через withGenerator и change*PortMode. В первом фрагменте Item ошибочно использовалось "output" для INPUT; требовалось заменить на "input". Итоговый полный helper не прислан, проверить при финальном ревью. Для FLUID/GAS рекомендованы явные пустые ветки; итоговая версия не показана.
+- Согласовано единообразие публичных сетевых menu API: проверять обязательные аргументы через requireNonNull до stillValid, аннотации @NonNull в RedstoneConfigurableMenu/PortConfigurableMenu и реализациях; null — ошибка Java-контракта (NPE), недопустимый игровой запрос — без мутации. Coal setRedstoneControlMode делегирует changeRedstoneControlMode, Lava сохраняет старый BE setter. Владелец подтвердил изменение интерфейса и Lava. Проверить наличие @throws NullPointerException в обоих интерфейсах и итоговые Javadoc.
+- LavaGeneratorMenu реализует общий контракт, ENERGY disabled/output, FLUID disabled/input/service; ITEM/GAS игнорируются. Пропущенный SERVICE добавлен по подтверждению владельца. LavaGeneratorScreen переключён на SetMachinePortModePayload с новым импортом; callback и GuiSideConfigTab сохранены. Старые SetLavaGeneratorPortModePayload/Handler и их запись в EnergyNetworkRegistration удалены по сообщению владельца. Lava BE, баланс, LOW/HIGH и остальная визуализация не менялись.
+- EnergyNetworkRegistration пока необходим для ToggleCoalGeneratorOutputPayload/Handler; удалить их и пустую регистрацию после перевода Coal GUI. Общий payload зарегистрирован только в MachineNetworkRegistration. Не сохранять старые сетевые форматы ради совместимости смешанных версий.
+- Передан SetMachinePortModePayloadTest.java (10 тестовых методов заявленного покрытия: прежний round-trip, стороны, TYPE, точный сетевой ID, все VisualPortType, Item, неизвестные modeId, граница 32 и отклонение слишком длинных строк при encode/decode). Целевой путь src/test/java/ru/greatdragonx/astralspace/common/network/SetMachinePortModePayloadTest.java; заменить старый SetLavaGeneratorPortModePayloadTest. Наличие файла в локальном проекте и удаление старого теста отдельно не проверены; владелец согласился перейти дальше. Компиляция и запуск тестов не подтверждены. Проверить сам файл и фактическое покрытие при итоговой интеграции.
+- CoalGeneratorBlock: удалены FRONT_STATE и пять OUTPUT_* BooleanProperty/EnumProperty, оставлен FACING = HORIZONTAL_FACING. Конструктор и createBlockStateDefinition регистрируют только FACING, NORTH по умолчанию; ковариантный @NonNull CoalGeneratorBlockEntity newBlockEntity; rotate/mirror/getStateForPlacement/codec/getTicker сохранены, клиентский ticker null, серверная ссылка CoalGeneratorBlockEntity::serverTick использует общий статический адаптер. useWithoutItem переведён на проверку типа актуальной BE и открытие меню непосредственно через неё, по Lava: клиент SUCCESS, сервер с ожидаемой BE SUCCESS (открывает меню при ServerPlayer), без подходящей BE PASS. Фрагменты приняты. Предложен Javadoc класса, добавление отдельно не подтверждено. Переход на четыре FACING-состояния требует замены прежнего multipart и проверки старых потребителей. Не добавлять ручную lifecycle/capability invalidation при повороте: это обязанность AbstractMachineBlockEntity.setBlockState.
+- Все перечисленные Java-правки находятся локально у владельца; в GitHub пока доступна исходная production-реализация. Полный diff ветки после push и успешная компиляция не подтверждены. Не отмечать реальные сетевые/клиентские проверки выполненными.
+
+### Точная точка возобновления — проектирование общей динамической визуализации
+
+Сначала обсуждение архитектуры, не создание очередной копии модели Lava. На текущей точке CoalGeneratorModelDataReader и CoalGeneratorBlockStateModel не представлены на ревью и их создание не подтверждено. Прежняя рекомендация реализовать отдельный reader Coal отложена по инициативе владельца.
+
+Исходники для сверки: modules/energy/client/model/LavaGeneratorModelDataReader.java, LavaGeneratorBlockStateModel.java; common/machine/visual и common/machine/visual/layout; регистрация custom unbaked model, blockstate/model JSON и существующие тесты; постоянные visual-system.md, persistence-and-networking.md, coal-generator-mk1.md, test-matrix.md. Сверить действительные источники и не проектировать заново уже реализованный PortLayout.
+
+Фактические наблюдения из просмотренного Lava-кода:
+- Reader получает ModelData через BlockAndTintGetter.getModelData(pos), затем ключи конкретной BE; fallback OFF и пустой список визуальных портов. Coal и Lava имеют разные enum лицевой панели и разные ModelProperty; общие VisualPort/VisualPortType уже существуют.
+- LavaGeneratorBlockStateModel implements DynamicBlockStateModel; body и три front parts, PortModelKey(type, side, offsetU, offsetV, scale), карта запечённых портов, выбор front part, collectParts, particleIcon, createGeometryKey. GeometryKey учитывает модель, BlockState, front state и множество активных port keys.
+- Unbaked использует RecordCodecBuilder, custom ID lava_generator_dynamic, идентификаторы body/front/energy/fluid и Quadrant rotationY; resolveDependencies, bake через SimpleModelWrapper, подготовка ключей из поддерживаемых пресетов PortLayout, стороны кроме FRONT, матричные повороты/смещение/масштаб и ComposedModelState. groupPortsBySide, calculatePortPlacements и toPortModelKey почти не зависят от конкретного генератора.
+- Это база для анализа переиспользования, а не утверждение, что вся модель должна стать одним классом. Обсудить общие части (чтение ModelData с fallback, размещение, bake, преобразования, ключ кэша, зависимости и формат JSON) отдельно от специфичных (front state/part, набор поддерживаемых ресурсов и сторон, геометрия, дополнительные динамические элементы). Оценить композицию, ограниченное обобщение и общий data-driven loader; не навязывать всем будущим механизмам три состояния фронта и геометрию генератора. Учесть многоблочные машины, но не расширять текущий этап до их реализации.
+- При проектировании сохранить разграничение клиентского model/render и серверного runtime. Визуальная проекция не владеет ресурсной конфигурацией, не управляет capabilities. ModelData берётся из согласованного BE-контракта; не получать BE напрямую в render-path без обоснования. Сохранить эквивалентность геометрических ключей и реально собранных частей, повороты и пресеты, fallback при отсутствии данных, отсутствие лишнего bake на render-path; проверять на исходниках и тестах. GUI preview пока обычное, без расширения на ModelData.
+- Объём изменения Lava для общего renderer пока не согласован (ранее разрешён только сетевой перенос). Согласовать API, границы миграции, регистрацию и ресурсы отдельно; затем обновить рабочий план. Не изменять постоянные документы и ID матрицы до согласованной реализации. Старые Coal multipart/mapper/GUI и прочие зависимости устранять после определения нового подхода.
+
+### Что остаётся после проектирования
+
+Реализация согласованной общей визуальной инфраструктуры и Coal world model, регистрация custom model, замена blockstates/models и необходимые текстуры; перенос Coal GUI на GuiSideConfigTab и общий payload; удаление старых меню/mapper/toggle/ресурсов и связанных тестовых ссылок. Проверки clean build, JUnit, GameTests, настоящий модифицированный клиент (int, меню, сеть, ModelData, повороты/размещение портов), реальные unload/reload и дисковый restart. Предыдущие 181 GameTest относятся к исходной Item-базе, не текущей миграции. Не вводить заглушки или промежуточный нерабочий production-коммит. Владелец пишет Java; ассистент объясняет API, ревью, готовит тесты и Javadoc, в репозитории меняет только docs/. Соблюдать линтер.
+
+Этот checkpoint изменяет только рабочие Markdown-файлы. Новая архитектура динамической модели пока не утверждена, Java/ресурсы/тесты не менялись ассистентом, новых запусков проверок нет. При публикации локальных изменений интегрировать удалённые docs-коммиты без force-push и потери работы.
+
+## Решение — 2026-12-10, общая динамическая визуализация
+
+Владелец согласовал пробное внедрение общего data-driven подхода для большого числа будущих механизмов. Решение уточняет точку продолжения от 2026-12-09 и расширяет блок 6 на миграцию визуальной части Lava. Это согласованное направление реализации, не подтверждённая работоспособность или окончательный контракт всех сигнатур. Постоянные документы и существующие ID требований пока не изменяются.
+
+### Принципы и границы
+
+- Сохранить ADR 021/022 и существующее разделение: серверная конфигурация определяет права и режимы, ModelData — неизменяемая визуальная проекция. Не менять ресурсные права, lifecycle, NBT/сетевые контракты, баланс, GUI preview и серверную архитектуру Lava. Сохранить FACING и существующие механизмы клиентской синхронизации. Нет прямого получения BE в render-path.
+- Не копировать конкретную Lava-модель в Coal. Общий корпус — обязательный BlockModelPart. Независимые необязательные компоненты: сменные статические части и ресурсные порты. Не вводить общий интерфейс ModelComponent, универсальную иерархию или обязательное понятие frontState; сохранять конкретные enum и их текущую сериализацию в BE. Сменные области произвольного количества, каждая выбирает один заранее описанный вариант.
+- Общие свойства одного экземпляра ключа ModelProperty: VISUAL_PORTS — List<VisualPort>; VISUAL_VARIANTS — Map<VisualSlotId, VisualVariantId>. BE формирует неизменяемый снимок, client reader использует общие ключи, fallback пустые коллекции. Вариант, отсутствующий в данных или не описанный в JSON, заменяется default этой области; неизвестная область не добавляет геометрию. Согласовать в деталях валидацию и порядок выбора при реализации. Не включать в ключ кэша лишние данные BE.
+- Порты: декларативная модель и набор логических сторон отдельно для каждого VisualPortType. Общая система допускает все шесть MachineSide, включая FRONT; конкретная конструкция может исключить любую сторону. Для Coal/Lava FRONT не разрешён. PortLayout сохраняется без изменений (0–2 порта на стороне, три пресета). Не вводить новые размеры, именованные области портов, стыковку транспорта, анимацию, более двух портов на стороне и динамическую геометрию мультиблоков.
+- Запекание выполняется при загрузке ресурсов: зависимости всех частей, корпус, варианты каждой области, комбинации объявленных типов/сторон/пресетов. Runtime только разрешает отображаемые варианты и выбирает запечённые части. Сохранить ориентацию и геометрические преобразования Lava, добавить FRONT при реализации общей стороны. Общее разрешение визуального состояния для collectParts/createGeometryKey; ключ включает идентичность модели, BlockState и реально выбранную геометрию вариантов и портов, не произвольный порядок входного снимка, режим INPUT/SERVICE или количество ресурсов. Проверить согласованность ключа с фактической геометрией, fallback и обработку несовместимых данных; точные структуры и политика ошибок ещё уточняются.
+
+### Структура (согласованные рабочие имена)
+
+В common/machine/visual:
+- VisualSlotId — идентификатор независимой сменной области модели.
+- VisualVariantId — идентификатор варианта в контексте области.
+- MachineModelProperties — общие ModelProperty для двух снимков.
+- VisualPortId/VisualPort/VisualPortType и layout/ сохраняются.
+
+В client/model/machine:
+- MachineModelDataReader — чтение общих свойств из BlockAndTintGetter.getModelData(pos).
+- variant/VariantSlotDefinition — default и отображение variant ID на Identifier модели.
+- variant/VariantModelComponent — запечённые варианты и выбор частей.
+- port/PortModelDefinition — модель порта и множество поддерживаемых сторон.
+- port/PortModelKey — тип, сторона и параметры размещения, как в существующей Lava.
+- port/PortModelComponent — запекание и разрешение геометрии портов через PortLayout.
+- MachineBlockStateModel implements DynamicBlockStateModel — композиция корпуса и двух независимых компонентов, общие collectParts/particleIcon/createGeometryKey. Вложенный Unbaked implements CustomUnbakedBlockStateModel — codec, зависимости, bake и общий custom loader.
+
+Всего десять новых верхнеуровневых классов (плюс вложенный Unbaked и необходимые внутренние структуры по факту). Не вводить общие фабрики или расширения без конкретной необходимости. Точные Java-сигнатуры и инварианты уточнять перед каждым шагом.
+
+### Проект JSON
+
+Рабочий формат одного facing-варианта (не готовый файл ресурсов, точные пути моделей Coal ещё сверить):
+
+```json
+{
+  "type": "astralspace:machine_dynamic",
+  "body": "astralspace:block/coal_generator/body",
+  "rotation_y": 0,
+  "variant_slots": {
+    "front": {
+      "default": "off",
+      "variants": {
+        "off": "astralspace:block/coal_generator/front_off",
+        "running_normal": "astralspace:block/coal_generator/front_running",
+        "running_low_fuel": "astralspace:block/coal_generator/front_low_fuel"
+      }
+    }
+  },
+  "ports": {
+    "energy": {
+      "model": "astralspace:block/common/energy_port/model",
+      "sides": ["back", "left", "right", "top", "bottom"]
+    },
+    "item": {
+      "model": "astralspace:block/common/item_port/model",
+      "sides": ["back", "left", "right", "top", "bottom"]
+    }
+  }
+}
+```
+
+variant_slots и ports необязательны. Для Lava — тот же loader и Java-модель, собственные variant IDs/ресурсы и energy/fluid. Сохранить четыре facing и rotation_y как в Lava. В JSON нет серверных режимов и разрешений. Рабочий формат согласован для пробной реализации; точные codec-правила, стабильность ID, валидация, сообщения ошибок и ресурсные пути уточняются до реализации соответствующего компонента.
+
+### Порядок реализации и точка продолжения
+
+1. VisualSlotId и VisualVariantId: два небольших неизменяемых record со String value по образцу VisualPortId. Проверки null, isBlank, leading/trailing whitespace через strip; без нормализации, регистр значим. Детальный Javadoc по стилю проекта. Не вводить общий базовый идентификатор. Не менять существующие ID.
+2. MachineModelProperties, затем MachineModelDataReader с общими ключами и fallback; не удалять старые ключи/reader до переноса потребителей.
+3. VariantSlotDefinition и VariantModelComponent: описание, codec/валидация, зависимости, bake и разрешение.
+4. PortModelDefinition, PortModelKey, PortModelComponent: использовать существующий PortLayout, типы/стороны и пресеты, сохранить матричные преобразования.
+5. MachineBlockStateModel и вложенный Unbaked, общий loader/регистрация; композиция и ключ геометрии. Точные структуры результата согласовать при реализации.
+6. Сначала перенести визуализацию Lava, сохранив текущее поведение, ModelData/update-пути, ресурсы, баланс и runtime. Удалять прежние Lava reader/model/loader только после переноса всех потребителей. Реальная клиентская проверка возможна только после устранения блокирующих зависимостей Coal, не утверждать независимый успешный прогон заранее.
+7. Интегрировать Coal: общие свойства ModelData, JSON/геометрия, затем GUI и cleanup прежних классов/ресурсов. Не создавать отдельные CoalGeneratorModelDataReader/CoalGeneratorBlockStateModel.
+8. Тесты общих ID, codec, валидации, fallback, детерминированности и ключей, layout/bake/ориентаций и интеграции обоих генераторов. Полная регрессия согласно плану, реальный клиент, актуализация постоянных документов и матрицы с сохранением ID.
+
+Непосредственная следующая задача владельца — реализовать два ID из п. 1. Java-код, ресурсы и тесты этим checkpoint не изменены; новых запусков нет. Сохраняются все прежние неподтверждённые правки и проверки, включая локальное исправление Item modeId и Javadoc. Интегрировать удалённые docs-коммиты перед публикацией локального Java, без force-push. Владелец пишет production Java, ассистент объясняет API/алгоритмы, ревьюит и готовит тесты/Javadoc; в репозитории ассистент изменяет только docs/.
+
+## Контрольная точка — 2026-12-10, контракт визуализации и кодеки
+
+**Текущая задача:** блок 6, общая динамическая визуализация. Первые пять из десяти согласованных верхнеуровневых классов реализованы владельцем и приняты по статическому ревью. Следующий класс — VariantModelComponent. Согласованная архитектура из предыдущего решения сохраняется.
+
+### Опубликованный код и локальные изменения
+
+На момент контрольной точки HEAD до документационного коммита — [f733026](https://github.com/Igor098/astral-space/commit/f733026917c7dbcdf0bfe1549066990fa572787e), «feat: сделал часть миграции угольного генератора», родитель 3680d99. В нём 20 изменённых путей Java: серверная база Coal, BE/Block/Menu, общий port-mode network, адаптация Lava меню/сетевой отправки, capability registration, MachinePortDataCodec и его тест, новый SetMachinePortModePayloadTest, удаление старых Lava payload/handler/test. Это подтверждает публикацию предыдущих локальных изменений, но не прохождение полной сборки данной ревизии.
+
+Повторно сверены опубликованные MachineNetworkRegistration (Javadoc исправлен), оба menu-интерфейса (@NonNull и @throws NPE присутствуют), CoalGeneratorBlock (Javadoc добавлен), CoalGeneratorMenu (FLUID/GAS игнорируются явно, ошибка Item modeId исправлена: input соответствует INPUT). MachinePortDataCodecTest и SetMachinePortModePayloadTest присутствуют в дереве. Предыдущие записи об отсутствии этих файлов или публикации устарели. Полный повторный аудит Java и тестов не выполнялся.
+
+Пять новых классов визуализации и три новых тестовых класса пока отсутствуют в опубликованном дереве f733026; их реализация и результат запуска относятся к локальной рабочей копии владельца. Точный diff временно закомментированного кода не представлен.
+
+### Реализованные классы и контракты
+
+| Класс | Статус |
+|---|---|
+| common.machine.visual.VisualSlotId | Реализован, ревью принято |
+| common.machine.visual.VisualVariantId | Реализован, ревью принято |
+| common.machine.visual.MachineModelProperties | Реализован, ревью принято |
+| client.model.machine.MachineModelDataReader | Реализован, ревью принято |
+| client.model.machine.variant.VariantSlotDefinition | Реализован, ревью принято |
+| VariantModelComponent | Следующий шаг |
+| PortModelDefinition, PortModelKey, PortModelComponent | Предстоят |
+| MachineBlockStateModel / Unbaked | Предстоят |
+
+- VisualSlotId и VisualVariantId — record(String value), Objects.requireNonNull, isBlank, сравнение со strip; регистр значим, допустимое значение сохраняется без нормализации, внутренние пробельные символы не запрещены. CODEC = Codec.STRING.comapFlatMap(Id::decode, Id::value). Приватный static @NonNull DataResult<Id> decode(@NonNull String value) создаёт record через его конструктор, возвращает DataResult.success либо DataResult.error(exception::getMessage) при IllegalArgumentException. Null от штатного строкового кодека не ожидается; NullPointerException не перехватывается, общий RuntimeException не перехватывается. Javadoc record и компактных конструкторов представлен; Javadoc CODEC дан владельцу, окончательный фрагмент после добавления не показан.
+- MachineModelProperties — final utility class с приватным конструктором и двумя общими публичными static final ModelProperty: VISUAL_PORTS (List<VisualPort>), VISUAL_VARIANTS (Map<VisualSlotId, VisualVariantId>). Оба необязательны, ключи создаются единожды. Неизменяемость снимков обеспечивает производитель ModelData, не сами ключи. Класс и поля документированы.
+- MachineModelDataReader — final utility class в client/model/machine, приватный конструктор; public static @NonNull @Unmodifiable List<VisualPort> readVisualPorts(@NonNull BlockAndTintGetter level,@NonNull BlockPos pos), аналогичный readVisualVariants с Map<VisualSlotId, VisualVariantId>. Обе функции проверяют аргументы, читают level.getModelData(pos).get(общий ключ), при null возвращают Collections.emptyList/emptyMap; иначе возвращают снимок без копирования. Не интерпретируют варианты и порты. Javadoc принят. Старые BE-ключи и Lava reader пока сохраняются до миграции.
+- VariantSlotDefinition — public record(VisualVariantId defaultVariant, Map<VisualVariantId, Identifier> variants), идентификатор области хранится во внешней карте. Compact ctor проверяет defaultVariant и variants на null, делает Map.copyOf (отклоняет null-ключи/значения), запрещает пустую карту ("Visual variants cannot be empty") и отсутствующий default ("Default visual variant is not defined: " + defaultVariant.value()). Не запекает и не выбирает геометрию. Javadoc класса, конструктора и обоих codec-полей принят.
+- VariantSlotDefinition.VARIANTS_CODEC — private static final Codec<Map<VisualVariantId, Identifier>> = StrictCodecs.rejectPartial(Codec.unboundedMap(VisualVariantId.CODEC, Identifier.CODEC)). Публичный CODEC = Codec.mapPair(VisualVariantId.CODEC.fieldOf("default"), VARIANTS_CODEC.fieldOf("variants")).codec().comapFlatMap(VariantSlotDefinition::decode, VariantSlotDefinition::encode). Приватный encode возвращает Pair.of(defaultVariant(), variants()); decode создаёт record из pair и переводит IllegalArgumentException в DataResult.error. Оба JSON-поля обязательны, валидация централизована в конструкторе, частичная карта не принимается. Не вводить RecordCodecBuilder с бросающим конструктором без обработки ошибки. Точный представленный код принят; новые правки не требуются.
+
+### Тестирование
+
+Передан архив astral-space-visual-contract-tests.zip с путями от корня проекта:
+- src/test/java/ru/greatdragonx/astralspace/common/machine/visual/VisualSlotIdTest.java — 11 тестовых методов;
+- src/test/java/ru/greatdragonx/astralspace/common/machine/visual/VisualVariantIdTest.java — 11;
+- src/test/java/ru/greatdragonx/astralspace/client/model/machine/variant/VariantSlotDefinitionTest.java — 17.
+
+Итого 39 методов заявленного нового набора (не общее число тестов проекта). Покрытие: конструкторы ID, равенство, регистр, внутренний whitespace, строковый codec; инварианты области, defensive copy, обязательные поля, round-trip JSON, недопустимый default/ID/model Identifier, отклонение частично корректной карты без partial result. Тесты используют JUnit 5 и JsonOps, без правок production ради тестируемости.
+
+Владелец 2026-12-10 сообщил: «Пришлось часть старого кода закомментировать, чтобы тесты запустить... Все тесты прошли». Результат зафиксирован как успешный запуск в локальной временно адаптированной конфигурации, по сообщению владельца. Команда, точный суммарный счётчик, лог, перечень закомментированных файлов и охват старых тестов не предоставлены. Не приписывать конкретному git SHA успешный clean build, полный JUnit/181+ GameTests или реальные клиентские проверки. Временное комментирование не является согласованным окончательным решением и не означает переноса обязанностей старого кода.
+
+Перед итоговой публикацией/интеграцией инвентаризировать временно отключённые участки (в том числе тесты, если были отключены), восстановить необходимые обязанности либо удалить окончательно заменённый код; проверить отсутствие случайных временных исключений, выполнить чистую сборку, полный набор JUnit/GameTests и клиентские проверки. Не изменять или удалять общие механизмы, ещё используемые Lava. Не использовать закомментированный старый код как финальное состояние PR.
+
+### Точка продолжения — VariantModelComponent
+
+Следующий шаг — спроектировать и реализовать client/model/machine/variant/VariantModelComponent, используя готовый VariantSlotDefinition. Перед написанием уточнить конкретные поля, типы ключей/результата и сигнатуры: подготовка всех запечённых частей через ModelBaker/SimpleModelWrapper и общий ModelState, неизменяемые снимки, выбор одного варианта каждой объявленной области; fallback на default при отсутствии/неизвестном варианте, игнорирование неизвестных областей, детерминированность обхода, эквивалентность ключа и реально выбранных частей. Пустая карта определений означает отсутствие сменных частей. Не создавать общий ModelComponent без доказанной необходимости, не привязываться к enum конкретного генератора. Точные структуры результата, валидация и API компонента пока не утверждены; согласовывать по ходу реализации. Затем PortModelDefinition/Key/Component, MachineBlockStateModel/Unbaked, визуальная миграция Lava, Coal GUI/ресурсы и cleanup.
+
+Сохранить прежние открытые интеграционные проверки (полный int ContainerData, lifecycle, NBT, capabilities, network, повороты/ModelData, реальный клиент, физические unload/reload/restart) и все ID матрицы. Владелец пишет Java, ассистент предоставляет конкретные API/алгоритмы, сообщения исключений и полный необходимый Javadoc с указанием места, проводит ревью и готовит тесты. В репозитории ассистент изменяет только docs/. Соблюдать форматирование линтера. Интегрировать новый удалённый docs-коммит перед публикацией дальнейшего Java без force-push и потери локальных изменений.
+
+В этом checkpoint изменены только три рабочих Markdown-файла; production Java/ресурсы/тесты ассистентом не изменялись, тесты самостоятельно не запускались.
+
+## Контрольная точка — 2026-12-10, компонент сменных областей завершён
+
+Блок 6, общая динамическая визуализация. Шесть из десяти согласованных верхнеуровневых классов реализованы и приняты по ревью. Точка продолжения — PortModelDefinition; его реализация и окончательное принятие ещё не подтверждены.
+
+### Публикация и проверка текущего дерева
+
+- [52c5f51](https://github.com/Igor098/astral-space/commit/52c5f51aadfa4849a885507b3c24c148cf8323bd), «feat: первая часть новых визуальных компонентов и коммент старого кода»: пять классов предыдущего checkpoint, тесты двух ID, временное отключение прежнего Coal-кода и его mapper-теста.
+- [fe5005e](https://github.com/Igor098/astral-space/commit/fe5005eb314697d9546d3cf7cfae7d4dfd7147d7), «feat: компонент динамической модели со сменными визуальными областями»: VariantModelComponent, VariantModelComponentTest и VariantSlotDefinitionTest. Это HEAD до текущего docs-коммита.
+- Сверено дерево fe5005e: все шесть классов и четыре тестовых файла присутствуют. Повторно просмотрены исходники VariantModelComponent и его теста; Javadoc класса, BakedSlot, slots, bake(), ResolvedVariants, его компактного конструктора и resolve() присутствуют. Javadoc CODEC обоих ID также добавлен. Предыдущие записи об отсутствии этих файлов в GitHub и неподтверждённом Javadoc кодеков устарели. PortModelDefinition в дереве отсутствует.
+
+### VariantModelComponent — реализованный контракт
+
+Пакет client.model.machine.variant. Public final class, не record; скрывает внутреннее хранение. Приватный BakedSlot(VisualSlotId slotId, VisualVariantId defaultVariant, Map<VisualVariantId, BlockModelPart> variants). Приватное final List<BakedSlot> slots, упорядоченное лексикографически по slotId.value(). Приватный конструктор List.copyOf(Objects.requireNonNull(slots, "slots cannot be null")). В BakedSlot неизменяемая карта передаётся фабрикой, отдельный компактный конструктор не нужен.
+
+- public static @NonNull VariantModelComponent bake(@NonNull ModelBaker baker, @NonNull ModelState modelState, @NonNull Map<VisualSlotId, VariantSlotDefinition> definitions). Проверки null: "baker cannot be null", "modelState cannot be null", "definitions cannot be null". Map.copyOf перед сортировкой и запеканием отклоняет null ключи/значения. Пустая карта допустима и не вызывает запекание. ArrayList<>(snapshot.entrySet()), sort(Map.Entry.comparingByKey(Comparator.comparing(VisualSlotId::value))). Для каждой области отдельный HashMap<VisualVariantId, BlockModelPart>; для каждого варианта SimpleModelWrapper.bake(baker, modelId, modelState). В BakedSlot передаётся исходный default и Map.copyOf(bakedVariants). Порядок обхода вариантов внутри одной области не важен, выбор по ID. Один ModelState для корпуса и сменных частей. Регистрация всех зависимостей предстоит в общем Unbaked.resolveDependencies(), не внутри runtime resolve.
+- Public nested record ResolvedVariants(List<BlockModelPart> parts, Map<VisualSlotId, VisualVariantId> selectedVariants). Compact ctor: requireNonNull ("parts cannot be null", "selectedVariants cannot be null"), List.copyOf и Map.copyOf, равенство размеров, иначе IllegalArgumentException("Resolved parts count must match selected variants count"). Две пустые коллекции допустимы. Это неизменяемость коллекций, а не утверждение о глубокой неизменяемости объектов Minecraft.
+- public @NonNull ResolvedVariants resolve(@NonNull Map<VisualSlotId, VisualVariantId> visualVariants). Проверяет аргумент ("visualVariants cannot be null"), не копирует и не изменяет входной снимок. Обходит this.slots, а не запрошенные данные; берёт visualVariants.get(slot.slotId()). Если null или !slot.variants().containsKey(selectedVariant), заменяет на slot.defaultVariant(); проверка null выполняется первой, чтобы не вызвать containsKey(null) на immutable map. Запечённая часть получается через slot.variants().get(selectedVariant); наличие обеспечивается инвариантами определения и bake. Добавляет часть в список, фактически выбранный вариант в карту. Необъявленные области игнорируются. Возвращает ResolvedVariants, повторного запекания нет.
+- Будущий collectParts добавляет resolved.parts(), createGeometryKey использует resolved.selectedVariants(), а не входной ModelData. Разрешение единым алгоритмом; порядок частей стабилен благодаря сортировке при bake. Карта selectedVariants сравнивается по содержимому, порядок обхода её ключей не является контрактом. Отсутствующий и неизвестный вариант дают тот же default, что явно запрошенный default. Согласованность общего ключа с фактической геометрией ещё предстоит проверить при интеграции. Не вводить обязательный общий ModelComponent.
+
+### Тестирование
+
+Сверены аннотации @Test в опубликованных исходниках:
+- VisualSlotIdTest — 11 методов;
+- VisualVariantIdTest — 11;
+- VariantSlotDefinitionTest — 17;
+- VariantModelComponentTest — 11.
+
+Всего 50 новых методов визуального блока. Это количество методов в четырёх классах, не подтверждённое общее число тестов одного запуска. Владелец подтвердил успешный запуск предыдущих тестов и затем всех тестов VariantModelComponent («Все прошло»); точная команда, общий лог и конфигурация последнего запуска не предоставлены. Самостоятельно тесты ассистент не запускал.
+
+VariantModelComponentTest покрывает пустой и непустой ResolvedVariants, сохранение ссылки на часть и выбранного ID, неизменяемость и независимость коллекций, несовпадение размеров, null аргументы и элементы, null аргументы bake и null в definitions до запекания, пустой компонент без запекания, игнорирование неизвестных областей в пустом компоненте, null вход resolve. Приватные UnusedPart и UnusedBaker реализуют интерфейсы Minecraft и намеренно выбрасывают AssertionError при обращении к реальной геометрии/запеканию. Это не моки реального bake и не интеграционная проверка. В build.gradle JUnit 5.14.1, без Mockito; не добавлять зависимость и не вскрывать BakedSlot или расширять production API исключительно для тестов.
+
+Открыты: реальное непустое запекание, выбор корректных вариантов и fallback для непустых областей, игнорирование неизвестных областей при наличии известных, порядок нескольких областей, согласованность общего geometry key/collectParts, клиентские повороты и resource reload. Проверить при интеграции общей модели. Полная регрессия пока не подтверждена.
+
+### Временное отключение старого кода — установленный перечень
+
+По diff коммита 52c5f51 обнаружены следующие шесть изменённых legacy-файлов (относительно соответствующего Java source root):
+- main/modules/energy/client/screens/CoalGeneratorScreen.java — временно отключены прежние обращения к side configuration/tooltip/click и отправке toggle; необходимо полноценное новое GUI, не считать старую настройку работоспособной.
+- main/modules/energy/config/CoalGeneratorEnergyOutputMapper.java — класс закомментирован полностью.
+- main/modules/energy/menus/CoalGeneratorMenu.java — закомментированы getEnergyOutputMask() и getEnergySideConfiguration(), удалены неиспользуемые импорты.
+- main/modules/energy/network/EnergyNetworkRegistration.java — прежняя регистрация toggle закомментирована.
+- main/modules/energy/network/ToggleCoalGeneratorOutputHandler.java — обработчик закомментирован.
+- test/modules/energy/config/CoalGeneratorEnergyOutputMapperTest.java — тест старого mapper закомментирован полностью; его проверки не считать выполненными.
+
+Это установленные изменения опубликованного diff, а не гарантия отсутствия иных локальных временных изменений. ToggleCoalGeneratorOutputPayload и старые ресурсы/прочие ссылки сверить при cleanup. После переноса обязанностей на новую модель, GUI и сеть удалить действительно заменённый legacy, восстановить/заменить необходимые тесты с сохранением требований матрицы. Не возвращать старый FE mask в качестве второй авторитетной конфигурации. Не менять общие FE-компоненты, необходимые Lava. Полная сборка, GameTests и реальные клиентские/дисковые проверки по прежнему плану.
+
+### Точка продолжения — PortModelDefinition
+
+Предложено создать client/model/machine/port/PortModelDefinition.java как public record(Identifier model, Set<MachineSide> sides). Тип VisualPortType — внешний ключ Map<VisualPortType, PortModelDefinition>, не дублировать внутри record. Описание незапечённой модели и поддерживаемых логических сторон, не серверная доступность/режим/права, не запекание или размещение.
+
+Текущая задача владельца:
+- compact ctor: requireNonNull(model, "model cannot be null"); sides = Set.copyOf(Objects.requireNonNull(sides, "sides cannot be null")); null внутри множества отклоняется.
+- Предложено запрещать пустое множество (IllegalArgumentException("Port model sides cannot be empty")); отсутствие типа выражается отсутствием записи в общей карте ports. Это новое предлагаемое ограничение, подтверждение реализации ещё не получено.
+- Все шесть MachineSide допустимы, включая FRONT; конкретная машина определяет стороны. Не проверять существование ресурсов в конструкторе.
+- Javadoc record и компактного конструктора уже передан; после реализации провести ревью.
+
+Затем общий связанный шаг кодеков: существующие MachineSide и VisualPortType в опубликованных исходниках не имеют CODEC. Предложены строковые MachineSide.CODEC (front/back/left/right/top/bottom), VisualPortType.CODEC (energy/fluid/item/gas), PortModelDefinition.CODEC (обязательные model и sides). Точный API и правила case sensitivity, неизвестных значений, повторов в JSON-массиве sides, частичных результатов, encode/decode и порядок проверки ещё согласовать; не менять MachinePortDataCodec и числовой сетевой/ContainerData-контракт. Не использовать непроверенные ordinal/enum API для JSON. После тестов — PortModelKey, PortModelComponent, MachineBlockStateModel/Unbaked, визуальная миграция Lava, Coal GUI/ресурсы и cleanup. Политика несовместимых type/side до группировки портов пока не согласована.
+
+Сохраняются прежние границы, все 789 ID матрицы, все открытые проверки. Владелец пишет production Java. Ассистент при объяснении даёт конкретное расположение класса, сигнатуры и семантику используемого API, алгоритм и небольшие примеры без выдачи готового production-класса, английские сообщения исключений и русский Javadoc для класса/конструктора/существенных публичных методов и полей с точным местом размещения. Не ограничиваться перечнем действий без пояснения используемых методов. Тесты готовит ассистент, владелец добавляет и запускает. Ассистент изменяет только docs/. Соблюдать форматирование линтера. Интегрировать docs-коммит перед дальнейшим push без force-push и потери работы.
+
+Текущий checkpoint меняет только три рабочих Markdown-файла, не Java, ресурсы, постоянную архитектурную документацию и матрицу.
+
+## Контрольная точка — 2026-12-10, описание модели порта и кодеки
+
+**Текущая задача:** блок 6, общая динамическая визуализация. Семь из десяти согласованных верхнеуровневых классов реализованы и приняты. PortModelDefinition и два строковых enum-кодека завершены, тесты прошли по сообщению владельца. Точка продолжения — PortModelKey.
+
+### Опубликованный код
+
+HEAD до документационного коммита — [e5db4cd](https://github.com/Igor098/astral-space/commit/e5db4cd9d263e7a11b665b2601d63f5e370a54f3), «feat: кодеки», родитель 4953328. Сверены diff, дерево и три production-исходника; в коммите ровно шесть Java-файлов: PortModelDefinition, MachineSide, VisualPortType и три соответствующих тестовых класса. Все новые файлы присутствуют в опубликованном дереве; код соответствует представленному и принятому ревью. Javadoc класса, компактного конструктора и обоих полей codec PortModelDefinition, а также CODEC обоих enum присутствуют. PortModelKey в дереве пока отсутствует. Старые временно отключённые файлы этим коммитом не менялись.
+
+### Реализованные контракты
+
+- client.model.machine.port.PortModelDefinition — public record(@NonNull Identifier model, @NonNull Set<MachineSide> sides). Внешний ключ будущей карты — VisualPortType; внутри не дублируется. Описывает незапечённую модель и поддерживаемые логические стороны, не серверные права или доступность. Compact ctor: requireNonNull(model, "model cannot be null"); sides = Set.copyOf(Objects.requireNonNull(sides, "sides cannot be null")); null-элементы отклоняются. Пустое множество запрещено: IllegalArgumentException("Port model sides cannot be empty"). Отсутствие типа выражается отсутствием записи в общей карте ports. Все шесть сторон, включая FRONT, допустимы. Существование ресурса в конструкторе не проверяется.
+- common.machine.MachineSide: FRONT("front"), BACK("back"), LEFT("left"), RIGHT("right"), TOP("top"), BOTTOM("bottom"). Private final String serializedName, enum-конструктор сохраняет строку. Public static final Codec<MachineSide> CODEC = Codec.STRING.comapFlatMap(MachineSide::decode, side -> side.serializedName). Private static @NonNull DataResult<MachineSide> decode(@NonNull String value) перебирает MachineSide.values(), сравнивает serializedName.equals(value), возвращает DataResult.success(side) либо DataResult.error(() -> "Unknown machine side: " + value).
+- common.machine.visual.VisualPortType: ENERGY("energy"), FLUID("fluid"), ITEM("item"), GAS("gas"); аналогичный private serializedName, CODEC и decode, ошибка "Unknown visual port type: " + value. Строковые имена определены явно, не выводятся из name()/ordinal(). Регистр значим, пробелы не удаляются, нормализации нет. Порядок enum сохранён; MachinePortDataCodec и существующая сетевая сериализация не менялись.
+- PortModelDefinition.SIDES_CODEC: private static final Codec<List<MachineSide>> = StrictCodecs.rejectPartial(MachineSide.CODEC.listOf()). Не допускает использования частично декодированного списка.
+- PortModelDefinition.CODEC: public static final Codec<PortModelDefinition> = Codec.mapPair(Identifier.CODEC.fieldOf("model"), SIDES_CODEC.fieldOf("sides")).codec().comapFlatMap(PortModelDefinition::decode, PortModelDefinition::encode). Оба поля обязательны.
+- Private static @NonNull DataResult<PortModelDefinition> decode(@NonNull Pair<Identifier, List<MachineSide>> data): getFirst/getSecond; new HashSet<>(sides); если uniqueSides.size() != sides.size(), DataResult.error(() -> "Port model sides must not contain duplicates"); затем try DataResult.success(new PortModelDefinition(model, uniqueSides)), catch IllegalArgumentException -> DataResult.error(exception::getMessage). Пустота проверяется только конструктором. Дубликаты отклоняются до потери информации при преобразовании списка в множество.
+- Private static @NonNull Pair<Identifier, List<MachineSide>> encode(@NonNull PortModelDefinition definition): definition.sides().stream().sorted().toList(); Pair.of(definition.model(), sides). Стабильный порядок JSON-массива по порядку объявления MachineSide; числовой ordinal в JSON не записывается. Внутренний Set не обещает порядок обхода.
+- Строгий внешний codec карты ports ещё предстоит при реализации Unbaked; использовать явные строковые VisualPortType.CODEC и PortModelDefinition.CODEC, не допускать частично декодированных конфигураций. Не дублировать валидацию определения.
+
+### Тестирование
+
+Передан архив astral-space-port-model-tests.zip. Сверено количество аннотаций @Test и имена методов в опубликованных исходниках e5db4cd:
+
+| Тестовый класс | Методов | Результат по сообщению владельца |
+|---|---:|---|
+| VisualSlotIdTest | 11 | Прошли ранее |
+| VisualVariantIdTest | 11 | Прошли ранее |
+| VariantSlotDefinitionTest | 17 | Прошли ранее |
+| VariantModelComponentTest | 11 | Прошли ранее |
+| MachineSideCodecTest | 7 | Прошли |
+| VisualPortTypeCodecTest | 7 | Прошли |
+| PortModelDefinitionTest | 18 | Прошли |
+| Всего | 82 | Успешные прогоны по этапам |
+
+Новые тесты: common/machine/MachineSideCodecTest.java и common/machine/visual/VisualPortTypeCodecTest.java покрывают все enum-константы, кодирование и декодирование всех имён, round-trip, неизвестное имя и сообщение, регистр/whitespace, неподходящие JSON-типы. client/model/machine/port/PortModelDefinitionTest.java покрывает создание, каждую сторону отдельно и все вместе, неизменяемый снимок, null аргументы и элемент, пустое множество, декодирование, FRONT, произвольный входной порядок, стабильное кодирование, round-trip, обязательные поля, пустоту/дубликаты/частичный список, некорректный тип sides и Identifier модели. JUnit 5 и JsonOps.INSTANCE; дополнительных зависимостей нет.
+
+Владелец сообщил 2026-12-10: «тесты прошли, чекпойнт». Зафиксирован успешный прогон 32 новых тестовых методов по сообщению владельца. 82 — суммарное число методов семи классов, а не общий результат одного запуска проекта. Точная команда, общий лог и конфигурация запуска не предоставлены. Ассистент тесты не запускал. Предыдущий перечень шести временно отключённых legacy-файлов из 52c5f51 сохраняется; mapper-тест не считать пройденным. Полная регрессия, реальное непустое запекание и клиентские проверки не подтверждены.
+
+### Актуальный статус и точка продолжения
+
+| Класс | Статус |
+|---|---|
+| VisualSlotId | Готов |
+| VisualVariantId | Готов |
+| MachineModelProperties | Готов |
+| MachineModelDataReader | Готов |
+| VariantSlotDefinition | Готов |
+| VariantModelComponent | Готов, интеграционные проверки открыты |
+| PortModelDefinition | Готов |
+| PortModelKey | Следующий шаг |
+| PortModelComponent | Предстоит |
+| MachineBlockStateModel / Unbaked | Предстоит |
+
+Следующая задача — client/model/machine/port/PortModelKey.java. В существующей Lava-модели ключ является private record(VisualPortType type, MachineSide side, float offsetU, float offsetV, float scale). Использовать это как исходную структуру для общей системы; перед реализацией сверить PortLayout, PortPlacement, PortLayoutPreset и существующие проверки, уточнить инварианты ключа и способ преобразования из placement. Не включать VisualPortId, режим передачи, runtime-доступность или мировую позицию в ключ запечённой части; геометрическая идентичность должна зависеть от типа, логической стороны и размещения в пределах конкретной модели. Точные Java-сигнатуры, валидация float и Javadoc согласовываются при реализации, не считаются утверждёнными данным checkpoint. PortLayout не менять без необходимости.
+
+Затем PortModelComponent: предварительное запекание комбинаций объявленных типов, сторон и трёх поддерживаемых пресетов; единое разрешение выбранных частей и ключей через PortLayout, стабильный порядок, пустые определения допустимы. Политику неподдерживаемых type/side до группировки ещё согласовать, чтобы неподдерживаемые порты не меняли размещение поддерживаемых. Проверить FRONT-преобразование по исходной ориентации модели и сохранение матричных преобразований Lava. Общий MachineBlockStateModel/Unbaked, визуальная миграция Lava, Coal GUI/ресурсы и cleanup — последующие шаги. Не начинать серверную миграцию Lava.
+
+Сохранить все 789 ID матрицы и прежние открытые интеграционные проверки. Владелец пишет production Java, ассистент объясняет конкретные API и их семантику, алгоритмы с небольшими фрагментами, предоставляет английские сообщения исключений и русский Javadoc с точным местом размещения (включая compact ctor), ревью и тесты. В репозитории ассистент меняет только docs/. Соблюдать линтер, не вводить новые абстракции без необходимости. Интегрировать удалённый docs-коммит перед дальнейшим push без force-push и потери работы.
+
+Текущий checkpoint изменяет только три рабочих Markdown-файла, не Java, ресурсы, постоянную архитектурную документацию и матрицу.
+
+## Контрольная точка — 2026-12-10, ключ порта и подготовка запекания
+
+**Текущая задача:** блок 6, общая динамическая визуализация. PortModelKey представлен владельцем и принят по статическому ревью. Восемь из десяти верхнеуровневых классов реализованы по представленным исходникам, семь опубликованы. PortModelComponent находится на этапе подготовки запечённой геометрии; предложенный код ещё не представлен владельцем.
+
+### Состояние репозитория и тестирования
+
+Перед текущим docs-коммитом HEAD ветки feature/coal-generator-migration — [bad407d](https://github.com/Igor098/astral-space/commit/bad407deda120a5caa9cb1ca5caa342247c961f0), tree 215aac5d5e434a230e120686836cd521eb1710e2. Последний production-коммит остаётся e5db4cd. Проверено дерево: PortModelKey.java, PortModelComponent.java и их тестовые классы отсутствуют. Поэтому PortModelKey фиксируется как локальная реализация по присланному в чат исходнику, а не опубликованный код. Не считать PortModelComponent реализованным или компилируемым. Новых запусков после предыдущих 82 тестовых методов не подтверждено; тесты PortModelKey отложены до связанного блока с PortModelComponent. Не утверждать прохождение тестов ключа либо компонента.
+
+### PortModelKey — принятая локальная реализация
+
+Путь: src/main/java/ru/greatdragonx/astralspace/client/model/machine/port/PortModelKey.java.
+Public record(@NonNull VisualPortType type, @NonNull MachineSide side, @NonNull PortLayoutPreset preset). Вместо трёх отдельных float из Lava используется существующий неизменяемый PortLayoutPreset, чтобы переиспользовать валидацию и value equality. Compact ctor проверяет компоненты Objects.requireNonNull с сообщениями "type cannot be null", "side cannot be null", "preset cannot be null". Не проверяет поддержку типа/стороны конкретной моделью или принадлежность пресета supportedPresets(); эти обязанности у компонента. Дополнительный codec не нужен.
+
+Public static @NonNull PortModelKey fromPlacement(@NonNull PortPlacement placement): requireNonNull(placement, "placement cannot be null"); VisualPort port = placement.port(); PortLayoutPreset preset = new PortLayoutPreset(placement.offsetU(), placement.offsetV(), placement.scale()); return new PortModelKey(port.type(), port.side(), preset). Javadoc record, compact ctor и метода представлены и приняты. Изменений не требуется. VisualPortId, режим, мировая позиция и ориентация не входят в ключ. Ключ имеет смысл в пределах конкретной запечённой модели: ориентация и ресурсный идентификатор уже учтены при запекании. Ключи, созданные из равных по значению пресетов, равны. PortLayout копирует float из пресетов непосредственно, без арифметики.
+
+Повторно сверены существующие PortPlacement, PortLayoutPreset, PortLayout и VisualPort. PortPlacement содержит VisualPort port, float offsetU/offsetV/scale; PortLayoutPreset содержит те же float без порта. Оба валидируют конечность смещений и конечный положительный scale. PortLayout не меняется: supportedPresets() возвращает CENTER (0.0f,0.0f,1.0f), UPPER (0.0f,0.1375f,0.6f), LOWER (0.0f,-0.1375f,0.6f); arrange(@NonNull List<VisualPort>) требует одну сторону, уникальные ID внутри списка, null отклоняются, 0/1/2 порта поддерживаются, >2 — UnsupportedOperationException. При двух портах сортировка по естественному порядку VisualPortType, затем по id().value(), верхнее/нижнее размещение соответственно. VisualPortType порядок ENERGY, FLUID, ITEM, GAS. MachineSide порядок FRONT, BACK, LEFT, RIGHT, TOP, BOTTOM.
+
+### PortModelComponent — предложенная структура и этап bake
+
+Путь: src/main/java/ru/greatdragonx/astralspace/client/model/machine/port/PortModelComponent.java. Public final class. Следующая реализация поручена владельцу; предложения ниже ещё не проверены в коде.
+
+Поля:
+- private static final PortLayout PORT_LAYOUT = new PortLayout(); общий stateless алгоритм.
+- private final Map<PortModelKey, BlockModelPart> portModels; заранее запечённые части.
+- private final Map<VisualPortType, Set<MachineSide>> supportedSides; производный снимок из тех же PortModelDefinition, а не самостоятельная конфигурация. Нужен для проверки поддержки до расчёта размещения.
+- Приватный конструктор (@NonNull Map<PortModelKey, BlockModelPart> portModels, @NonNull Map<VisualPortType, Set<MachineSide>> supportedSides) сохраняет Map.copyOf обеих карт; при явных requireNonNull сообщения "portModels cannot be null", "supportedSides cannot be null". Вложенные множества уже неизменяемые из definition.sides(); повторное копирование не требуется при контролируемой фабрике.
+
+Private static @NonNull ModelState createPortModelState(@NonNull ModelState modelState, @NonNull PortModelKey key):
+1. new org.joml.Matrix4f() (identity).
+2. switch (key.side()): BACK без поворота; FRONT rotateY((float) Math.toRadians(180)); LEFT rotateY(+90°); RIGHT rotateY(-90°); TOP rotateX(-90°); BOTTOM rotateX(+90°). Все шесть сторон, без ограничения FRONT. Пять прежних преобразований сверены с Lava; FRONT — новое предлагаемое преобразование, требуется проверка реальной геометрии.
+3. PortLayoutPreset preset = key.preset(); matrix.translate(preset.offsetU(), preset.offsetV(), 1.0f); matrix.scale(preset.scale(), preset.scale(), 1.0f). Сохранять порядок вызовов rotate -> translate -> scale из Lava; не путать порядок умножения матриц с порядком применения к вершине. Не менять глубину и исходную модель порта. Проверен energy_port/model.json (NeoForge OBJ, origin corner), существующая геометрическая схема сохраняется.
+4. Transformation transformation = new com.mojang.math.Transformation(matrix); return new net.neoforged.neoforge.client.model.ComposedModelState(modelState, transformation). Общий modelState задаёт мировую ориентацию механизма, локальная трансформация — размещение порта. Точные imports ModelState/ModelBaker: net.minecraft.client.resources.model; BlockModelPart/SimpleModelWrapper: net.minecraft.client.renderer.block.model. API сверены по существующему LavaGeneratorBlockStateModel.
+
+Public static @NonNull PortModelComponent bake(@NonNull ModelBaker baker, @NonNull ModelState modelState, @NonNull Map<VisualPortType, PortModelDefinition> definitions):
+1. requireNonNull с "baker cannot be null", "modelState cannot be null", "definitions cannot be null"; Map.copyOf definitions до начала запекания (null entries отклоняются). Пустые definitions допустимы.
+2. Создать локальные HashMap<PortModelKey, BlockModelPart> portModels и EnumMap<VisualPortType, Set<MachineSide>>(VisualPortType.class) supportedSides; получить один раз List<PortLayoutPreset> presets = PORT_LAYOUT.supportedPresets().
+3. for (VisualPortType type : VisualPortType.values()): definition = snapshot.get(type), отсутствующее определение пропустить; supportedSides.put(type, definition.sides()).
+4. for (MachineSide side : MachineSide.values()): пропустить сторону, если !definition.sides().contains(side); FRONT не исключать автоматически.
+5. for (PortLayoutPreset preset : presets): new PortModelKey(type, side, preset); ModelState portModelState = createPortModelState(modelState,key); BlockModelPart part = SimpleModelWrapper.bake(baker,definition.model(),portModelState); portModels.put(key,part).
+6. return new PortModelComponent(portModels,supportedSides). Все снимки сохраняются приватным конструктором. Например, Coal ENERGY+ITEM на пяти сторонах x три пресета = 30 запечённых ключей на одну ориентацию. Повторного bake в runtime нет. Все model dependencies должны быть заранее зарегистрированы в общем Unbaked.resolveDependencies().
+
+Владельцу передан русский Javadoc для класса, portModels, supportedSides, bake() и createPortModelState(); приватному конструктору отдельный Javadoc не требуется. Для восстановления рабочего контекста: класс отвечает за заранее запечённые части поддерживаемых типов/сторон/пресетов и выбор через PortLayout, не управляет ресурсами и не зависит от конкретных машин. Javadoc bake описывает комбинации, общий ModelState и локальное преобразование, пустую конфигурацию, @param всех аргументов, @return и @throws NPE для null аргументов/элементов карты. Javadoc createPortModelState описывает композицию общей ориентации с локальным поворотом/смещением/масштабом, два @param и @return.
+
+### Следующий шаг и нерешённые вопросы
+
+1. Получить/проверить реализацию владельцем полей, приватного конструктора, createPortModelState и bake. Если локальный код уже написан, провести ревью, не заставлять повторять работу. Если новый чат начат до реализации — продолжить с этого этапа, не перепроектировать PortModelKey. Не записывать production Java в GitHub от имени ассистента.
+2. Затем согласовать resolve для PortModelComponent: политика неподдерживаемого типа/стороны ещё не утверждена; обработка до группировки/PortLayout обязательна, чтобы неподдерживаемые порты не искажали размер/смещение поддерживаемых. Не скрывать ошибки в валидных поддерживаемых портах: предусмотреть null, дубликаты, >2 и отсутствие запечённого ключа согласно согласованному контракту. Не придумывать окончательный формат результата до обсуждения. Предпочтительно единое разрешение фактических частей и ключей для collectParts/createGeometryKey, детерминированный обход MachineSide, переиспользование PortLayout; не повторять алгоритм сортировки.
+3. Подготовить тесты PortModelKey и PortModelComponent одним блоком, не менять production ради тестов. Реальные непустые bake, fallback/размещение и все повороты проверить в клиенте; не выдавать заглушки за интеграционные тесты.
+4. Общий MachineBlockStateModel/Unbaked (loader astralspace:machine_dynamic), обязательный body, optional variant_slots/ports, строгие codec карт, зависимости, общее запекание, ключ геометрии по реально выбранным частям и идентичности модели/BlockState. Затем сначала Lava visual migration, затем Coal и GUI, cleanup, итоговые проверки. Не начинать серверную миграцию Lava.
+
+Сохранить прежние ограничения и все 789 ID матрицы. Перечень шести временно отключённых legacy-файлов установлен в checkpoint компонента сменных областей; mapper-тест не считать пройденным. Полная регрессия, реальный клиент (включая int ContainerData 32768/40000/Integer.MAX_VALUE/-1), физические unload/reload/restart, NBT/lifecycle/capabilities и все интеграционные проверки остаются открытыми. Не утверждать clean build или GameTests без результатов. Владелец пишет production Java, ассистент проверяет исходники через GitHub, даёт конкретное расположение, сигнатуры API, семантику, алгоритм и небольшие примеры, английские exception messages и русский Javadoc с точным местом размещения (включая compact ctor), готовит тесты. Не выдавать готовые production-классы без запроса; не ограничиваться общими описаниями. Соблюдать форматирование линтера. В репозитории ассистент меняет только docs/. Интегрировать удалённый docs-коммит перед дальнейшим push без force-push и потери локальной работы.
+
+Текущий checkpoint меняет только три рабочих Markdown-файла, не Java, ресурсы, постоянную архитектурную документацию и матрицу.
+
+## Контрольная точка — 2026-12-12, портовый компонент завершён
+
+**Текущая задача:** блок 6, общая динамическая визуализация. Девять из десяти согласованных верхнеуровневых классов реализованы и приняты по статическому ревью. PortModelKey и PortModelComponent завершены, владелец подтвердил успешный запуск их тестов. Следующий класс — MachineBlockStateModel с вложенным Unbaked. Не возвращаться к реализации bake/resolve портового компонента без выявленной причины.
+
+### Опубликованный и локальный код
+
+HEAD до документационного коммита — [fdd0b6a](https://github.com/Igor098/astral-space/commit/fdd0b6aebbefb30ebeb1b862185b7112eeaa3ffd), tree 6f47d258482c0008fd30e313638d24e702759b2b, предыдущий docs-checkpoint. Последний production-коммит остаётся e5db4cd. Проверено дерево: PortModelKey.java, PortModelComponent.java, PortModelKeyTest.java, PortModelComponentTest.java и MachineBlockStateModel.java отсутствуют. Реализация ключа и компонента принята по исходникам, представленным владельцем в чате (полный PortModelComponent, 302 строки, 2026-12-12); компиляция и тесты подтверждены владельцем, но не привязаны к опубликованному SHA. Точные исходники локального рабочего дерева и полный лог запуска не доступны. Интегрировать новый docs-коммит перед публикацией Java, без force-push и потери работы.
+
+### Реализованный контракт PortModelComponent
+
+Путь: src/main/java/ru/greatdragonx/astralspace/client/model/machine/port/PortModelComponent.java. Public final class.
+
+- private static final PortLayout PORT_LAYOUT = new PortLayout(); stateless, общий алгоритм.
+- private final Map<PortModelKey, BlockModelPart> portModels; private final Map<VisualPortType, Set<MachineSide>> supportedSides. Приватный конструктор принимает обе карты, сохраняет Map.copyOf(Objects.requireNonNull(...)) с сообщениями "portModels cannot be null" и "supportedSides cannot be null". Это исправление замечания по первоначальному конструктору, где был только requireNonNull. Вложенные множества уже неизменяемы из definition.sides(); дополнительное копирование не нужно. Карта supportedSides производная из определений, не второй источник конфигурации.
+- public static @NonNull PortModelComponent bake(@NonNull ModelBaker baker, @NonNull ModelState modelState, @NonNull Map<VisualPortType, PortModelDefinition> definitions). Проверки null с "baker cannot be null", "modelState cannot be null", "definitions cannot be null"; Map.copyOf(definitions). Локальные HashMap запечённых частей и EnumMap поддерживаемых сторон. Получает PORT_LAYOUT.supportedPresets() один раз. Обходит VisualPortType.values(), пропускает необъявленные типы, сохраняет definition.sides(); обходит MachineSide.values(), пропускает неподдерживаемые стороны; обходит все пресеты, создаёт PortModelKey, вызывает createPortModelState(modelState,key), SimpleModelWrapper.bake(baker,definition.model(),portModelState), сохраняет часть по ключу. Возвращает новый компонент. Пустая карта допустима и не вызывает запекание.
+- private static @NonNull ModelState createPortModelState(@NonNull ModelState modelState, @NonNull PortModelKey key). Фактически реализованы все шесть веток switch: BACK identity, FRONT rotateY(180°), LEFT rotateY(90°), RIGHT rotateY(-90°), TOP rotateX(-90°), BOTTOM rotateX(90°); углы через (float)Math.toRadians. Затем preset=key.preset(); matrix.translate(preset.offsetU(),preset.offsetV(),1.0f); matrix.scale(preset.scale(),preset.scale(),1.0f); Transformation transformation=new Transformation(matrix); return new ComposedModelState(modelState,transformation). Последовательность перенесена из Lava, FRONT добавлен впервые. Статическое ревью принято, реальное запекание/повороты ещё не проверены.
+- Public nested record ResolvedPorts(@NonNull List<BlockModelPart> parts, @NonNull Set<PortModelKey> selectedKeys). Компактный конструктор создаёт List.copyOf(Objects.requireNonNull(parts,"parts cannot be null")) и Set.copyOf(Objects.requireNonNull(selectedKeys,"selectedKeys cannot be null")); если размеры не совпадают, IllegalArgumentException("Resolved parts count must match selected port keys count"). Пустые коллекции допустимы, null элементы отклоняются. Порядок частей стабилен; Set ключей сравнивается по содержимому. Количество частей должно совпадать с количеством уникальных ключей.
+- private boolean isSupported(@NonNull VisualPort port): Set<MachineSide> sides=this.supportedSides.get(port.type()); return sides != null && sides.contains(port.side()). Вход проверяет вызывающий метод.
+- public @NonNull ResolvedPorts resolve(@NonNull List<VisualPort> visualPorts): requireNonNull(visualPorts,"visualPorts cannot be null"); EnumMap<MachineSide,List<VisualPort>> portsBySide. Для каждого port сначала requireNonNull(port,"Visual port cannot be null"), затем if (!this.isSupported(port)) continue; portsBySide.computeIfAbsent(port.side(),side -> new ArrayList<>()).add(port). Неподдерживаемые типы и стороны игнорируются до группировки и расчёта размещения. Не меняет входной список, не читает мир.
+- resolve далее создаёт ArrayList<BlockModelPart> parts и HashSet<PortModelKey> selectedKeys, обходит MachineSide.values() (FRONT,BACK,LEFT,RIGHT,TOP,BOTTOM). Для каждой стороны portsBySide.getOrDefault(side,List.of()), PORT_LAYOUT.arrange(sidePorts). Для каждого placement: PortModelKey.fromPlacement(placement), this.portModels.get(key); если part==null, IllegalStateException("Missing baked port model for key: " + key). Иначе parts.add(part), selectedKeys.add(key). Возвращает new ResolvedPorts(parts,selectedKeys). Порядок внутри стороны определяет PortLayout; не дублировать сортировку и проверки. Повторного bake нет.
+- Принята политика неподдерживаемых портов: неизвестный тип и неподдерживаемая сторона игнорируются, даже если исходный список из-за них содержал >2 портов или повторяющиеся ID. Null аргумент/элемент всегда ошибка, в том числе у пустого компонента. Повторяющиеся ID поддерживаемых портов на одной стороне и >2 поддерживаемых портов обрабатываются существующим PortLayout (IAE/UOE). Не вводить глобальную уникальность ID между сторонами в этом компоненте. Отсутствие ожидаемого запечённого ключа — нарушение внутреннего состояния, не скрывать continue. Политика закрыта на уровне реализованного контракта, интеграционные проверки остаются.
+- Javadoc класса, portModels, supportedSides, ResolvedPorts, его compact ctor, resolve, bake, createPortModelState присутствует в представленном исходнике и принят. PortModelKey контракт из предыдущего checkpoint сохраняется без изменений.
+
+### Тестирование
+
+Передан архив astral-space-port-component-tests.zip, проверена целостность ZIP и количество @Test в переданных исходниках (не опубликованные файлы). Оба класса в src/test/java/ru/greatdragonx/astralspace/client/model/machine/port/.
+
+| Тестовый класс | Методов | Результат по сообщению владельца |
+|---|---:|---|
+| VisualSlotIdTest | 11 | Прошли ранее |
+| VisualVariantIdTest | 11 | Прошли ранее |
+| VariantSlotDefinitionTest | 17 | Прошли ранее |
+| VariantModelComponentTest | 11 | Прошли ранее |
+| MachineSideCodecTest | 7 | Прошли ранее |
+| VisualPortTypeCodecTest | 7 | Прошли ранее |
+| PortModelDefinitionTest | 18 | Прошли ранее |
+| PortModelKeyTest | 11 | Прошли |
+| PortModelComponentTest | 15 | Прошли |
+| Всего | 108 | Успешные прогоны по этапам |
+
+PortModelKeyTest: сохранение компонентов и параметров placement, null аргументы, независимость от VisualPortId, value equality и HashMap lookup, различие типа/стороны/каждого геометрического параметра, 72 уникальные комбинации 4 типов x 6 сторон x 3 пресета, совпадение ключей с фактическим PortLayout для одиночных/двойных портов и независимость от входного порядка, два порта одного типа.
+PortModelComponentTest: пустой и непустой ResolvedPorts, сохранение части и ключа, immutable snapshots, несовпадение размеров, null аргументы/элементы, null bake/entries до запекания, пустой компонент без запекания, игнорирование всех типов/сторон пустым компонентом, фильтрация неподдерживаемых портов до layout validation в пустой конфигурации, неизменность входного списка, null visualPorts и null port даже в пустом компоненте, независимость от исходной изменяемой карты definitions. Используются fail-fast stand-ins для BlockModelPart/ModelBaker, не реальная геометрия; без новых зависимостей/Reflection/production test seams.
+
+Владелец 2026-12-12 сообщил «Все прошло. Сделай чекпойнт и обнови промпт». Зафиксирован успешный прогон 26 новых методов по его сообщению. 108 — количество методов девяти классов, а не общее число тестов одного запуска или проекта. Самостоятельно тесты ассистент не запускал; точная команда, общий лог и список временных исключений последнего запуска не представлены. Полную регрессию не считать выполненной.
+
+Открыты: реальное непустое запекание и выбор частей обоих компонентов; смешанные поддерживаемые/неподдерживаемые порты при непустых definitions; реальные дубликаты/>2 поддерживаемых портов на стороне в контексте компонента (PortLayout уже имеет собственные проверки); FRONT и все мировые ориентации; соответствие ключа геометрии реально собранным частям, reload и клиентская интеграция. Не выдавать тесты пустого компонента за покрытие этих путей.
+
+### Точка продолжения — MachineBlockStateModel / Unbaked
+
+Последний из десяти основных классов: src/main/java/ru/greatdragonx/astralspace/client/model/machine/MachineBlockStateModel.java. Реализация ещё не начата. Сначала сверить действующий LavaGeneratorBlockStateModel, регистрацию loader (найти фактический файл), blockstates/lava_generator.json, модели ресурсов и актуальные NeoForge/Minecraft API по существующему коду. Учитывать локально реализованные PortModelKey/PortModelComponent, а не требовать их повторной реализации из-за отсутствия в remote.
+
+Согласованное направление (не утверждённые точные сигнатуры новой реализации):
+- Общая DynamicBlockStateModel, обязательный запечённый body, VariantModelComponent и PortModelComponent. Пустые карты определений дают пустые компоненты, отсутствие front/портов допустимо. Никаких конкретных Coal/Lava enum, runtime/resource policies, обязательной анимации, общего ModelComponent без необходимости.
+- collectParts(BlockAndTintGetter,BlockPos,BlockState,RandomSource,List<BlockModelPart>) — корпус, фактически разрешённые сменные части, фактически разрешённые порты. Использовать MachineModelDataReader, VariantModelComponent.resolve(map).parts(), PortModelComponent.resolve(list).parts(). particleIcon — из корпуса. Сверить точные override сигнатуры с Lava.
+- createGeometryKey — тот же алгоритм разрешения, selectedVariants() и selectedKeys(), идентичность конкретной запечённой модели и BlockState. Не включать исходные неизвестные ID/варианты, VisualPortId, количество ресурса или режим, не влияющие на геометрию. Детерминированный порядок частей, равенство наборов ключей. Уточнить структуру общего результата, identity semantics, key и возможные оптимизации отдельно; не придумывать окончательный контракт заранее.
+- Вложенный Unbaked implements CustomUnbakedBlockStateModel, общий loader ID astralspace:machine_dynamic. Обязательные body и rotation_y (точную обязательность/default rotation_y сверить и согласовать), optional variant_slots и ports (пустые карты по умолчанию). Использовать существующие Identifier.CODEC, Quadrant.CODEC из Lava, VisualSlotId.CODEC, VariantSlotDefinition.CODEC, VisualPortType.CODEC и PortModelDefinition.CODEC. StrictCodecs.rejectPartial для карт, не принимать частичные конфигурации. Не вводить второй набор строковых enum codec. JSON структура: body, rotation_y, variant_slots:{slotId:{default,variants}}, ports:{type:{model,sides}}.
+- resolveDependencies(ResolvableModel.Resolver) регистрирует body, все model Identifier из вариантов и все модели портов; использовать фактический API resolver.markDependency из Lava. bake(ModelBaker) формирует общее состояние ориентации из Quadrant/BlockModelRotation, SimpleModelWrapper.bake для body, VariantModelComponent.bake и PortModelComponent.bake для карт определений. Не запекать в runtime. Не менять существующую архитектуру ресурсных портов.
+- Сначала завершить общий класс по функциональным блокам и тесты; затем миграция визуальной проекции, loader/JSON/ресурсов Lava без серверной миграции, затем Coal и GUI. Не удалять старые классы/ресурсы до переноса потребителей. Реальный клиент после устранения блокирующих зависимостей.
+
+Сохранить прежние ограничения и все 789 ID матрицы. Известные шесть временно отключённых legacy-файлов из 52c5f51 остаются на контроле; mapper-тест не считать пройденным. Проверить полный int ContainerData (32768,40000,Integer.MAX_VALUE,-1), lifecycle, NBT, capabilities, сеть, физические unload/reload/restart, клиентскую модель/GUI, clean build и полный GameTests. Предыдущие 181 GameTest относятся к завершённому Item-этапу, не текущей миграции. Не менять баланс, общие FE-алгоритмы или серверную архитектуру Lava. Владелец пишет production Java. Ассистент объясняет конкретные API/алгоритмы, английские exception messages, русский Javadoc с точным местом размещения (включая compact ctor), ревью и тесты; не выдавать готовые production-классы без запроса и не ограничиваться общими описаниями. Соблюдать линтер. В репозитории ассистент меняет только docs/. 
+
+Текущий checkpoint меняет только три рабочих Markdown-файла, не Java, ресурсы, постоянную архитектурную документацию и матрицу.

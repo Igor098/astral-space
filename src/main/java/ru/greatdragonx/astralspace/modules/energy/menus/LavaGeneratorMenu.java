@@ -13,9 +13,11 @@ import org.jspecify.annotations.Nullable;
 import ru.greatdragonx.astralspace.common.energy.port.EnergyPortMode;
 import ru.greatdragonx.astralspace.common.fluid.port.FluidPortMode;
 import ru.greatdragonx.astralspace.common.machine.MachineSide;
+import ru.greatdragonx.astralspace.common.machine.menu.PortConfigurableMenu;
 import ru.greatdragonx.astralspace.common.machine.menu.RedstoneConfigurableMenu;
 import ru.greatdragonx.astralspace.common.machine.redstone.RedstoneControlMode;
 import ru.greatdragonx.astralspace.common.machine.serialization.MachinePortDataCodec;
+import ru.greatdragonx.astralspace.common.machine.visual.VisualPortType;
 import ru.greatdragonx.astralspace.modules.energy.EnergyBlocks;
 import ru.greatdragonx.astralspace.modules.energy.blockentities.LavaGeneratorBlockEntity;
 import ru.greatdragonx.astralspace.modules.energy.blocks.state.LavaGeneratorFrontState;
@@ -23,7 +25,9 @@ import ru.greatdragonx.astralspace.modules.energy.blocks.state.LavaGeneratorFron
 import java.util.Objects;
 import java.util.function.Consumer;
 
-public class LavaGeneratorMenu extends AbstractContainerMenu implements RedstoneConfigurableMenu {
+public class LavaGeneratorMenu extends AbstractContainerMenu implements RedstoneConfigurableMenu,
+    PortConfigurableMenu
+{
     private final ContainerLevelAccess access;
     private final ContainerData data;
 
@@ -73,8 +77,46 @@ public class LavaGeneratorMenu extends AbstractContainerMenu implements Redstone
         return ItemStack.EMPTY;
     }
 
+    /**
+     * {@inheritDoc}
+     *
+     * <p>Поддерживает изменение режимов энергетических
+     * и жидкостных портов лавового генератора.</p>
+     */
     @Override
-    public void setRedstoneControlMode(ServerPlayer player, RedstoneControlMode mode) {
+    public void setPortMode(
+        @NonNull ServerPlayer player,
+        @NonNull MachineSide side,
+        @NonNull VisualPortType portType,
+        @NonNull String modeId
+    )
+    {
+        Objects.requireNonNull(player, "player cannot be null");
+        Objects.requireNonNull(side, "side cannot be null");
+        Objects.requireNonNull(portType, "portType cannot be null");
+        Objects.requireNonNull(modeId, "modeId cannot be null");
+
+        if (!this.stillValid(player)) {
+            return;
+        }
+
+        switch (portType) {
+            case ENERGY -> this.setEnergyPortMode(side, modeId);
+            case FLUID -> this.setFluidPortMode(side, modeId);
+            case ITEM, GAS -> {
+            }
+        }
+    }
+
+    @Override
+    public void setRedstoneControlMode(
+        @NonNull ServerPlayer player,
+        @NonNull RedstoneControlMode mode
+    )
+    {
+        Objects.requireNonNull(player, "player cannot be null");
+        Objects.requireNonNull(mode, "mode cannot be null");
+
         if (!this.stillValid(player)) {
             return;
         }
@@ -178,5 +220,34 @@ public class LavaGeneratorMenu extends AbstractContainerMenu implements Redstone
                 action.accept(entity);
             }
         });
+    }
+
+    private void setEnergyPortMode(@NonNull MachineSide side, @NonNull String modeId) {
+        EnergyPortMode mode = switch (modeId) {
+            case "disabled" -> EnergyPortMode.DISABLED;
+            case "output" -> EnergyPortMode.OUTPUT;
+            default -> null;
+        };
+
+        if (mode == null) {
+            return;
+        }
+
+        this.withGenerator(entity -> entity.changeEnergyPortMode(side, mode));
+    }
+
+    private void setFluidPortMode(@NonNull MachineSide side, @NonNull String modeId) {
+        FluidPortMode mode = switch (modeId) {
+            case "disabled" -> FluidPortMode.DISABLED;
+            case "input" -> FluidPortMode.INPUT;
+            case "service" -> FluidPortMode.SERVICE;
+            default -> null;
+        };
+
+        if (mode == null) {
+            return;
+        }
+
+        this.withGenerator(entity -> entity.changeFluidPortMode(side, mode));
     }
 }
