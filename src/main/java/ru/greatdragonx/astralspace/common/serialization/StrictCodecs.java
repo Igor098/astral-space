@@ -1,9 +1,7 @@
 package ru.greatdragonx.astralspace.common.serialization;
 
 import com.mojang.datafixers.util.Pair;
-import com.mojang.serialization.Codec;
-import com.mojang.serialization.DataResult;
-import com.mojang.serialization.DynamicOps;
+import com.mojang.serialization.*;
 import org.jspecify.annotations.NonNull;
 
 import java.util.Objects;
@@ -73,11 +71,64 @@ public final class StrictCodecs {
             }
 
             @Override
-            public <T> DataResult<T> coApply(
+            public <T> DataResult<T> coApply(DynamicOps<T> ops, A input, DataResult<T> result)
+            {
+                return result;
+            }
+        });
+    }
+
+    /**
+     * Создаёт обёртку над кодеком именованных
+     * полей, отклоняющую частичные результаты
+     * декодирования.
+     *
+     * <p>Позволяет исключать частичные результаты,
+     * сформированные при композиции кодеков
+     * отдельных полей объекта.</p>
+     *
+     * <p>Полностью успешный результат декодирования
+     * возвращается без изменений.</p>
+     *
+     * <p>При ошибке декодирования возвращается ошибка
+     * без частичного результата с сохранением
+     * исходного сообщения и lifecycle.</p>
+     *
+     * <p>Процесс кодирования не изменяется.</p>
+     *
+     * @param codec исходный кодек именованных полей
+     * @param <A>   тип сериализуемого значения
+     * @return кодек, отклоняющий частичные
+     * результаты декодирования
+     * @throws NullPointerException если codec
+     *                              равен {@code null}
+     */
+    public static <A> @NonNull MapCodec<A> rejectPartialMapCodec(
+        @NonNull MapCodec<A> codec
+    )
+    {
+        Objects.requireNonNull(codec, "codec cannot be null");
+
+        return codec.mapResult(new MapCodec.ResultFunction<>() {
+            @Override
+            public <T> DataResult<A> apply(
                 DynamicOps<T> ops,
-                A input,
-                DataResult<T> result
+                MapLike<T> input,
+                DataResult<A> result
             )
+            {
+                if (result.isError()) {
+                    return DataResult.error(
+                        result.error().orElseThrow()::message,
+                        result.lifecycle()
+                    );
+                }
+
+                return result;
+            }
+
+            @Override
+            public <T> RecordBuilder<T> coApply(DynamicOps<T> ops, A input, RecordBuilder<T> result)
             {
                 return result;
             }

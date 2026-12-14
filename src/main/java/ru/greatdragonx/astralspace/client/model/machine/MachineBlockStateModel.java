@@ -176,17 +176,19 @@ public final class MachineBlockStateModel implements DynamicBlockStateModel {
          * При отсутствии соответствующих полей
          * используются пустые карты.</p>
          *
-         * <p>Частично декодированные карты
-         * определений не допускаются.</p>
+         * <p>Частичные результаты декодирования
+         * незапечённого описания модели
+         * не допускаются, в том числе при ошибках
+         * декодирования необязательных полей.</p>
          */
-        public static final MapCodec<Unbaked> CODEC =
+        public static final MapCodec<Unbaked> CODEC = StrictCodecs.rejectPartialMapCodec(
             RecordCodecBuilder.mapCodec(instance -> instance.group(
                 Identifier.CODEC.fieldOf("body").forGetter(Unbaked::body),
                 Quadrant.CODEC.fieldOf("rotation_y").forGetter(Unbaked::rotationY),
                 VARIANT_SLOTS_CODEC.optionalFieldOf("variant_slots", Map.of())
                     .forGetter(Unbaked::variantSlots),
                 PORTS_CODEC.optionalFieldOf("ports", Map.of()).forGetter(Unbaked::ports)
-            ).apply(instance, Unbaked::new));
+            ).apply(instance, Unbaked::new)));
 
         /**
          * Идентификатор загрузчика общей
