@@ -1,6 +1,6 @@
 {
   "textures": {
-    "front": "astralspace:block/lava_generator/front_low_fuel"
+    "front": "astralspace:block/coal_generator/front_low_fuel"
   },
   "elements": [
     {

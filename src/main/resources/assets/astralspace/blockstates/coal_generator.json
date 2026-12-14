@@ -7,9 +7,9 @@
         "front": {
           "default": "off",
           "variants": {
-            "off": "astralspace:block/coal_generator/faces/front_off",
-            "running": "astralspace:block/coal_generator/faces/front_running",
-            "low_fuel": "astralspace:block/coal_generator/faces/front_low_fuel"
+            "off": "astralspace:block/coal_generator/front_off",
+            "running": "astralspace:block/coal_generator/front_running",
+            "low_fuel": "astralspace:block/coal_generator/front_low_fuel"
           }
         }
       },
@@ -44,9 +44,9 @@
         "front": {
           "default": "off",
           "variants": {
-            "off": "astralspace:block/coal_generator/faces/front_off",
-            "running": "astralspace:block/coal_generator/faces/front_running",
-            "low_fuel": "astralspace:block/coal_generator/faces/front_low_fuel"
+            "off": "astralspace:block/coal_generator/front_off",
+            "running": "astralspace:block/coal_generator/front_running",
+            "low_fuel": "astralspace:block/coal_generator/front_low_fuel"
           }
         }
       },
@@ -81,9 +81,9 @@
         "front": {
           "default": "off",
           "variants": {
-            "off": "astralspace:block/coal_generator/faces/front_off",
-            "running": "astralspace:block/coal_generator/faces/front_running",
-            "low_fuel": "astralspace:block/coal_generator/faces/front_low_fuel"
+            "off": "astralspace:block/coal_generator/front_off",
+            "running": "astralspace:block/coal_generator/front_running",
+            "low_fuel": "astralspace:block/coal_generator/front_low_fuel"
           }
         }
       },
@@ -118,9 +118,9 @@
         "front": {
           "default": "off",
           "variants": {
-            "off": "astralspace:block/coal_generator/faces/front_off",
-            "running": "astralspace:block/coal_generator/faces/front_running",
-            "low_fuel": "astralspace:block/coal_generator/faces/front_low_fuel"
+            "off": "astralspace:block/coal_generator/front_off",
+            "running": "astralspace:block/coal_generator/front_running",
+            "low_fuel": "astralspace:block/coal_generator/front_low_fuel"
           }
         }
       },
