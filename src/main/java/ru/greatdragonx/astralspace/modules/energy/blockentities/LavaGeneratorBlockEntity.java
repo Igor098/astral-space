@@ -24,7 +24,6 @@ import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
 import net.neoforged.neoforge.capabilities.Capabilities;
 import net.neoforged.neoforge.model.data.ModelData;
-import net.neoforged.neoforge.model.data.ModelProperty;
 import net.neoforged.neoforge.transfer.energy.EnergyHandler;
 import net.neoforged.neoforge.transfer.fluid.FluidResource;
 import net.neoforged.neoforge.transfer.transaction.Transaction;
@@ -43,9 +42,7 @@ import ru.greatdragonx.astralspace.common.machine.MachineSide;
 import ru.greatdragonx.astralspace.common.machine.MachineSideDirections;
 import ru.greatdragonx.astralspace.common.machine.redstone.RedstoneControlMode;
 import ru.greatdragonx.astralspace.common.machine.serialization.MachinePortDataCodec;
-import ru.greatdragonx.astralspace.common.machine.visual.VisualPort;
-import ru.greatdragonx.astralspace.common.machine.visual.VisualPortId;
-import ru.greatdragonx.astralspace.common.machine.visual.VisualPortType;
+import ru.greatdragonx.astralspace.common.machine.visual.*;
 import ru.greatdragonx.astralspace.modules.energy.EnergyBlockEntities;
 import ru.greatdragonx.astralspace.modules.energy.blocks.LavaGeneratorBlock;
 import ru.greatdragonx.astralspace.modules.energy.blocks.state.LavaGeneratorFrontState;
@@ -80,8 +77,12 @@ public class LavaGeneratorBlockEntity extends BlockEntity implements MenuProvide
     public static final int DATA_REDSTONE_SIGNAL = 22;
     public static final int DATA_COUNT = 23;
 
-    public static final ModelProperty<LavaGeneratorFrontState> FRONT_STATE = new ModelProperty<>();
-    public static final ModelProperty<List<VisualPort>> VISUAL_PORTS = new ModelProperty<>();
+    private static final VisualSlotId FRONT_SLOT_ID = new VisualSlotId("front");
+    private static final VisualVariantId FRONT_OFF_VARIANT_ID = new VisualVariantId("off");
+    private static final VisualVariantId FRONT_RUNNING_VARIANT_ID = new VisualVariantId("running");
+    private static final VisualVariantId FRONT_LOW_LAVA_VARIANT_ID =
+        new VisualVariantId("low_lava");
+
     private static final FluidTankId LAVA_TANK_ID = new FluidTankId("lava_input");
     private static final Map<MachineSide, EnergyPortId> ENERGY_PORT_IDS = Map.of(
         MachineSide.BACK,
@@ -310,12 +311,20 @@ public class LavaGeneratorBlockEntity extends BlockEntity implements MenuProvide
         this.syncAvailableEnergyPorts();
     }
 
+    /**
+     * {@inheritDoc}
+     *
+     * <p>Предоставляет клиентской модели
+     * неизменяемые снимки выбранных визуальных
+     * вариантов и отображаемых ресурсных портов
+     * генератора.</p>
+     */
     @Override
     public @NonNull ModelData getModelData() {
-        return ModelData.builder().with(FRONT_STATE, this.getFrontState()).with(
-            VISUAL_PORTS,
-            this.createVisualPortsSnapshot()
-        ).build();
+        return ModelData.builder().with(
+            MachineModelProperties.VISUAL_VARIANTS,
+            this.createVisualVariantsSnapshot()
+        ).with(MachineModelProperties.VISUAL_PORTS, this.createVisualPortsSnapshot()).build();
     }
 
     @Override
@@ -942,6 +951,26 @@ public class LavaGeneratorBlockEntity extends BlockEntity implements MenuProvide
                 }
             }
         }
+    }
+
+    /**
+     * Формирует неизменяемый снимок выбранных
+     * визуальных вариантов генератора.
+     *
+     * <p>Преобразует текущее состояние
+     * фронтальной части в идентификатор варианта
+     * соответствующей визуальной области.</p>
+     *
+     * @return снимок выбранных визуальных вариантов
+     */
+    private @NonNull @Unmodifiable Map<VisualSlotId, VisualVariantId> createVisualVariantsSnapshot() {
+        VisualVariantId frontVariant = switch (this.getFrontState()) {
+            case OFF -> FRONT_OFF_VARIANT_ID;
+            case LOW_LAVA -> FRONT_LOW_LAVA_VARIANT_ID;
+            case RUNNING -> FRONT_RUNNING_VARIANT_ID;
+        };
+
+        return Map.of(FRONT_SLOT_ID, frontVariant);
     }
 
     private @NonNull @Unmodifiable List<VisualPort> createVisualPortsSnapshot() {

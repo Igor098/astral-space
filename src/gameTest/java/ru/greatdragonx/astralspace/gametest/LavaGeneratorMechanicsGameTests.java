@@ -21,14 +21,17 @@ import net.neoforged.neoforge.capabilities.Capabilities;
 import net.neoforged.neoforge.event.RegisterGameTestsEvent;
 import net.neoforged.neoforge.registries.DeferredHolder;
 import net.neoforged.neoforge.registries.DeferredRegister;
+import net.neoforged.neoforge.transfer.ResourceHandler;
 import net.neoforged.neoforge.transfer.energy.EnergyHandler;
 import net.neoforged.neoforge.transfer.fluid.FluidResource;
-import net.neoforged.neoforge.transfer.ResourceHandler;
 import net.neoforged.neoforge.transfer.transaction.Transaction;
 import ru.greatdragonx.astralspace.AstralSpace;
 import ru.greatdragonx.astralspace.common.energy.port.EnergyPortMode;
 import ru.greatdragonx.astralspace.common.fluid.port.FluidPortMode;
 import ru.greatdragonx.astralspace.common.machine.MachineSide;
+import ru.greatdragonx.astralspace.common.machine.visual.MachineModelProperties;
+import ru.greatdragonx.astralspace.common.machine.visual.VisualSlotId;
+import ru.greatdragonx.astralspace.common.machine.visual.VisualVariantId;
 import ru.greatdragonx.astralspace.modules.energy.EnergyBlocks;
 import ru.greatdragonx.astralspace.modules.energy.blockentities.LavaGeneratorBlockEntity;
 import ru.greatdragonx.astralspace.modules.energy.blocks.LavaGeneratorBlock;
@@ -37,6 +40,8 @@ import ru.greatdragonx.astralspace.modules.energy.menus.LavaGeneratorMenu;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.function.Consumer;
 
 /**
@@ -52,12 +57,10 @@ public final class LavaGeneratorMechanicsGameTests {
     private static final BlockPos GENERATOR_POS = new BlockPos(1, 1, 1);
     private static final BlockPos BACK_SINK_POS = new BlockPos(1, 1, 2); // NORTH -> BACK = SOUTH
     private static final BlockPos LEFT_SINK_POS = new BlockPos(2, 1, 1); // NORTH -> LEFT = EAST
-    private static final Identifier ENVIRONMENT_ID = Identifier.fromNamespaceAndPath(
-        AstralSpace.MOD_ID, "lava_generator/mechanics_environment"
-    );
-    private static final Identifier STRUCTURE_ID = Identifier.fromNamespaceAndPath(
-        AstralSpace.MOD_ID, "gametest/empty_3x3x3"
-    );
+    private static final Identifier ENVIRONMENT_ID =
+        Identifier.fromNamespaceAndPath(AstralSpace.MOD_ID, "lava_generator/mechanics_environment");
+    private static final Identifier STRUCTURE_ID =
+        Identifier.fromNamespaceAndPath(AstralSpace.MOD_ID, "gametest/empty_3x3x3");
 
     public static final DeferredRegister<Consumer<GameTestHelper>> TEST_FUNCTIONS =
         DeferredRegister.create(BuiltInRegistries.TEST_FUNCTION, AstralSpace.MOD_ID);
@@ -67,6 +70,7 @@ public final class LavaGeneratorMechanicsGameTests {
         DeferredHolder<Consumer<GameTestHelper>, Consumer<GameTestHelper>> function,
         int timeout
     ) {}
+
     private static final List<Entry> TESTS = new ArrayList<>();
 
     static {
@@ -76,33 +80,75 @@ public final class LavaGeneratorMechanicsGameTests {
         add("no_water_in_lava_tank", LavaGeneratorMechanicsGameTests::noWaterInLavaTank);
         add("lava_tank_capacity_8000", LavaGeneratorMechanicsGameTests::lavaTankCapacity);
         add("front_running_normal", LavaGeneratorMechanicsGameTests::frontRunningNormal);
-        add("front_running_low_at_threshold", LavaGeneratorMechanicsGameTests::frontRunningLowAtThreshold);
-        add("fuel_spent_only_on_cycle_start", LavaGeneratorMechanicsGameTests::fuelSpentOnlyOnCycleStart);
+        add(
+            "front_running_low_at_threshold",
+            LavaGeneratorMechanicsGameTests::frontRunningLowAtThreshold
+        );
+        add(
+            "fuel_spent_only_on_cycle_start",
+            LavaGeneratorMechanicsGameTests::fuelSpentOnlyOnCycleStart
+        );
         add("cycle_exact_500_ticks", LavaGeneratorMechanicsGameTests::cycleExact500Ticks);
         add("cycle_restarts_after_500", LavaGeneratorMechanicsGameTests::cycleRestartsAfter500);
-        add("energy_capacity_exact_2000_ticks", LavaGeneratorMechanicsGameTests::energyCapacityExact2000Ticks);
+        add(
+            "energy_capacity_exact_2000_ticks",
+            LavaGeneratorMechanicsGameTests::energyCapacityExact2000Ticks
+        );
         add("buffer_full_no_new_fuel", LavaGeneratorMechanicsGameTests::bufferFullNoNewFuel);
-        add("buffer_full_pauses_active_burn", LavaGeneratorMechanicsGameTests::bufferFullPausesActiveBurn);
+        add(
+            "buffer_full_pauses_active_burn",
+            LavaGeneratorMechanicsGameTests::bufferFullPausesActiveBurn
+        );
         add("free_space_59_pauses", LavaGeneratorMechanicsGameTests::freeSpace59Pauses);
         add("free_space_60_generates", LavaGeneratorMechanicsGameTests::freeSpace60Generates);
         add("energy_default_capability", LavaGeneratorMechanicsGameTests::defaultEnergyCapability);
         add("energy_rotates_with_facing", LavaGeneratorMechanicsGameTests::energyRotatesWithFacing);
-        add("energy_mode_changes_and_cached_handler", LavaGeneratorMechanicsGameTests::energyModeChangesAndCachedHandler);
-        add("energy_output_refuses_insert", LavaGeneratorMechanicsGameTests::energyOutputRefusesInsert);
-        add("pull_rollback_restores_energy_and_budget", LavaGeneratorMechanicsGameTests::pullRollbackRestoresBudget);
+        add(
+            "energy_mode_changes_and_cached_handler",
+            LavaGeneratorMechanicsGameTests::energyModeChangesAndCachedHandler
+        );
+        add(
+            "energy_output_refuses_insert",
+            LavaGeneratorMechanicsGameTests::energyOutputRefusesInsert
+        );
+        add(
+            "pull_rollback_restores_energy_and_budget",
+            LavaGeneratorMechanicsGameTests::pullRollbackRestoresBudget
+        );
         add("pull_max_120_per_tick", LavaGeneratorMechanicsGameTests::pullMax120PerTick);
-        add("pull_budget_resets_next_tick", LavaGeneratorMechanicsGameTests::pullBudgetResetsNextTick);
+        add(
+            "pull_budget_resets_next_tick",
+            LavaGeneratorMechanicsGameTests::pullBudgetResetsNextTick
+        );
         add("push_one_sink", LavaGeneratorMechanicsGameTests::pushOneSink);
         add("push_disabled_side", LavaGeneratorMechanicsGameTests::pushDisabledSide);
-        add("push_two_sinks_shared_limit", LavaGeneratorMechanicsGameTests::pushTwoSinksSharedLimit);
-        add("push_two_sinks_fair_over_time", LavaGeneratorMechanicsGameTests::pushTwoSinksFairOverTime);
+        add(
+            "push_two_sinks_shared_limit",
+            LavaGeneratorMechanicsGameTests::pushTwoSinksSharedLimit
+        );
+        add(
+            "push_two_sinks_fair_over_time",
+            LavaGeneratorMechanicsGameTests::pushTwoSinksFairOverTime
+        );
         add("push_pull_shared_limit", LavaGeneratorMechanicsGameTests::pushPullSharedLimit);
-        add("full_buffer_resumes_after_push", LavaGeneratorMechanicsGameTests::fullBufferResumesAfterPush);
-        add("persist_energy_burn_and_ports", LavaGeneratorMechanicsGameTests::persistEnergyBurnAndPorts);
+        add(
+            "full_buffer_resumes_after_push",
+            LavaGeneratorMechanicsGameTests::fullBufferResumesAfterPush
+        );
+        add(
+            "persist_energy_burn_and_ports",
+            LavaGeneratorMechanicsGameTests::persistEnergyBurnAndPorts
+        );
         add("nbt_clamps_invalid_values", LavaGeneratorMechanicsGameTests::nbtClampsInvalidValues);
         add("invalid_energy_port_nbt", LavaGeneratorMechanicsGameTests::invalidEnergyPortNbt);
-        add("menu_energy_16_bit_reassembly", LavaGeneratorMechanicsGameTests::menuEnergy16BitReassembly);
-        add("model_data_reflects_front_state", LavaGeneratorMechanicsGameTests::modelDataReflectsFrontState);
+        add(
+            "menu_energy_16_bit_reassembly",
+            LavaGeneratorMechanicsGameTests::menuEnergy16BitReassembly
+        );
+        add(
+            "model_data_reflects_front_state",
+            LavaGeneratorMechanicsGameTests::modelDataReflectsFrontState
+        );
     }
 
     private LavaGeneratorMechanicsGameTests() {}
@@ -122,9 +168,9 @@ public final class LavaGeneratorMechanicsGameTests {
             new TestEnvironmentDefinition.AllOf(List.of())
         );
         for (Entry test : TESTS) {
-            event.registerTest(test.id(), new FunctionGameTestInstance(
-                test.function().getKey(),
-                new TestData<>(
+            event.registerTest(
+                test.id(), new FunctionGameTestInstance(
+                    test.function().getKey(), new TestData<>(
                     environment,
                     STRUCTURE_ID,
                     test.timeout(),
@@ -136,7 +182,8 @@ public final class LavaGeneratorMechanicsGameTests {
                     1,
                     false
                 )
-            ));
+                )
+            );
         }
     }
 
@@ -157,11 +204,12 @@ public final class LavaGeneratorMechanicsGameTests {
     }
 
     private static ResourceHandler<FluidResource> fluidInput(GameTestHelper helper) {
-        ResourceHandler<FluidResource> input = helper.getLevel().getCapability(
-            Capabilities.Fluid.BLOCK,
-            absolutePos(helper),
-            Direction.WEST // FACING=NORTH: local RIGHT
-        );
+        ResourceHandler<FluidResource> input =
+            helper.getLevel().getCapability(
+                Capabilities.Fluid.BLOCK,
+                absolutePos(helper),
+                Direction.WEST // FACING=NORTH: local RIGHT
+            );
         check(helper, input != null, "Нет жидкостной capability RIGHT");
         return input;
     }
@@ -198,7 +246,8 @@ public final class LavaGeneratorMechanicsGameTests {
         return snapshot(helper, generator).getIntOr("burn_duration", 0);
     }
 
-    private static void ticks(GameTestHelper helper, LavaGeneratorBlockEntity generator, int count) {
+    private static void ticks(GameTestHelper helper, LavaGeneratorBlockEntity generator, int count)
+    {
         ServerLevel level = helper.getLevel();
         for (int i = 0; i < count; i++) {
             LavaGeneratorBlockEntity.serverTick(
@@ -210,7 +259,9 @@ public final class LavaGeneratorMechanicsGameTests {
         }
     }
 
-    /** Полный цикл без соседей оставляет ровно 30000 FE. */
+    /**
+     * Полный цикл без соседей оставляет ровно 30000 FE.
+     */
     private static LavaGeneratorBlockEntity chargedOneCycle(GameTestHelper helper) {
         LavaGeneratorBlockEntity generator = placeGenerator(helper);
         equal(helper, 100L, insertLava(helper, 100), "Вставка 100 mB для зарядки");
@@ -220,12 +271,15 @@ public final class LavaGeneratorMechanicsGameTests {
         return generator;
     }
 
-    /** Сериализует BlockEntity, меняет NBT и создаёт НОВЫЙ экземпляр. */
+    /**
+     * Сериализует BlockEntity, меняет NBT и создаёт НОВЫЙ экземпляр.
+     */
     private static LavaGeneratorBlockEntity detachedFromNbt(
         GameTestHelper helper,
         LavaGeneratorBlockEntity source,
         Consumer<CompoundTag> edit
-    ) {
+    )
+    {
         CompoundTag tag = snapshot(helper, source);
         edit.accept(tag);
         BlockEntity loaded = BlockEntity.loadStatic(
@@ -234,7 +288,11 @@ public final class LavaGeneratorMechanicsGameTests {
             tag,
             helper.getLevel().registryAccess()
         );
-        check(helper, loaded instanceof LavaGeneratorBlockEntity, "BlockEntity.loadStatic не восстановил Lava Generator");
+        check(
+            helper,
+            loaded instanceof LavaGeneratorBlockEntity,
+            "BlockEntity.loadStatic не восстановил Lava Generator"
+        );
         LavaGeneratorBlockEntity clone = (LavaGeneratorBlockEntity) loaded;
         clone.setLevel(helper.getLevel());
         return clone;
@@ -245,16 +303,28 @@ public final class LavaGeneratorMechanicsGameTests {
     }
 
     private static void equal(GameTestHelper helper, long expected, long actual, String what) {
-        if (expected != actual) helper.fail(what + ": ожидалось " + expected + ", получено " + actual);
+        if (expected != actual) helper.fail(what +
+            ": ожидалось " +
+            expected +
+            ", получено " +
+            actual);
     }
 
-    private static void state(GameTestHelper helper, LavaGeneratorFrontState expected, LavaGeneratorBlockEntity entity) {
+    private static void state(
+        GameTestHelper helper,
+        LavaGeneratorFrontState expected,
+        LavaGeneratorBlockEntity entity
+    )
+    {
         if (entity.getFrontState() != expected) {
-            helper.fail("frontState: ожидалось " + expected + ", получено " + entity.getFrontState());
+            helper.fail("frontState: ожидалось " +
+                expected +
+                ", получено " +
+                entity.getFrontState());
         }
     }
 
-    private static void success(GameTestHelper helper) { helper.succeed(); }
+    private static void success(GameTestHelper helper) {helper.succeed();}
 
     // ---------- Горение и жидкость ----------
 
@@ -380,11 +450,13 @@ public final class LavaGeneratorMechanicsGameTests {
     private static void bufferFullNoNewFuel(GameTestHelper helper) {
         LavaGeneratorBlockEntity live = placeGenerator(helper);
         equal(helper, 100, insertLava(helper, 100), "Вставка 100 mB");
-        LavaGeneratorBlockEntity full = detachedFromNbt(helper, live, nbt -> {
-            nbt.putLong("energy_stored", 120_000L);
-            nbt.putInt("burn_time", 0);
-            nbt.putInt("burn_duration", 0);
-        });
+        LavaGeneratorBlockEntity full = detachedFromNbt(
+            helper, live, nbt -> {
+                nbt.putLong("energy_stored", 120_000L);
+                nbt.putInt("burn_time", 0);
+                nbt.putInt("burn_duration", 0);
+            }
+        );
         ticks(helper, full, 1);
         equal(helper, 120_000, full.getEnergyStored(), "Полный буфер");
         equal(helper, 100, full.getLavaStored(), "100 mB нельзя потратить впустую");
@@ -396,12 +468,14 @@ public final class LavaGeneratorMechanicsGameTests {
     private static void bufferFullPausesActiveBurn(GameTestHelper helper) {
         LavaGeneratorBlockEntity live = placeGenerator(helper);
         equal(helper, 300, insertLava(helper, 300), "Загрузка лавы");
-        LavaGeneratorBlockEntity full = detachedFromNbt(helper, live, nbt -> {
-            nbt.putLong("energy_stored", 120_000L);
-            nbt.putInt("burn_time", 250);
-            nbt.putInt("burn_duration", 500);
-            nbt.putString("front_state", "RUNNING");
-        });
+        LavaGeneratorBlockEntity full = detachedFromNbt(
+            helper, live, nbt -> {
+                nbt.putLong("energy_stored", 120_000L);
+                nbt.putInt("burn_time", 250);
+                nbt.putInt("burn_duration", 500);
+                nbt.putString("front_state", "RUNNING");
+            }
+        );
         ticks(helper, full, 3);
         equal(helper, 120_000, full.getEnergyStored(), "Полный буфер при паузе");
         equal(helper, 300, full.getLavaStored(), "Лава сохраняется");
@@ -412,11 +486,13 @@ public final class LavaGeneratorMechanicsGameTests {
 
     private static void freeSpace59Pauses(GameTestHelper helper) {
         LavaGeneratorBlockEntity live = placeGenerator(helper);
-        LavaGeneratorBlockEntity nearFull = detachedFromNbt(helper, live, nbt -> {
-            nbt.putLong("energy_stored", 119_941L);
-            nbt.putInt("burn_time", 250);
-            nbt.putInt("burn_duration", 500);
-        });
+        LavaGeneratorBlockEntity nearFull = detachedFromNbt(
+            helper, live, nbt -> {
+                nbt.putLong("energy_stored", 119_941L);
+                nbt.putInt("burn_time", 250);
+                nbt.putInt("burn_duration", 500);
+            }
+        );
         ticks(helper, nearFull, 1);
         equal(helper, 119_941, nearFull.getEnergyStored(), "59 свободных FE недостаточно");
         equal(helper, 250, burnLeft(helper, nearFull), "Таймер при нехватке места");
@@ -426,11 +502,13 @@ public final class LavaGeneratorMechanicsGameTests {
 
     private static void freeSpace60Generates(GameTestHelper helper) {
         LavaGeneratorBlockEntity live = placeGenerator(helper);
-        LavaGeneratorBlockEntity nearFull = detachedFromNbt(helper, live, nbt -> {
-            nbt.putLong("energy_stored", 119_940L);
-            nbt.putInt("burn_time", 250);
-            nbt.putInt("burn_duration", 500);
-        });
+        LavaGeneratorBlockEntity nearFull = detachedFromNbt(
+            helper, live, nbt -> {
+                nbt.putLong("energy_stored", 119_940L);
+                nbt.putInt("burn_time", 250);
+                nbt.putInt("burn_duration", 500);
+            }
+        );
         ticks(helper, nearFull, 1);
         equal(helper, 120_000, nearFull.getEnergyStored(), "Ровно 60 FE свободного места");
         equal(helper, 249, burnLeft(helper, nearFull), "Таймер уменьшился на один тик");
@@ -442,33 +520,60 @@ public final class LavaGeneratorMechanicsGameTests {
 
     private static void defaultEnergyCapability(GameTestHelper helper) {
         LavaGeneratorBlockEntity generator = placeGenerator(helper);
-        check(helper, generator.getEnergyPortMode(MachineSide.BACK) == EnergyPortMode.OUTPUT,
-            "BACK должен быть OUTPUT по умолчанию");
-        check(helper, generator.getEnergyPortMode(MachineSide.LEFT) == EnergyPortMode.DISABLED,
-            "LEFT должен быть DISABLED по умолчанию");
-        check(helper, generator.getEnergyPortMode(MachineSide.FRONT) == EnergyPortMode.DISABLED,
-            "FRONT не имеет энергетического порта");
+        check(
+            helper,
+            generator.getEnergyPortMode(MachineSide.BACK) == EnergyPortMode.OUTPUT,
+            "BACK должен быть OUTPUT по умолчанию"
+        );
+        check(
+            helper,
+            generator.getEnergyPortMode(MachineSide.LEFT) == EnergyPortMode.DISABLED,
+            "LEFT должен быть DISABLED по умолчанию"
+        );
+        check(
+            helper,
+            generator.getEnergyPortMode(MachineSide.FRONT) == EnergyPortMode.DISABLED,
+            "FRONT не имеет энергетического порта"
+        );
         EnergyHandler back = energy(helper, Direction.SOUTH);
         equal(helper, 120_000, back.getCapacityAsLong(), "Вместимость энергетической capability");
         equal(helper, 0, back.getAmountAsLong(), "Пустой буфер");
-        check(helper, helper.getLevel().getCapability(Capabilities.Energy.BLOCK,
-            absolutePos(helper), Direction.NORTH) == null, "FRONT должен возвращать null");
-        check(helper, helper.getLevel().getCapability(Capabilities.Energy.BLOCK,
-            absolutePos(helper), Direction.EAST) == null, "LEFT DISABLED должен возвращать null");
+        check(
+            helper,
+            helper.getLevel()
+                .getCapability(Capabilities.Energy.BLOCK, absolutePos(helper), Direction.NORTH) ==
+                null,
+            "FRONT должен возвращать null"
+        );
+        check(
+            helper,
+            helper.getLevel()
+                .getCapability(Capabilities.Energy.BLOCK, absolutePos(helper), Direction.EAST) ==
+                null,
+            "LEFT DISABLED должен возвращать null"
+        );
         success(helper);
     }
 
     private static void energyRotatesWithFacing(GameTestHelper helper) {
         for (Direction facing : new Direction[]{Direction.NORTH, Direction.EAST, Direction.SOUTH, Direction.WEST}) {
-            helper.setBlock(GENERATOR_POS, EnergyBlocks.LAVA_GENERATOR.get()
-                .defaultBlockState().setValue(LavaGeneratorBlock.FACING, facing));
+            helper.setBlock(
+                GENERATOR_POS,
+                EnergyBlocks.LAVA_GENERATOR.get()
+                    .defaultBlockState()
+                    .setValue(LavaGeneratorBlock.FACING, facing)
+            );
             Direction back = facing.getOpposite();
             EnergyHandler handler = helper.getLevel().getCapability(
-                Capabilities.Energy.BLOCK, absolutePos(helper), back
+                Capabilities.Energy.BLOCK,
+                absolutePos(helper),
+                back
             );
             check(helper, handler != null, "Порт BACK отсутствует при FACING=" + facing);
             EnergyHandler front = helper.getLevel().getCapability(
-                Capabilities.Energy.BLOCK, absolutePos(helper), facing
+                Capabilities.Energy.BLOCK,
+                absolutePos(helper),
+                facing
             );
             check(helper, front == null, "FRONT не должен выдавать энергию при FACING=" + facing);
         }
@@ -478,15 +583,31 @@ public final class LavaGeneratorMechanicsGameTests {
     private static void energyModeChangesAndCachedHandler(GameTestHelper helper) {
         LavaGeneratorBlockEntity generator = chargedOneCycle(helper);
         EnergyHandler cachedBack = energy(helper, Direction.SOUTH);
-        check(helper, generator.changeEnergyPortMode(MachineSide.BACK, EnergyPortMode.DISABLED),
-            "BACK -> DISABLED не сработал");
-        check(helper, helper.getLevel().getCapability(Capabilities.Energy.BLOCK,
-            absolutePos(helper), Direction.SOUTH) == null, "Отключённый BACK ещё выдаёт capability");
+        check(
+            helper,
+            generator.changeEnergyPortMode(MachineSide.BACK, EnergyPortMode.DISABLED),
+            "BACK -> DISABLED не сработал"
+        );
+        check(
+            helper,
+            helper.getLevel()
+                .getCapability(Capabilities.Energy.BLOCK, absolutePos(helper), Direction.SOUTH) ==
+                null,
+            "Отключённый BACK ещё выдаёт capability"
+        );
         try (Transaction tx = Transaction.openRoot()) {
-            equal(helper, 0, cachedBack.extract(10, tx), "Старая ссылка на BACK должна быть заблокирована");
+            equal(
+                helper,
+                0,
+                cachedBack.extract(10, tx),
+                "Старая ссылка на BACK должна быть заблокирована"
+            );
         }
-        check(helper, generator.changeEnergyPortMode(MachineSide.BACK, EnergyPortMode.OUTPUT),
-            "BACK -> OUTPUT не сработал");
+        check(
+            helper,
+            generator.changeEnergyPortMode(MachineSide.BACK, EnergyPortMode.OUTPUT),
+            "BACK -> OUTPUT не сработал"
+        );
         EnergyHandler back = energy(helper, Direction.SOUTH);
         try (Transaction tx = Transaction.openRoot()) {
             int pulled = back.extract(40, tx);
@@ -547,13 +668,15 @@ public final class LavaGeneratorMechanicsGameTests {
             equal(helper, 120, handler.extract(120, tx), "Лимит текущего тика");
             tx.commit();
         }
-        helper.runAfterDelay(2, () -> {
-            try (Transaction tx = Transaction.openRoot()) {
-                equal(helper, 120, handler.extract(120, tx), "Бюджет нового игрового тика");
-                tx.commit();
+        helper.runAfterDelay(
+            2, () -> {
+                try (Transaction tx = Transaction.openRoot()) {
+                    equal(helper, 120, handler.extract(120, tx), "Бюджет нового игрового тика");
+                    tx.commit();
+                }
+                helper.succeed();
             }
-            helper.succeed();
-        });
+        );
     }
 
     // ---------- Push, взаимодействие с соседями ----------
@@ -569,8 +692,11 @@ public final class LavaGeneratorMechanicsGameTests {
 
     private static void pushDisabledSide(GameTestHelper helper) {
         LavaGeneratorBlockEntity generator = chargedOneCycle(helper);
-        check(helper, generator.changeEnergyPortMode(MachineSide.BACK, EnergyPortMode.DISABLED),
-            "Не удалось выключить BACK");
+        check(
+            helper,
+            generator.changeEnergyPortMode(MachineSide.BACK, EnergyPortMode.DISABLED),
+            "Не удалось выключить BACK"
+        );
         GameTestEnergySink sink = GameTestEnergySink.place(helper, BACK_SINK_POS, 100_000);
         ticks(helper, generator, 1);
         equal(helper, 0, sink.getAmountAsLong(), "Push через DISABLED недопустим");
@@ -580,42 +706,67 @@ public final class LavaGeneratorMechanicsGameTests {
 
     private static void pushTwoSinksSharedLimit(GameTestHelper helper) {
         LavaGeneratorBlockEntity generator = chargedOneCycle(helper);
-        check(helper, generator.changeEnergyPortMode(MachineSide.LEFT, EnergyPortMode.OUTPUT),
-            "Не включился LEFT OUTPUT");
+        check(
+            helper,
+            generator.changeEnergyPortMode(MachineSide.LEFT, EnergyPortMode.OUTPUT),
+            "Не включился LEFT OUTPUT"
+        );
         GameTestEnergySink a = GameTestEnergySink.place(helper, BACK_SINK_POS, 100_000);
         GameTestEnergySink b = GameTestEnergySink.place(helper, LEFT_SINK_POS, 100_000);
         ticks(helper, generator, 1);
         long total = a.getAmountAsLong() + b.getAmountAsLong();
-        check(helper, total > 0 && total <= 120,
-            "Сумма Push в одном тике должна быть в пределах 1..120 FE, получено " + total);
-        equal(helper, 30_000 - total, generator.getEnergyStored(), "Сохранение энергии между двумя выходами");
+        check(
+            helper,
+            total > 0 && total <= 120,
+            "Сумма Push в одном тике должна быть в пределах 1..120 FE, получено " + total
+        );
+        equal(
+            helper,
+            30_000 - total,
+            generator.getEnergyStored(),
+            "Сохранение энергии между двумя выходами"
+        );
         success(helper);
     }
 
     private static void pushTwoSinksFairOverTime(GameTestHelper helper) {
         chargedOneCycle(helper);
-        LavaGeneratorBlockEntity generator = helper.getBlockEntity(GENERATOR_POS, LavaGeneratorBlockEntity.class);
-        check(helper, generator.changeEnergyPortMode(MachineSide.LEFT, EnergyPortMode.OUTPUT),
-            "Не включился LEFT OUTPUT");
+        LavaGeneratorBlockEntity generator = helper.getBlockEntity(
+            GENERATOR_POS,
+            LavaGeneratorBlockEntity.class
+        );
+        check(
+            helper,
+            generator.changeEnergyPortMode(MachineSide.LEFT, EnergyPortMode.OUTPUT),
+            "Не включился LEFT OUTPUT"
+        );
         GameTestEnergySink a = GameTestEnergySink.place(helper, BACK_SINK_POS, 100_000);
         GameTestEnergySink b = GameTestEnergySink.place(helper, LEFT_SINK_POS, 100_000);
         // Дальше генератор работает обычным тикером мира; GameTest ждёт 12 тиков.
-        helper.runAfterDelay(12, () -> {
-            long fromBack = a.getAmountAsLong();
-            long fromLeft = b.getAmountAsLong();
-            check(helper, fromBack > 0, "BACK не получил энергии за 12 тиков");
-            check(helper, fromLeft > 0, "LEFT голодает: нет передачи за 12 тиков");
-            check(helper, fromBack + fromLeft <= 120L * 14,
-                "Нарушен общий FE/t за время наблюдения");
-            helper.succeed();
-        });
+        helper.runAfterDelay(
+            12, () -> {
+                long fromBack = a.getAmountAsLong();
+                long fromLeft = b.getAmountAsLong();
+                check(helper, fromBack > 0, "BACK не получил энергии за 12 тиков");
+                check(helper, fromLeft > 0, "LEFT голодает: нет передачи за 12 тиков");
+                check(
+                    helper,
+                    fromBack + fromLeft <= 120L * 14,
+                    "Нарушен общий FE/t за время наблюдения"
+                );
+                helper.succeed();
+            }
+        );
     }
 
     private static void pushPullSharedLimit(GameTestHelper helper) {
         LavaGeneratorBlockEntity generator = chargedOneCycle(helper);
         GameTestEnergySink sink = GameTestEnergySink.place(helper, BACK_SINK_POS, 100_000);
-        check(helper, generator.changeEnergyPortMode(MachineSide.LEFT, EnergyPortMode.OUTPUT),
-            "LEFT OUTPUT не включился");
+        check(
+            helper,
+            generator.changeEnergyPortMode(MachineSide.LEFT, EnergyPortMode.OUTPUT),
+            "LEFT OUTPUT не включился"
+        );
         EnergyHandler pullPort = energy(helper, Direction.EAST); // LEFT
         int pulled;
         try (Transaction tx = Transaction.openRoot()) {
@@ -626,22 +777,36 @@ public final class LavaGeneratorMechanicsGameTests {
         ticks(helper, generator, 1); // Push оставшегося бюджета
         long pushed = sink.getAmountAsLong();
         check(helper, pushed > 0, "Push не должен голодать после Pull=60 FE");
-        check(helper, pushed + pulled <= 120,
-            "Push + Pull превысили общие 120 FE/t: " + (pushed + pulled));
-        equal(helper, 30_000 - pushed - pulled, generator.getEnergyStored(), "Сохранение энергии Push/Pull");
+        check(
+            helper,
+            pushed + pulled <= 120,
+            "Push + Pull превысили общие 120 FE/t: " + (pushed + pulled)
+        );
+        equal(
+            helper,
+            30_000 - pushed - pulled,
+            generator.getEnergyStored(),
+            "Сохранение энергии Push/Pull"
+        );
         success(helper);
     }
 
     private static void fullBufferResumesAfterPush(GameTestHelper helper) {
         LavaGeneratorBlockEntity live = placeGenerator(helper);
         equal(helper, 100, insertLava(helper, 100), "Топливо для возобновления");
-        LavaGeneratorBlockEntity full = detachedFromNbt(helper, live,
-            nbt -> nbt.putLong("energy_stored", 120_000L));
+        LavaGeneratorBlockEntity full = detachedFromNbt(
+            helper,
+            live,
+            nbt -> nbt.putLong("energy_stored", 120_000L)
+        );
         GameTestEnergySink sink = GameTestEnergySink.place(helper, BACK_SINK_POS, 100_000);
         ticks(helper, full, 1);
         long pushed = sink.getAmountAsLong();
-        check(helper, pushed >= 60 && pushed <= 120,
-            "Из полного буфера должно уйти достаточно энергии для генерации");
+        check(
+            helper,
+            pushed >= 60 && pushed <= 120,
+            "Из полного буфера должно уйти достаточно энергии для генерации"
+        );
         equal(helper, 120_000 - pushed + 60, full.getEnergyStored(), "После Push + генерации");
         equal(helper, 0, full.getLavaStored(), "100 mB списаны после освобождения места");
         equal(helper, 499, burnLeft(helper, full), "Горение возобновилось");
@@ -655,25 +820,46 @@ public final class LavaGeneratorMechanicsGameTests {
         LavaGeneratorBlockEntity original = placeGenerator(helper);
         equal(helper, 1200, insertLava(helper, 1200), "Топливо перед сохранением");
         ticks(helper, original, 10);
-        check(helper, original.changeEnergyPortMode(MachineSide.LEFT, EnergyPortMode.OUTPUT),
-            "Не удалось включить LEFT");
-        check(helper, original.changeEnergyPortMode(MachineSide.BACK, EnergyPortMode.DISABLED),
-            "Не удалось отключить BACK");
-        check(helper, original.changeFluidPortMode(MachineSide.TOP, FluidPortMode.INPUT),
-            "Не удалось включить TOP INPUT");
+        check(
+            helper,
+            original.changeEnergyPortMode(MachineSide.LEFT, EnergyPortMode.OUTPUT),
+            "Не удалось включить LEFT"
+        );
+        check(
+            helper,
+            original.changeEnergyPortMode(MachineSide.BACK, EnergyPortMode.DISABLED),
+            "Не удалось отключить BACK"
+        );
+        check(
+            helper,
+            original.changeFluidPortMode(MachineSide.TOP, FluidPortMode.INPUT),
+            "Не удалось включить TOP INPUT"
+        );
 
-        LavaGeneratorBlockEntity restored = detachedFromNbt(helper, original, nbt -> {});
+        LavaGeneratorBlockEntity restored = detachedFromNbt(
+            helper, original, nbt -> {
+            }
+        );
         equal(helper, 600, restored.getEnergyStored(), "Сохранение энергии");
         equal(helper, 1100, restored.getLavaStored(), "Сохранение лавы");
         equal(helper, 490, burnLeft(helper, restored), "Сохранение burnTime");
         equal(helper, 500, burnDuration(helper, restored), "Сохранение burnDuration");
         state(helper, LavaGeneratorFrontState.RUNNING, restored);
-        check(helper, restored.getEnergyPortMode(MachineSide.LEFT) == EnergyPortMode.OUTPUT,
-            "LEFT OUTPUT не восстановился");
-        check(helper, restored.getEnergyPortMode(MachineSide.BACK) == EnergyPortMode.DISABLED,
-            "BACK DISABLED не восстановился");
-        check(helper, restored.getFluidPortMode(MachineSide.TOP) == FluidPortMode.INPUT,
-            "TOP INPUT не восстановился");
+        check(
+            helper,
+            restored.getEnergyPortMode(MachineSide.LEFT) == EnergyPortMode.OUTPUT,
+            "LEFT OUTPUT не восстановился"
+        );
+        check(
+            helper,
+            restored.getEnergyPortMode(MachineSide.BACK) == EnergyPortMode.DISABLED,
+            "BACK DISABLED не восстановился"
+        );
+        check(
+            helper,
+            restored.getFluidPortMode(MachineSide.TOP) == FluidPortMode.INPUT,
+            "TOP INPUT не восстановился"
+        );
         // Проверяем работу восстановленного координатора/доступности порта.
         EnergyHandler left = restored.getEnergyHandlerForWorldSide(Direction.EAST);
         check(helper, left != null, "После загрузки не появился LEFT handler");
@@ -687,22 +873,26 @@ public final class LavaGeneratorMechanicsGameTests {
 
     private static void nbtClampsInvalidValues(GameTestHelper helper) {
         LavaGeneratorBlockEntity source = placeGenerator(helper);
-        LavaGeneratorBlockEntity negative = detachedFromNbt(helper, source, nbt -> {
-            nbt.putLong("energy_stored", -100L);
-            nbt.putInt("burn_time", -10);
-            nbt.putInt("burn_duration", 500);
-            nbt.putString("front_state", "GARBAGE");
-        });
+        LavaGeneratorBlockEntity negative = detachedFromNbt(
+            helper, source, nbt -> {
+                nbt.putLong("energy_stored", -100L);
+                nbt.putInt("burn_time", -10);
+                nbt.putInt("burn_duration", 500);
+                nbt.putString("front_state", "GARBAGE");
+            }
+        );
         equal(helper, 0, negative.getEnergyStored(), "Отрицательная энергия должна стать 0");
         equal(helper, 0, burnLeft(helper, negative), "Отрицательный burnTime");
         equal(helper, 500, burnDuration(helper, negative), "Валидная длительность 500");
         state(helper, LavaGeneratorFrontState.OFF, negative);
 
-        LavaGeneratorBlockEntity over = detachedFromNbt(helper, source, nbt -> {
-            nbt.putLong("energy_stored", 999_999L);
-            nbt.putInt("burn_time", 700);
-            nbt.putInt("burn_duration", 200);
-        });
+        LavaGeneratorBlockEntity over = detachedFromNbt(
+            helper, source, nbt -> {
+                nbt.putLong("energy_stored", 999_999L);
+                nbt.putInt("burn_time", 700);
+                nbt.putInt("burn_duration", 200);
+            }
+        );
         equal(helper, 120_000, over.getEnergyStored(), "Энергия ограничена буфером");
         equal(helper, 200, burnLeft(helper, over), "burnTime ограничен burnDuration");
         equal(helper, 200, burnDuration(helper, over), "Восстановленная длительность");
@@ -711,28 +901,51 @@ public final class LavaGeneratorMechanicsGameTests {
 
     private static void invalidEnergyPortNbt(GameTestHelper helper) {
         LavaGeneratorBlockEntity source = placeGenerator(helper);
-        LavaGeneratorBlockEntity restored = detachedFromNbt(helper, source, nbt -> {
-            CompoundTag ports = new CompoundTag();
-            ports.putString("lava_generator.back", "UNKNOWN"); // игнорировать, default BACK OUTPUT
-            ports.putString("lava_generator.left", "INPUT");   // недопустимый режим
-            ports.putString("lava_generator.top", "OUTPUT");  // разрешённый режим
-            ports.putString("lava_generator.unknown", "OUTPUT");
-            ports.putInt("lava_generator.right", 123);        // некорректный NBT-тип
-            nbt.put("energy_ports", ports);
-        });
-        check(helper, restored.getEnergyPortMode(MachineSide.BACK) == EnergyPortMode.OUTPUT,
-            "Некорректный BACK должен сохранить OUTPUT по умолчанию");
-        check(helper, restored.getEnergyPortMode(MachineSide.LEFT) == EnergyPortMode.DISABLED,
-            "Недопустимый INPUT для LEFT нужно игнорировать");
-        check(helper, restored.getEnergyPortMode(MachineSide.TOP) == EnergyPortMode.OUTPUT,
-            "Валидный TOP OUTPUT должен восстановиться");
-        check(helper, restored.getEnergyPortMode(MachineSide.RIGHT) == EnergyPortMode.DISABLED,
-            "Числовой режим RIGHT игнорируется");
-        check(helper, restored.getEnergyHandlerForWorldSide(Direction.UP) != null,
-            "После NBT загрузки отсутствует TOP OUTPUT handler");
+        LavaGeneratorBlockEntity restored = detachedFromNbt(
+            helper, source, nbt -> {
+                CompoundTag ports = new CompoundTag();
+                ports.putString(
+                    "lava_generator.back",
+                    "UNKNOWN"
+                ); // игнорировать, default BACK OUTPUT
+                ports.putString("lava_generator.left", "INPUT");   // недопустимый режим
+                ports.putString("lava_generator.top", "OUTPUT");  // разрешённый режим
+                ports.putString("lava_generator.unknown", "OUTPUT");
+                ports.putInt("lava_generator.right", 123);        // некорректный NBT-тип
+                nbt.put("energy_ports", ports);
+            }
+        );
+        check(
+            helper,
+            restored.getEnergyPortMode(MachineSide.BACK) == EnergyPortMode.OUTPUT,
+            "Некорректный BACK должен сохранить OUTPUT по умолчанию"
+        );
+        check(
+            helper,
+            restored.getEnergyPortMode(MachineSide.LEFT) == EnergyPortMode.DISABLED,
+            "Недопустимый INPUT для LEFT нужно игнорировать"
+        );
+        check(
+            helper,
+            restored.getEnergyPortMode(MachineSide.TOP) == EnergyPortMode.OUTPUT,
+            "Валидный TOP OUTPUT должен восстановиться"
+        );
+        check(
+            helper,
+            restored.getEnergyPortMode(MachineSide.RIGHT) == EnergyPortMode.DISABLED,
+            "Числовой режим RIGHT игнорируется"
+        );
+        check(
+            helper,
+            restored.getEnergyHandlerForWorldSide(Direction.UP) != null,
+            "После NBT загрузки отсутствует TOP OUTPUT handler"
+        );
         CompoundTag savedAgain = snapshot(helper, restored).getCompoundOrEmpty("energy_ports");
-        check(helper, !savedAgain.contains("lava_generator.unknown"),
-            "Неизвестный ID порта не должен сохраниться");
+        check(
+            helper,
+            !savedAgain.contains("lava_generator.unknown"),
+            "Неизвестный ID порта не должен сохраниться"
+        );
         success(helper);
     }
 
@@ -746,34 +959,56 @@ public final class LavaGeneratorMechanicsGameTests {
         data.set(LavaGeneratorBlockEntity.DATA_ENERGY_HIGH, (short) (expected >>> 16));
         data.set(LavaGeneratorBlockEntity.DATA_BURN_TIME, 250);
         data.set(LavaGeneratorBlockEntity.DATA_BURN_DURATION, 500);
-        data.set(LavaGeneratorBlockEntity.DATA_FRONT_STATE, LavaGeneratorFrontState.LOW_LAVA.ordinal());
+        data.set(
+            LavaGeneratorBlockEntity.DATA_FRONT_STATE,
+            LavaGeneratorFrontState.LOW_LAVA.ordinal()
+        );
         LavaGeneratorMenu menu = new LavaGeneratorMenu(
-            0, player.getInventory(), ContainerLevelAccess.NULL, data
+            0,
+            player.getInventory(),
+            ContainerLevelAccess.NULL,
+            data
         );
         equal(helper, 120_000, menu.getEnergyStored(), "Сборка двух 16-битных значений");
         equal(helper, 120_000, menu.getEnergyCapacity(), "Ёмкость в GUI");
         equal(helper, 8000, menu.getLavaStored(), "Лава в GUI");
         equal(helper, 250, menu.getBurnTime(), "burnTime в GUI");
         equal(helper, 500, menu.getBurnDuration(), "burnDuration в GUI");
-        check(helper, menu.getFrontState() == LavaGeneratorFrontState.LOW_LAVA,
-            "Enum frontState должен восстановиться из ContainerData");
+        check(
+            helper,
+            menu.getFrontState() == LavaGeneratorFrontState.LOW_LAVA,
+            "Enum frontState должен восстановиться из ContainerData"
+        );
         data.set(LavaGeneratorBlockEntity.DATA_FRONT_STATE, 999);
-        check(helper, menu.getFrontState() == LavaGeneratorFrontState.OFF,
-            "Неизвестный ordinal frontState должен давать OFF");
+        check(
+            helper,
+            menu.getFrontState() == LavaGeneratorFrontState.OFF,
+            "Неизвестный ordinal frontState должен давать OFF"
+        );
         menu.removed(player);
         success(helper);
     }
 
     private static void modelDataReflectsFrontState(GameTestHelper helper) {
         LavaGeneratorBlockEntity generator = placeGenerator(helper);
-        check(helper, generator.getModelData().get(LavaGeneratorBlockEntity.FRONT_STATE)
-                == LavaGeneratorFrontState.OFF,
-            "ModelData должен содержать OFF при создании");
+        check(
+            helper,
+            Objects.equals(
+                generator.getModelData().get(MachineModelProperties.VISUAL_VARIANTS),
+                Map.of(new VisualSlotId("front"), new VisualVariantId("off"))
+            ),
+            "ModelData должен содержать OFF при создании"
+        );
         equal(helper, 1200, insertLava(helper, 1200), "Топливо");
         ticks(helper, generator, 1);
-        check(helper, generator.getModelData().get(LavaGeneratorBlockEntity.FRONT_STATE)
-                == LavaGeneratorFrontState.RUNNING,
-            "ModelData должен отражать RUNNING после генерации");
+        check(
+            helper,
+            Objects.equals(
+                generator.getModelData().get(MachineModelProperties.VISUAL_VARIANTS),
+                Map.of(new VisualSlotId("front"), new VisualVariantId("running"))
+            ),
+            "ModelData должен отражать RUNNING после генерации"
+        );
         success(helper);
     }
 }
