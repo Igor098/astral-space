@@ -39,6 +39,8 @@
 
 Контрольная точка 2026-12-14: владелец представил MachineModelRegistration (client/model/machine), @EventBusSubscriber(modid=AstralSpace.MOD_ID,value=Dist.CLIENT), static @SubscribeEvent register(@NonNull RegisterBlockStateModels event) -> event.registerModel(MachineBlockStateModel.Unbaked.ID, MachineBlockStateModel.Unbaked.CODEC). Функциональная регистрация принята по статическому ревью; добавить отсутствующий private MachineModelRegistration() {}. Старый Lava loader остаётся до переноса потребителей. Класс и strict MapCodec fix/StrictMapCodecTest пока локальные; новых запусков нет. Далее перенести ModelData Lava на общие свойства и синхронно JSON, не меняя серверный runtime/баланс. См. [checkpoint](PROGRESS.md#контрольная-точка--2026-12-14-регистрация-общего-загрузчика).
 
+Контрольная точка 2026-12-14: b44b389 публикует строгий MapCodec, StrictMapCodecTest и MachineModelRegistration с private ctor; 96c64c2 публикует визуальную миграцию Lava. Согласованные Java/JSON приняты по статическому ревью, все шесть прямых модельных ссылок существуют для каждой ориентации; legacy-классы отсутствуют. Существующий GameTest model_data_reflects_front_state сохранён и адаптирован. Подготовлены девять дополнительных GameTests в виде патча к LavaGeneratorMechanicsGameTests.java; не считать их внедрёнными или пройденными. Далее применить патч, проверить отсутствие legacy-ссылок по всему локальному src, прогнать JUnit/GameTests и проверить реальный клиент. Затем Coal/GUI. См. [checkpoint](PROGRESS.md#контрольная-точка--2026-12-14-визуальная-миграция-lava).
+
 ## Регрессия и критерии
 
 - Сохранить все 789 ID общей матрицы, включая 39 требований CG-G/CG-M/CG-N/CG-V; уточнять фактическое покрытие и ограничения, не выводить количество тестов из числа требований.
