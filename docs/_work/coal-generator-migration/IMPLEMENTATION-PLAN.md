@@ -37,6 +37,8 @@
 
 Уточнение 2026-12-14: утверждены [правила декоративного оформления сторон](../../architecture/machines/core/visual-system.md#декоративное-оформление-сторон) (ADR 021). Постоянный декор — body, сменный — variant_slots, порты независимы. Не расширять Java-контракт, не переделывать модели Lava/Coal в рамках этого уточнения. При будущей подготовке ассетов учитывать совместимость декора со всеми разрешёнными шаблонами портов. Точка продолжения прежняя — регистрация общего loader и визуальная миграция Lava.
 
+Контрольная точка 2026-12-14: владелец представил MachineModelRegistration (client/model/machine), @EventBusSubscriber(modid=AstralSpace.MOD_ID,value=Dist.CLIENT), static @SubscribeEvent register(@NonNull RegisterBlockStateModels event) -> event.registerModel(MachineBlockStateModel.Unbaked.ID, MachineBlockStateModel.Unbaked.CODEC). Функциональная регистрация принята по статическому ревью; добавить отсутствующий private MachineModelRegistration() {}. Старый Lava loader остаётся до переноса потребителей. Класс и strict MapCodec fix/StrictMapCodecTest пока локальные; новых запусков нет. Далее перенести ModelData Lava на общие свойства и синхронно JSON, не меняя серверный runtime/баланс. См. [checkpoint](PROGRESS.md#контрольная-точка--2026-12-14-регистрация-общего-загрузчика).
+
 ## Регрессия и критерии
 
 - Сохранить все 789 ID общей матрицы, включая 39 требований CG-G/CG-M/CG-N/CG-V; уточнять фактическое покрытие и ограничения, не выводить количество тестов из числа требований.
