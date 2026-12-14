@@ -12,7 +12,6 @@ import ru.greatdragonx.astralspace.modules.energy.menus.EnergyMenus;
 
 @EventBusSubscriber(modid = AstralSpace.MOD_ID, value = Dist.CLIENT)
 public final class EnergyClientEvents {
-
     private EnergyClientEvents() {}
 
     @SubscribeEvent

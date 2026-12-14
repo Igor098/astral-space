@@ -11,9 +11,10 @@ import net.minecraft.gametest.framework.TestEnvironmentDefinition;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.ContainerLevelAccess;
 import net.minecraft.world.inventory.SimpleContainerData;
+import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Rotation;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.material.Fluids;
@@ -29,19 +30,14 @@ import ru.greatdragonx.astralspace.AstralSpace;
 import ru.greatdragonx.astralspace.common.energy.port.EnergyPortMode;
 import ru.greatdragonx.astralspace.common.fluid.port.FluidPortMode;
 import ru.greatdragonx.astralspace.common.machine.MachineSide;
-import ru.greatdragonx.astralspace.common.machine.visual.MachineModelProperties;
-import ru.greatdragonx.astralspace.common.machine.visual.VisualSlotId;
-import ru.greatdragonx.astralspace.common.machine.visual.VisualVariantId;
+import ru.greatdragonx.astralspace.common.machine.visual.*;
 import ru.greatdragonx.astralspace.modules.energy.EnergyBlocks;
 import ru.greatdragonx.astralspace.modules.energy.blockentities.LavaGeneratorBlockEntity;
 import ru.greatdragonx.astralspace.modules.energy.blocks.LavaGeneratorBlock;
 import ru.greatdragonx.astralspace.modules.energy.blocks.state.LavaGeneratorFrontState;
 import ru.greatdragonx.astralspace.modules.energy.menus.LavaGeneratorMenu;
 
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Map;
-import java.util.Objects;
+import java.util.*;
 import java.util.function.Consumer;
 
 /**
@@ -148,6 +144,36 @@ public final class LavaGeneratorMechanicsGameTests {
         add(
             "model_data_reflects_front_state",
             LavaGeneratorMechanicsGameTests::modelDataReflectsFrontState
+        );
+        add(
+            "model_data_reflects_low_lava",
+            LavaGeneratorMechanicsGameTests::modelDataReflectsLowLava
+        );
+        add("model_data_returns_to_off", LavaGeneratorMechanicsGameTests::modelDataReturnsToOff);
+        add("model_data_default_ports", LavaGeneratorMechanicsGameTests::modelDataDefaultPorts);
+        add(
+            "model_data_energy_mode_changes",
+            LavaGeneratorMechanicsGameTests::modelDataEnergyModeChanges
+        );
+        add(
+            "model_data_fluid_mode_changes",
+            LavaGeneratorMechanicsGameTests::modelDataFluidModeChanges
+        );
+        add(
+            "model_data_independent_ports_on_same_side",
+            LavaGeneratorMechanicsGameTests::modelDataIndependentPortsOnSameSide
+        );
+        add(
+            "model_data_snapshots_are_unmodifiable",
+            LavaGeneratorMechanicsGameTests::modelDataSnapshotsAreUnmodifiable
+        );
+        add(
+            "model_data_snapshots_remain_independent",
+            LavaGeneratorMechanicsGameTests::modelDataSnapshotsRemainIndependent
+        );
+        add(
+            "model_data_restored_from_nbt",
+            LavaGeneratorMechanicsGameTests::modelDataRestoredFromNbt
         );
     }
 
@@ -950,7 +976,7 @@ public final class LavaGeneratorMechanicsGameTests {
     }
 
     private static void menuEnergy16BitReassembly(GameTestHelper helper) {
-        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        Player player = helper.makeMockPlayer(GameType.SURVIVAL);
         SimpleContainerData data = new SimpleContainerData(LavaGeneratorBlockEntity.DATA_COUNT);
         data.set(LavaGeneratorBlockEntity.DATA_LAVA_STORED, 8000);
         // Имитируем 16-битную передачу контейнерных данных со знаком.
@@ -1010,5 +1036,299 @@ public final class LavaGeneratorMechanicsGameTests {
             "ModelData должен отражать RUNNING после генерации"
         );
         success(helper);
+    }
+
+    // ---------- Общая визуальная проекция Lava ----------
+
+    private static void modelDataReflectsLowLava(GameTestHelper helper) {
+        LavaGeneratorBlockEntity generator = placeGenerator(helper);
+        equal(helper, 1100, insertLava(helper, 1100), "Топливо");
+        ticks(helper, generator, 1);
+        state(helper, LavaGeneratorFrontState.LOW_LAVA, generator);
+        assertVisualVariant(helper, generator, "low_lava");
+        success(helper);
+    }
+
+    private static void modelDataReturnsToOff(GameTestHelper helper) {
+        LavaGeneratorBlockEntity generator = placeGenerator(helper);
+        equal(helper, 100, insertLava(helper, 100), "Одна порция топлива");
+        ticks(helper, generator, 1);
+        assertVisualVariant(helper, generator, "low_lava");
+        ticks(helper, generator, 500);
+        state(helper, LavaGeneratorFrontState.OFF, generator);
+        assertVisualVariant(helper, generator, "off");
+        success(helper);
+    }
+
+    private static void modelDataDefaultPorts(GameTestHelper helper) {
+        LavaGeneratorBlockEntity generator = placeGenerator(helper);
+        assertVisualPorts(helper, generator, defaultVisualPorts());
+        success(helper);
+    }
+
+    private static void modelDataEnergyModeChanges(GameTestHelper helper) {
+        LavaGeneratorBlockEntity generator = placeGenerator(helper);
+        check(
+            helper,
+            generator.changeEnergyPortMode(MachineSide.BACK, EnergyPortMode.DISABLED),
+            "BACK OUTPUT -> DISABLED"
+        );
+        assertVisualPorts(helper, generator, Set.of(fluidVisualPort("right", MachineSide.RIGHT)));
+        check(
+            helper,
+            generator.changeEnergyPortMode(MachineSide.TOP, EnergyPortMode.OUTPUT),
+            "TOP DISABLED -> OUTPUT"
+        );
+        assertVisualPorts(
+            helper, generator, Set.of(
+                energyVisualPort("top", MachineSide.TOP),
+                fluidVisualPort("right", MachineSide.RIGHT)
+            )
+        );
+        check(
+            helper,
+            generator.changeEnergyPortMode(MachineSide.TOP, EnergyPortMode.DISABLED),
+            "TOP OUTPUT -> DISABLED"
+        );
+        assertVisualPorts(helper, generator, Set.of(fluidVisualPort("right", MachineSide.RIGHT)));
+        success(helper);
+    }
+
+    private static void modelDataFluidModeChanges(GameTestHelper helper) {
+        LavaGeneratorBlockEntity generator = placeGenerator(helper);
+        check(
+            helper,
+            generator.changeFluidPortMode(MachineSide.RIGHT, FluidPortMode.SERVICE),
+            "RIGHT INPUT -> SERVICE"
+        );
+        assertVisualPorts(helper, generator, defaultVisualPorts());
+        check(
+            helper,
+            generator.changeFluidPortMode(MachineSide.RIGHT, FluidPortMode.DISABLED),
+            "RIGHT SERVICE -> DISABLED"
+        );
+        assertVisualPorts(helper, generator, Set.of(energyVisualPort("back", MachineSide.BACK)));
+        check(
+            helper,
+            generator.changeFluidPortMode(MachineSide.RIGHT, FluidPortMode.INPUT),
+            "RIGHT DISABLED -> INPUT"
+        );
+        assertVisualPorts(helper, generator, defaultVisualPorts());
+        success(helper);
+    }
+
+    private static void modelDataIndependentPortsOnSameSide(GameTestHelper helper) {
+        LavaGeneratorBlockEntity generator = placeGenerator(helper);
+        check(
+            helper,
+            generator.changeEnergyPortMode(MachineSide.RIGHT, EnergyPortMode.OUTPUT),
+            "RIGHT ENERGY OUTPUT"
+        );
+        assertVisualPorts(
+            helper, generator, Set.of(
+                energyVisualPort("back", MachineSide.BACK),
+                energyVisualPort("right", MachineSide.RIGHT),
+                fluidVisualPort("right", MachineSide.RIGHT)
+            )
+        );
+        check(
+            helper,
+            generator.changeFluidPortMode(MachineSide.RIGHT, FluidPortMode.DISABLED),
+            "Отключение только RIGHT FLUID"
+        );
+        assertVisualPorts(
+            helper, generator, Set.of(
+                energyVisualPort("back", MachineSide.BACK),
+                energyVisualPort("right", MachineSide.RIGHT)
+            )
+        );
+        check(
+            helper,
+            generator.changeEnergyPortMode(MachineSide.RIGHT, EnergyPortMode.DISABLED),
+            "Отключение RIGHT ENERGY"
+        );
+        check(
+            helper,
+            generator.changeEnergyPortMode(MachineSide.BACK, EnergyPortMode.DISABLED),
+            "Отключение последнего активного порта"
+        );
+        assertVisualPorts(helper, generator, Set.of());
+        success(helper);
+    }
+
+    private static void modelDataSnapshotsAreUnmodifiable(GameTestHelper helper) {
+        LavaGeneratorBlockEntity generator = placeGenerator(helper);
+        var data = generator.getModelData();
+        Map<VisualSlotId, VisualVariantId> variants =
+            data.get(MachineModelProperties.VISUAL_VARIANTS);
+        List<VisualPort> ports = data.get(MachineModelProperties.VISUAL_PORTS);
+        check(helper, variants != null, "Нет VISUAL_VARIANTS");
+        check(helper, ports != null, "Нет VISUAL_PORTS");
+        assertUnmodifiable(helper, variants::clear, "VISUAL_VARIANTS");
+        assertUnmodifiable(helper, ports::clear, "VISUAL_PORTS");
+        assertVisualVariant(helper, generator, "off");
+        assertVisualPorts(helper, generator, defaultVisualPorts());
+        success(helper);
+    }
+
+    private static void modelDataSnapshotsRemainIndependent(GameTestHelper helper) {
+        LavaGeneratorBlockEntity generator = placeGenerator(helper);
+        var before = generator.getModelData();
+        Map<VisualSlotId, VisualVariantId> oldVariants =
+            before.get(MachineModelProperties.VISUAL_VARIANTS);
+        List<VisualPort> oldPorts = before.get(MachineModelProperties.VISUAL_PORTS);
+        check(
+            helper,
+            expectedVisualVariant("off").equals(oldVariants),
+            "Исходный снимок вариантов"
+        );
+        assertPortSnapshot(helper, oldPorts, defaultVisualPorts());
+
+        equal(helper, 1200, insertLava(helper, 1200), "Топливо");
+        ticks(helper, generator, 1);
+        check(
+            helper,
+            generator.changeEnergyPortMode(MachineSide.BACK, EnergyPortMode.DISABLED),
+            "Отключение BACK"
+        );
+        check(
+            helper,
+            generator.changeFluidPortMode(MachineSide.TOP, FluidPortMode.INPUT),
+            "Включение TOP FLUID"
+        );
+        assertVisualVariant(helper, generator, "running");
+        assertVisualPorts(
+            helper, generator, Set.of(
+                fluidVisualPort("right", MachineSide.RIGHT),
+                fluidVisualPort("top", MachineSide.TOP)
+            )
+        );
+        check(
+            helper,
+            expectedVisualVariant("off").equals(oldVariants),
+            "Ранее полученная карта не должна изменяться"
+        );
+        assertPortSnapshot(helper, oldPorts, defaultVisualPorts());
+        success(helper);
+    }
+
+    private static void modelDataRestoredFromNbt(GameTestHelper helper) {
+        LavaGeneratorBlockEntity original = placeGenerator(helper);
+        equal(helper, 1100, insertLava(helper, 1100), "Топливо перед сохранением");
+        ticks(helper, original, 1);
+        check(
+            helper,
+            original.changeEnergyPortMode(MachineSide.BACK, EnergyPortMode.DISABLED),
+            "Отключение BACK"
+        );
+        check(
+            helper,
+            original.changeEnergyPortMode(MachineSide.TOP, EnergyPortMode.OUTPUT),
+            "Включение TOP ENERGY"
+        );
+        check(
+            helper,
+            original.changeFluidPortMode(MachineSide.RIGHT, FluidPortMode.DISABLED),
+            "Отключение RIGHT FLUID"
+        );
+        check(
+            helper,
+            original.changeFluidPortMode(MachineSide.TOP, FluidPortMode.SERVICE),
+            "Включение TOP FLUID SERVICE"
+        );
+        Set<VisualPort> expected = Set.of(
+            energyVisualPort("top", MachineSide.TOP),
+            fluidVisualPort("top", MachineSide.TOP)
+        );
+        assertVisualVariant(helper, original, "low_lava");
+        assertVisualPorts(helper, original, expected);
+        LavaGeneratorBlockEntity restored = detachedFromNbt(
+            helper, original, nbt -> {
+            }
+        );
+        check(helper, restored != original, "Должен быть новый экземпляр BE");
+        state(helper, LavaGeneratorFrontState.LOW_LAVA, restored);
+        assertVisualVariant(helper, restored, "low_lava");
+        assertVisualPorts(helper, restored, expected);
+        success(helper);
+    }
+
+    private static Map<VisualSlotId, VisualVariantId> expectedVisualVariant(String variant) {
+        return Map.of(new VisualSlotId("front"), new VisualVariantId(variant));
+    }
+
+    private static VisualPort energyVisualPort(String idSuffix, MachineSide side) {
+        return new VisualPort(
+            new VisualPortId("energy.lava_generator." + idSuffix),
+            VisualPortType.ENERGY,
+            side
+        );
+    }
+
+    private static VisualPort fluidVisualPort(String idSuffix, MachineSide side) {
+        return new VisualPort(
+            new VisualPortId("fluid.lava_generator." + idSuffix),
+            VisualPortType.FLUID,
+            side
+        );
+    }
+
+    private static Set<VisualPort> defaultVisualPorts() {
+        return Set.of(
+            energyVisualPort("back", MachineSide.BACK),
+            fluidVisualPort("right", MachineSide.RIGHT)
+        );
+    }
+
+    private static void assertVisualVariant(
+        GameTestHelper helper,
+        LavaGeneratorBlockEntity generator,
+        String expected
+    )
+    {
+        Map<VisualSlotId, VisualVariantId> actual = generator.getModelData().get(
+            MachineModelProperties.VISUAL_VARIANTS);
+        check(
+            helper,
+            expectedVisualVariant(expected).equals(actual),
+            "VISUAL_VARIANTS: ожидалось " + expected + ", получено " + actual
+        );
+    }
+
+    private static void assertVisualPorts(
+        GameTestHelper helper,
+        LavaGeneratorBlockEntity generator,
+        Set<VisualPort> expected
+    )
+    {
+        assertPortSnapshot(
+            helper,
+            generator.getModelData().get(MachineModelProperties.VISUAL_PORTS),
+            expected
+        );
+    }
+
+    private static void assertPortSnapshot(
+        GameTestHelper helper,
+        List<VisualPort> actual,
+        Set<VisualPort> expected
+    )
+    {
+        check(helper, actual != null, "Нет VISUAL_PORTS");
+        equal(helper, expected.size(), actual.size(), "Количество визуальных портов");
+        check(
+            helper,
+            expected.equals(Set.copyOf(actual)),
+            "VISUAL_PORTS: ожидалось " + expected + ", получено " + actual
+        );
+    }
+
+    private static void assertUnmodifiable(GameTestHelper helper, Runnable mutation, String name) {
+        try {
+            mutation.run();
+        } catch (UnsupportedOperationException expected) {
+            return;
+        }
+        helper.fail(name + " допускает изменение снимка");
     }
 }
