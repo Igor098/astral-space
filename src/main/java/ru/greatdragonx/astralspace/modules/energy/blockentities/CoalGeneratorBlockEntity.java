@@ -44,9 +44,7 @@ import ru.greatdragonx.astralspace.common.item.storage.MachineItemStorage;
 import ru.greatdragonx.astralspace.common.machine.MachineSide;
 import ru.greatdragonx.astralspace.common.machine.WorldPortPoint;
 import ru.greatdragonx.astralspace.common.machine.serialization.MachinePortDataCodec;
-import ru.greatdragonx.astralspace.common.machine.visual.VisualPort;
-import ru.greatdragonx.astralspace.common.machine.visual.VisualPortId;
-import ru.greatdragonx.astralspace.common.machine.visual.VisualPortType;
+import ru.greatdragonx.astralspace.common.machine.visual.*;
 import ru.greatdragonx.astralspace.modules.energy.EnergyBlockEntities;
 import ru.greatdragonx.astralspace.modules.energy.blocks.state.CoalGeneratorFrontState;
 import ru.greatdragonx.astralspace.modules.energy.menus.CoalGeneratorMenu;
@@ -122,6 +120,13 @@ public class CoalGeneratorBlockEntity extends AbstractGeneratorBlockEntity imple
 
     public static final ModelProperty<CoalGeneratorFrontState> FRONT_STATE = new ModelProperty<>();
     public static final ModelProperty<List<VisualPort>> VISUAL_PORTS = new ModelProperty<>();
+
+    private static final VisualSlotId FRONT_SLOT_ID = new VisualSlotId("front");
+    private static final VisualVariantId FRONT_OFF_VARIANT_ID = new VisualVariantId("off");
+    private static final VisualVariantId FRONT_RUNNING_NORMAL_VARIANT_ID = new VisualVariantId(
+        "running");
+    private static final VisualVariantId FRONT_RUNNING_LOW_FUEL_VARIANT_ID = new VisualVariantId(
+        "low_fuel");
 
     private static final long LOW_FUEL_THRESHOLD = 8_000L;
     private static final String FRONT_STATE_KEY = "front_state";
@@ -345,15 +350,17 @@ public class CoalGeneratorBlockEntity extends AbstractGeneratorBlockEntity imple
     /**
      * {@inheritDoc}
      *
-     * <p>Предоставляет состояние лицевой панели
-     * и снимок активных визуальных портов генератора.</p>
+     * <p>Предоставляет клиентской модели
+     * неизменяемые снимки выбранных визуальных
+     * вариантов и отображаемых ресурсных портов
+     * генератора.</p>
      */
     @Override
     public @NonNull ModelData getModelData() {
-        return ModelData.builder().with(FRONT_STATE, this.getFrontState()).with(
-            VISUAL_PORTS,
-            this.createVisualPortsSnapshot()
-        ).build();
+        return ModelData.builder().with(
+            MachineModelProperties.VISUAL_VARIANTS,
+            this.createVisualVariantsSnapshot()
+        ).with(MachineModelProperties.VISUAL_PORTS, this.createVisualPortsSnapshot()).build();
     }
 
     /**
@@ -798,6 +805,26 @@ public class CoalGeneratorBlockEntity extends AbstractGeneratorBlockEntity imple
         }
 
         return CoalGeneratorFrontState.RUNNING_LOW_FUEL;
+    }
+
+    /**
+     * Формирует неизменяемый снимок выбранных
+     * визуальных вариантов генератора.
+     *
+     * <p>Преобразует текущее состояние
+     * фронтальной части в идентификатор варианта
+     * соответствующей визуальной области.</p>
+     *
+     * @return снимок выбранных визуальных вариантов
+     */
+    private @NonNull @Unmodifiable Map<VisualSlotId, VisualVariantId> createVisualVariantsSnapshot() {
+        VisualVariantId frontVariant = switch (this.getFrontState()) {
+            case OFF -> FRONT_OFF_VARIANT_ID;
+            case RUNNING_LOW_FUEL -> FRONT_RUNNING_LOW_FUEL_VARIANT_ID;
+            case RUNNING_NORMAL -> FRONT_RUNNING_NORMAL_VARIANT_ID;
+        };
+
+        return Map.of(FRONT_SLOT_ID, frontVariant);
     }
 
     /**

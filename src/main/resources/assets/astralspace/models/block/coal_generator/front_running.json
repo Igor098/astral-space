@@ -1,6 +1,6 @@
 {
   "textures": {
-    "left": "astralspace:block/coal_generator/left"
+    "front": "astralspace:block/coal_generator/front_running"
   },
   "elements": [
     {
@@ -15,9 +15,8 @@
         16
       ],
       "faces": {
-        "east": {
-          "texture": "#left",
-          "cullface": "east"
+        "north": {
+          "texture": "#front"
         }
       }
     }
