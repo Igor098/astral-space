@@ -212,7 +212,7 @@ public class LavaGeneratorMenu extends AbstractContainerMenu implements Redstone
         return modes[value];
     }
 
-    public void withGenerator(Consumer<LavaGeneratorBlockEntity> action) {
+    private void withGenerator(Consumer<LavaGeneratorBlockEntity> action) {
         Objects.requireNonNull(action, "action cannot be null");
 
         this.access.execute((level, pos) -> {

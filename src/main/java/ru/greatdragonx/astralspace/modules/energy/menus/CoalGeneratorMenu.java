@@ -209,26 +209,6 @@ public class CoalGeneratorMenu extends AbstractContainerMenu implements Redstone
         return RedstoneControlMode.IGNORE;
     }
 
-    /**
-     * Выполняет действие над актуальной блок-сущностью
-     * угольного генератора, связанного с меню.
-     *
-     * <p>Если соответствующая блок-сущность отсутствует,
-     * действие не выполняется.</p>
-     *
-     * @param action выполняемое действие
-     * @throws NullPointerException если action равен null
-     */
-    public void withGenerator(@NonNull Consumer<CoalGeneratorBlockEntity> action) {
-        Objects.requireNonNull(action, "action cannot be null");
-
-        this.access.execute((level, pos) -> {
-            if (level.getBlockEntity(pos) instanceof CoalGeneratorBlockEntity entity) {
-                action.accept(entity);
-            }
-        });
-    }
-
     @Override
     public boolean stillValid(@NonNull Player player) {
         return AbstractContainerMenu.stillValid(
@@ -268,6 +248,26 @@ public class CoalGeneratorMenu extends AbstractContainerMenu implements Redstone
         slot.onTake(player, stack);
 
         return originalStack;
+    }
+
+    /**
+     * Выполняет действие над актуальной блок-сущностью
+     * угольного генератора, связанного с меню.
+     *
+     * <p>Если соответствующая блок-сущность отсутствует,
+     * действие не выполняется.</p>
+     *
+     * @param action выполняемое действие
+     * @throws NullPointerException если action равен null
+     */
+    private void withGenerator(@NonNull Consumer<CoalGeneratorBlockEntity> action) {
+        Objects.requireNonNull(action, "action cannot be null");
+
+        this.access.execute((level, pos) -> {
+            if (level.getBlockEntity(pos) instanceof CoalGeneratorBlockEntity entity) {
+                action.accept(entity);
+            }
+        });
     }
 
     private void setEnergyPortMode(@NonNull MachineSide side, @NonNull String modeId) {
