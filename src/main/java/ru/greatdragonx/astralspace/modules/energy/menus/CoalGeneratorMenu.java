@@ -55,10 +55,11 @@ public class CoalGeneratorMenu extends AbstractContainerMenu implements Redstone
             fuelInventory,
             fuelInventory::set,
             CoalGeneratorBlockEntity.FUEL_SLOT,
-            23,
-            36
+            21,
+            33
         ));
-        this.addStandardInventorySlots(playerInventory, 8, 84);
+        this.addInventoryExtendedSlots(playerInventory, 9, 107);
+        this.addInventoryHotbarSlots(playerInventory, 9, 169);
 
         AbstractContainerMenu.checkContainerDataCount(data, CoalGeneratorBlockEntity.DATA_COUNT);
 

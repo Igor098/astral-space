@@ -15,6 +15,8 @@ import org.jspecify.annotations.NonNull;
 import org.lwjgl.glfw.GLFW;
 import ru.greatdragonx.astralspace.AstralSpace;
 import ru.greatdragonx.astralspace.client.gui.components.*;
+import ru.greatdragonx.astralspace.client.gui.render.GuiStatusIconRenderer;
+import ru.greatdragonx.astralspace.client.gui.render.GuiTextRenderer;
 import ru.greatdragonx.astralspace.client.gui.tabs.*;
 import ru.greatdragonx.astralspace.common.energy.port.EnergyPortMode;
 import ru.greatdragonx.astralspace.common.item.port.ItemPortMode;
@@ -26,24 +28,37 @@ import ru.greatdragonx.astralspace.common.network.SetMachineRedstoneModePayload;
 import ru.greatdragonx.astralspace.modules.energy.EnergyBlocks;
 import ru.greatdragonx.astralspace.modules.energy.blockentities.CoalGeneratorBlockEntity;
 import ru.greatdragonx.astralspace.modules.energy.blocks.CoalGeneratorBlock;
+import ru.greatdragonx.astralspace.modules.energy.blocks.state.CoalGeneratorFrontState;
 import ru.greatdragonx.astralspace.modules.energy.menus.CoalGeneratorMenu;
 
 import java.util.*;
 
 public class CoalGeneratorScreen extends AbstractContainerScreen<CoalGeneratorMenu> {
     private static final int MENU_WIDTH = 176;
-    private static final int MENU_HEIGHT = 166;
+    private static final int MENU_HEIGHT = 196;
 
-    private static final int ENERGY_BAR_WIDTH = 96;
+    private static final int TEXTURE_WIDTH = 704;
+    private static final int TEXTURE_HEIGHT = 784;
 
     private static final int FLAME_WIDTH = 14;
     private static final int FLAME_HEIGHT = 14;
+    private static final int FLAME_X = 22;
+    private static final int FLAME_Y = 54;
 
-    private static final int FLAME_X = 24;
-    private static final int FLAME_Y = 55;
+    private static final int ENERGY_MAX_HEIGHT = 44;
+    private static final int ENERGY_BOTTOM_Y = 71;
+    private static final int ENERGY_LEFT_X = 135;
+    private static final int ENERGY_RIGHT_X = 160;
 
-    private static final int STATUS_ICON_SIZE = 8;
-    private static final int STATUS_ICON_GAP = 3;
+    private static final int COMBUSTION_FRAME_COUNT = 16;
+    private static final int COMBUSTION_FRAME_TICKS = 4;
+
+    private static final int STATUS_ICON_SIZE = 6;
+    private static final int STATUS_ICON_GAP = 2;
+    private static final int STATUS_ICON_Y = 79;
+    private static final float STATUS_TEXT_Y = 80.0f;
+
+    private static final float STATUS_PANEL_WIDTH = 62.0f;
 
     private static final List<GuiPortModeOption> ENERGY_MODE_OPTIONS = List.of(
         new GuiPortModeOption(
@@ -64,24 +79,24 @@ public class CoalGeneratorScreen extends AbstractContainerScreen<CoalGeneratorMe
         )
     );
 
-    private static final Identifier STATUS_ICONS =
+    private static final Identifier SHELL = Identifier.fromNamespaceAndPath(
+        AstralSpace.MOD_ID,
+        "textures/gui/coal_generator/shell.png"
+    );
+    private static final Identifier WELLS = Identifier.fromNamespaceAndPath(
+        AstralSpace.MOD_ID,
+        "textures/gui/coal_generator/wells.png"
+    );
+    private static final Identifier ENERGY_FILL =
         Identifier.fromNamespaceAndPath(
             AstralSpace.MOD_ID,
-            "textures/gui/coal_generator/status_icons.png"
+            "textures/gui/coal_generator/energy_fill.png"
         );
-    private static final Identifier BACKGROUND = Identifier.fromNamespaceAndPath(
+    private static final Identifier BURN_FILL = Identifier.fromNamespaceAndPath(
         AstralSpace.MOD_ID,
-        "textures/gui/coal_generator.png"
+        "textures/gui/coal_generator/burn_fill.png"
     );
-    private static final Identifier FLAME_EMPTY =
-        Identifier.fromNamespaceAndPath(
-            AstralSpace.MOD_ID,
-            "textures/gui/coal_generator/flame_empty.png"
-        );
-    private static final Identifier FLAME_FULL = Identifier.fromNamespaceAndPath(
-        AstralSpace.MOD_ID,
-        "textures/gui/coal_generator/flame_full.png"
-    );
+
     private static final Identifier ENERGY_ICON =
         Identifier.fromNamespaceAndPath(
             AstralSpace.MOD_ID,
@@ -92,6 +107,8 @@ public class CoalGeneratorScreen extends AbstractContainerScreen<CoalGeneratorMe
             AstralSpace.MOD_ID,
             "textures/gui/common/tabs/side_configuration.png"
         );
+
+    private static final Identifier[] COMBUSTION_FRAMES = createCombustionFrames();
 
     private final GuiTabGroup leftTabs;
     private final GuiTabGroup rightTabs;
@@ -161,6 +178,8 @@ public class CoalGeneratorScreen extends AbstractContainerScreen<CoalGeneratorMe
         );
 
         this.renderTooltip(graphics, mouseX, mouseY);
+        this.renderEnergyTooltip(graphics, mouseX, mouseY);
+        this.renderBurnTooltip(graphics, mouseX, mouseY);
 
         Component tooltip = Component.translatable(
             "gui.astralspace.energy_statistics.rate.tooltip",
@@ -356,25 +375,16 @@ public class CoalGeneratorScreen extends AbstractContainerScreen<CoalGeneratorMe
         int mouseY
     )
     {
-        graphics.blit(
-            RenderPipelines.GUI_TEXTURED,
-            BACKGROUND,
-            this.leftPos,
-            this.topPos,
-            0,
-            0,
-            MENU_WIDTH,
-            MENU_HEIGHT,
-            MENU_WIDTH,
-            MENU_HEIGHT
-        );
-        this.inventoryLabelY = 74;
-        this.drawEnergyBar(graphics);
+        this.drawGuiLayer(graphics, WELLS);
+        this.drawEnergyFill(graphics);
+        this.drawCombustion(graphics);
+        this.drawGuiLayer(graphics, SHELL);
+
         this.drawBurningFlame(graphics);
-        this.drawEnergyText(graphics);
+
+        this.drawBurnTime(graphics);
+        this.drawEnergyAmount(graphics);
         this.drawGeneratorStatus(graphics);
-        this.drawFuelLabel(graphics);
-        this.drawEnergyLabel(graphics);
 
         int machineInfoTabY = this.getLeftTabsY();
 
@@ -422,25 +432,13 @@ public class CoalGeneratorScreen extends AbstractContainerScreen<CoalGeneratorMe
     @Override
     protected void renderLabels(@NonNull GuiGraphics graphics, int mouseX, int mouseY)
     {
-        float scale = 0.75f;
+        float scale = Math.min(0.65f, 112.0f / Math.max(1, this.font.width(this.title)));
 
-        this.drawScaledText(
-            graphics,
-            this.title,
-            this.titleLabelX + 1,
-            this.titleLabelY + 2,
-            scale,
-            0xFFE4E8EC
-        );
+        float textWidth = this.font.width(this.title) * scale;
+        float x = (MENU_WIDTH - textWidth) / 2.0f;
+        float y = 6.0f;
 
-        this.drawScaledText(
-            graphics,
-            this.playerInventoryTitle,
-            this.inventoryLabelX,
-            this.inventoryLabelY + 1,
-            scale,
-            0xFFD6DCE1
-        );
+        GuiTextRenderer.drawScaledText(graphics, this.font, this.title, x, y, scale, 0xFFE4E8EC);
     }
 
     private @NonNull GuiStatisticsData createStatisticsData() {
@@ -463,146 +461,214 @@ public class CoalGeneratorScreen extends AbstractContainerScreen<CoalGeneratorMe
         return new GuiStatisticsData(title, entries);
     }
 
-    private void drawScaledText(
-        @NonNull GuiGraphics graphics,
-        Component text,
-        float x,
-        float y,
-        float scale,
-        int color
-    )
-    {
-        graphics.pose().pushMatrix();
-
-        graphics.pose().translate(x, y);
-        graphics.pose().scale(scale, scale);
-
-        graphics.drawString(this.font, text, 0, 0, color, false);
-
-        graphics.pose().popMatrix();
-    }
-
-    private void drawEnergyBar(@NonNull GuiGraphics graphics) {
-        int barX = this.leftPos + 65;
-        int barY = this.topPos + 36;
-
-        graphics.fill(barX, barY, barX + ENERGY_BAR_WIDTH, barY + 10, 0xFF33363B);
-
-        int filledWidth = this.getEnergyBarWidth(ENERGY_BAR_WIDTH);
-        graphics.fill(barX, barY, barX + filledWidth, barY + 10, 0xFF48A878);
-    }
-
-    private void drawBurningFlame(@NonNull GuiGraphics graphics) {
-        int x = this.leftPos + FLAME_X;
-        int y = this.topPos + FLAME_Y;
-
+    /**
+     * Отрисовывает полноразмерный графический слой
+     * в пределах основного интерфейса генератора.
+     *
+     * @param graphics контекст отрисовки
+     * @param texture  текстура графического слоя
+     */
+    private void drawGuiLayer(@NonNull GuiGraphics graphics, @NonNull Identifier texture) {
         graphics.blit(
             RenderPipelines.GUI_TEXTURED,
-            FLAME_EMPTY,
-            x,
-            y,
-            0,
-            0,
-            FLAME_WIDTH,
-            FLAME_HEIGHT,
-            FLAME_WIDTH,
-            FLAME_HEIGHT
+            texture,
+            this.leftPos,
+            this.topPos,
+            0.0f,
+            0.0f,
+            MENU_WIDTH,
+            MENU_HEIGHT,
+            TEXTURE_WIDTH,
+            TEXTURE_HEIGHT,
+            TEXTURE_WIDTH,
+            TEXTURE_HEIGHT
         );
+    }
 
-        int filledHeight = this.getBurnFillHeight(FLAME_HEIGHT);
-        if (filledHeight <= 0) {
+    /**
+     * Отрисовывает заполнение энергетической шкалы
+     * пропорционально накопленной энергии.
+     *
+     * @param graphics контекст отрисовки
+     */
+    private void drawEnergyFill(@NonNull GuiGraphics graphics) {
+        int energyStored = this.menu.getEnergyStored();
+        int energyCapacity = this.menu.getEnergyCapacity();
+
+        int height = (int) (
+            (long) energyStored * ENERGY_MAX_HEIGHT / energyCapacity
+        );
+        if (height <= 0) {
             return;
         }
 
-        int offset = FLAME_HEIGHT - filledHeight;
+        height = Math.min(height, ENERGY_MAX_HEIGHT);
+
+        int x1 = this.leftPos + ENERGY_LEFT_X;
+        int x2 = this.leftPos + ENERGY_RIGHT_X;
+
+        int y1 = this.topPos + ENERGY_BOTTOM_Y - height;
+        int y2 = this.topPos + ENERGY_BOTTOM_Y;
+
+        graphics.enableScissor(x1, y1, x2, y2);
+
+        this.drawGuiLayer(graphics, ENERGY_FILL);
+
+        graphics.disableScissor();
+    }
+
+    /**
+     * Отрисовывает анимированную камеру сгорания
+     * во время производства энергии.
+     *
+     * @param graphics контекст отрисовки
+     */
+    private void drawCombustion(@NonNull GuiGraphics graphics) {
+        if (this.menu.getFrontState() == CoalGeneratorFrontState.OFF) {
+            return;
+        }
+
+        this.drawGuiLayer(graphics, this.getCombustionFrameTexture());
+    }
+
+    /**
+     * Отрисовывает заполнение индикатора горения
+     * пропорционально оставшейся длительности
+     * текущего топливного цикла.
+     *
+     * @param graphics контекст отрисовки
+     */
+    private void drawBurningFlame(@NonNull GuiGraphics graphics) {
+        int height = this.getBurnFillHeight(FLAME_HEIGHT);
+        if (height <= 0) {
+            return;
+        }
+
+        int x = this.leftPos + FLAME_X;
+        int y = this.topPos + FLAME_Y;
+
+        graphics.enableScissor(x, y + FLAME_HEIGHT - height, x + FLAME_WIDTH, y + FLAME_HEIGHT);
 
         graphics.blit(
             RenderPipelines.GUI_TEXTURED,
-            FLAME_FULL,
+            BURN_FILL,
             x,
-            y + offset,
-            0,
-            offset,
+            y,
+            0.0f,
+            0.0f,
             FLAME_WIDTH,
-            filledHeight,
-            FLAME_WIDTH,
-            FLAME_HEIGHT
+            FLAME_HEIGHT,
+            56,
+            56,
+            56,
+            56
         );
+
+        graphics.disableScissor();
     }
 
-    private void drawEnergyText(@NonNull GuiGraphics graphics) {
+    /**
+     * Отрисовывает оставшееся время текущего
+     * топливного цикла в формате MM:SS.
+     *
+     * @param graphics контекст отрисовки
+     */
+    private void drawBurnTime(@NonNull GuiGraphics graphics) {
+        long seconds = (Math.max(0, this.menu.getBurnTime()) + 19L) / 20;
+
+        Component label = Component.literal(String.format(
+            Locale.ROOT,
+            "%02d:%02d",
+            seconds / 60,
+            seconds % 60
+        ));
+
+        float scale = Math.min(0.52f, 24.0f / Math.max(1, this.font.width(label)));
+
+        float textWidth = this.font.width(label) * scale;
+        float x = this.leftPos + 30 - textWidth / 2;
+        float y = this.topPos + 80;
+
+        GuiTextRenderer.drawScaledText(graphics, this.font, label, x, y, scale, 0xFFE4E8EC);
+    }
+
+    /**
+     * Отрисовывает компактное представление
+     * накопленной энергии и ёмкости буфера.
+     *
+     * @param graphics контекст отрисовки
+     */
+    private void drawEnergyAmount(@NonNull GuiGraphics graphics) {
         int amount = this.menu.getEnergyStored();
         int capacity = this.menu.getEnergyCapacity();
 
-        Component label = Component.literal(amount + " / " + capacity + " FE");
+        Component label = Component.literal(String.format(
+            Locale.ROOT,
+            "%.0fk / %.0fk",
+            amount / 1000.0,
+            capacity / 1000.0
+        ));
 
-        float scale = 0.5f;
-
-        float textWidth = this.font.width(label) * scale;
-        float textX = this.leftPos + 65 + (ENERGY_BAR_WIDTH - textWidth) / 2;
-
-        float textY = this.topPos + 49;
-
-        this.drawScaledText(graphics, label, textX, textY, scale, 0xFFE4E8EC);
-    }
-
-    private void drawFuelLabel(@NonNull GuiGraphics graphics) {
-        Component label = Component.translatable("gui.astralspace.coal_generator.fuel");
-
-        float scale = 0.75f;
+        float scale = Math.min(0.54f, 24.0f / Math.max(1, this.font.width(label)));
 
         float textWidth = this.font.width(label) * scale;
-        float textX = this.leftPos + 8 + (46 - textWidth) / 2;
-        float textY = this.topPos + 25;
+        float x = this.leftPos + 147 - textWidth / 2;
+        float y = this.topPos + 80;
 
-        this.drawScaledText(graphics, label, textX, textY, scale, 0xFFE4E8EC);
-    }
-
-    private void drawEnergyLabel(@NonNull GuiGraphics graphics) {
-        Component label = Component.translatable("gui.astralspace.coal_generator.energy");
-
-        float scale = 0.75f;
-
-        float textX = this.leftPos + 65;
-        float textY = this.topPos + 25;
-
-        this.drawScaledText(graphics, label, textX, textY, scale, 0xFFE4E8EC);
+        GuiTextRenderer.drawScaledText(graphics, this.font, label, x, y, scale, 0xFFE4E8EC);
     }
 
     private void drawGeneratorStatus(@NonNull GuiGraphics graphics) {
         CoalGeneratorGuiStatus status = this.getGeneratorStatus();
         Component label = status.getLabel();
-        int color = status.getColor();
 
-        float scale = 0.6f;
+        float scale = Math.min(
+            0.50f,
+            (STATUS_PANEL_WIDTH - STATUS_ICON_SIZE - STATUS_ICON_GAP) /
+                Math.max(1, this.font.width(label))
+        );
 
         float textWidth = this.font.width(label) * scale;
         float totalWidth = STATUS_ICON_SIZE + STATUS_ICON_GAP + textWidth;
 
-        float startX = this.leftPos + 60 + (108 - totalWidth) / 2;
-        float textY = this.topPos + 61;
-
-        int iconX = (int) startX;
-        int iconY = this.topPos + 59;
-
-        graphics.blit(
-            RenderPipelines.GUI_TEXTURED,
-            STATUS_ICONS,
-            iconX,
-            iconY,
-            status.getIconU(),
-            status.getIconV(),
-            8,
-            8,
-            8,
-            8,
-            40,
-            8
-        );
+        float startX = this.leftPos + (MENU_WIDTH - totalWidth) / 2.0f;
+        int iconX = Math.round(startX);
+        int iconY = this.topPos + STATUS_ICON_Y;
 
         float textX = startX + STATUS_ICON_SIZE + STATUS_ICON_GAP;
+        float textY = this.topPos + STATUS_TEXT_Y;
+        int color = status.getColor();
 
-        this.drawScaledText(graphics, label, textX, textY, scale, color);
+        GuiStatusIconRenderer.draw(graphics, status.getIcon(), iconX, iconY, STATUS_ICON_SIZE);
+        GuiTextRenderer.drawScaledText(graphics, this.font, label, textX, textY, scale, color);
+    }
+
+    private void renderEnergyTooltip(@NonNull GuiGraphics graphics, int mouseX, int mouseY) {
+        if (!this.isEnergyTankHovered(mouseX, mouseY)) {
+            return;
+        }
+
+        Component tooltip = Component.translatable(
+            "gui.astralspace.tooltip.energy",
+            this.menu.getEnergyStored(),
+            this.menu.getEnergyCapacity()
+        );
+
+        graphics.setTooltipForNextFrame(this.font, tooltip, mouseX, mouseY);
+    }
+
+    private void renderBurnTooltip(@NonNull GuiGraphics graphics, int mouseX, int mouseY) {
+        if (!this.isBurnIndicatorHovered(mouseX, mouseY)) {
+            return;
+        }
+
+        Component tooltip = Component.translatable(
+            "gui.astralspace.tooltip.burn_time",
+            this.menu.getBurnTime(),
+            this.menu.getBurnDuration()
+        );
+
+        graphics.setTooltipForNextFrame(this.font, tooltip, mouseX, mouseY);
     }
 
     /**
@@ -633,18 +699,6 @@ public class CoalGeneratorScreen extends AbstractContainerScreen<CoalGeneratorMe
         };
     }
 
-    private int getEnergyBarWidth(int maxWidth) {
-        int amount = this.menu.getEnergyStored();
-        int capacity = this.menu.getEnergyCapacity();
-
-        if (capacity <= 0) {
-            return 0;
-        }
-
-        int width = amount * maxWidth / capacity;
-        return Math.clamp(width, 0, maxWidth);
-    }
-
     private int getBurnFillHeight(int maxHeight) {
         int burnTime = this.menu.getBurnTime();
         int burnDuration = this.menu.getBurnDuration();
@@ -653,8 +707,29 @@ public class CoalGeneratorScreen extends AbstractContainerScreen<CoalGeneratorMe
             return 0;
         }
 
-        int height = burnTime * maxHeight / burnDuration;
+        int height = (int) (
+            (long) burnTime * maxHeight / burnDuration
+        );
         return Math.clamp(height, 0, maxHeight);
+    }
+
+    private boolean isEnergyTankHovered(int mouseX, int mouseY) {
+        int x1 = this.leftPos + ENERGY_LEFT_X;
+        int y1 = this.topPos + ENERGY_BOTTOM_Y - ENERGY_MAX_HEIGHT;
+        int x2 = this.leftPos + ENERGY_RIGHT_X;
+        int y2 = this.topPos + ENERGY_BOTTOM_Y;
+
+        return mouseX >= x1 && mouseX < x2 && mouseY >= y1 && mouseY < y2;
+    }
+
+    private boolean isBurnIndicatorHovered(int mouseX, int mouseY) {
+        int x1 = this.leftPos + FLAME_X;
+        int y1 = this.topPos + FLAME_Y;
+
+        int x2 = x1 + FLAME_WIDTH;
+        int y2 = y1 + FLAME_HEIGHT;
+
+        return mouseX >= x1 && mouseX < x2 && mouseY >= y1 && mouseY < y2;
     }
 
     private @NonNull @Unmodifiable List<GuiInfoEntry> createInfoEntries() {
@@ -770,6 +845,23 @@ public class CoalGeneratorScreen extends AbstractContainerScreen<CoalGeneratorMe
         return EnergyBlocks.COAL_GENERATOR.get().defaultBlockState();
     }
 
+    /**
+     * Возвращает текущий кадр циклической анимации
+     * камеры сгорания на основании игрового времени.
+     *
+     * @return текстура текущего кадра
+     */
+    private @NonNull Identifier getCombustionFrameTexture() {
+        long gameTime = this.minecraft.level == null ? 0L : this.minecraft.level.getGameTime();
+
+        int frameIndex = (int) Math.floorMod(
+            gameTime / COMBUSTION_FRAME_TICKS,
+            (long) COMBUSTION_FRAMES.length
+        );
+
+        return COMBUSTION_FRAMES[frameIndex];
+    }
+
     private int getRightTabsX() {
         return this.leftPos + this.imageWidth;
     }
@@ -780,5 +872,27 @@ public class CoalGeneratorScreen extends AbstractContainerScreen<CoalGeneratorMe
 
     private int getLeftTabsY() {
         return this.topPos + 2;
+    }
+
+    /**
+     * Формирует массив идентификаторов для кадров
+     * анимации камеры сгорания.
+     *
+     * @return кадры в порядке воспроизведения
+     */
+    private static Identifier @NonNull [] createCombustionFrames() {
+        Identifier[] frames = new Identifier[COMBUSTION_FRAME_COUNT];
+
+        for (int index = 0; index < frames.length; index++) {
+            frames[index] = Identifier.fromNamespaceAndPath(
+                AstralSpace.MOD_ID, String.format(
+                    java.util.Locale.ROOT,
+                    "textures/gui/coal_generator/animated/combustion_%02d.png",
+                    index
+                )
+            );
+        }
+
+        return frames;
     }
 }

@@ -1,5 +1,8 @@
 {
   "itemGroup.astralspace": "Astral Space",
+  "gui.astralspace.tooltip.energy": "Энергия: %s / %s FE",
+  "gui.astralspace.tooltip.lava": "Лава: %s / %s mB",
+  "gui.astralspace.tooltip.burn_time": "Время горения: %s / %s тиков",
   "gui.astralspace.coal_generator.status.running": "Работает",
   "gui.astralspace.coal_generator.status.low_fuel": "Мало топлива",
   "gui.astralspace.coal_generator.status.buffer_full": "Буфер заполнен",
