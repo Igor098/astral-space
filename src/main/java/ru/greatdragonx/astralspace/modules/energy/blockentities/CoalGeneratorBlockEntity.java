@@ -22,7 +22,6 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
 import net.neoforged.neoforge.model.data.ModelData;
-import net.neoforged.neoforge.model.data.ModelProperty;
 import net.neoforged.neoforge.transfer.ResourceHandler;
 import net.neoforged.neoforge.transfer.item.ItemResource;
 import net.neoforged.neoforge.transfer.transaction.TransactionContext;
@@ -117,9 +116,6 @@ public class CoalGeneratorBlockEntity extends AbstractGeneratorBlockEntity imple
     public static final int DATA_REDSTONE_BLOCKED = 19;
     public static final int DATA_REDSTONE_SIGNAL = 20;
     public static final int DATA_COUNT = 21;
-
-    public static final ModelProperty<CoalGeneratorFrontState> FRONT_STATE = new ModelProperty<>();
-    public static final ModelProperty<List<VisualPort>> VISUAL_PORTS = new ModelProperty<>();
 
     private static final VisualSlotId FRONT_SLOT_ID = new VisualSlotId("front");
     private static final VisualVariantId FRONT_OFF_VARIANT_ID = new VisualVariantId("off");
@@ -360,7 +356,10 @@ public class CoalGeneratorBlockEntity extends AbstractGeneratorBlockEntity imple
         return ModelData.builder().with(
             MachineModelProperties.VISUAL_VARIANTS,
             this.createVisualVariantsSnapshot()
-        ).with(MachineModelProperties.VISUAL_PORTS, this.createVisualPortsSnapshot()).build();
+        ).with(
+            MachineModelProperties.VISUAL_PORTS,
+            this.createVisualPortsSnapshot()
+        ).build();
     }
 
     /**
