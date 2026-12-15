@@ -863,3 +863,47 @@ EnergyPushTransferOld, EnergyTransferCoordinator и соответствующи
 - Корневая точка входа делегирует регистрацию; перенос и изменения видимости/импортов не требуют изменения логики проверок. Ресурсы, production и матрица не менялись. Coal-наборы ещё не добавлены. Идентификаторы прежних тестов и ресурсных регистраций сохранены по diff; полный список исполненных ID из локального лога не предоставлен.
 
 Планировочный аудит 39 CG-требований (10 G, 8 M, 12 N, 9 V): CG-N-01/02/06 непосредственно покрыты общими кодеками, CG-N-03 — codec покрыт, интеграция потребителей отдельно. Общие тесты FuelCycle, ItemPortHandler (включая пять логических портов Coal), EnergyItemIntegration и AbstractGenerator не заменяют проверки реального Coal. Подготовленный первый набор CoalGeneratorIntegrationGameTests содержит семь сценариев: default_configuration, five_item_ports_share_fuel_slot, fuel_slot_effective_capacity, rejects_non_fuel_and_remainders, item_modes_on_held_handler, independent_energy_and_item, fuel_insert_rollback_and_first_tick. Следующий коммит — блок 8.1: разместить класс в gametest.modules.energy.coal, заполнить CoalGameTestRegistration.register двумя вызовами регистрации TEST_FUNCTIONS и registerGameTests. Не дублировать регистрацию в корневом классе. Ожидается 197 GameTests; пока новый набор не запускался. После этого блоки 8.2–8.6 по плану. Не считать планировочный аудит окончательным покрытием, не менять 789 ID и production-контракты. Остальные клиентские и итоговые проверки открыты.
+
+## Контрольная точка — 2026-12-15, автоматизированные тесты Coal
+
+[8ba2792 — test: комплексное тестирование Coal Generator MkI](https://github.com/Igor098/astral-space/commit/8ba2792834f0fbbcc4b3101b5630d6890038a6d2). Опубликованы пять новых классов и изменена их групповая регистрация в CoalGameTestRegistration. Все шесть изменённых путей относятся к src/gameTest/java/ru/greatdragonx/astralspace/gametest/modules/energy/coal; production и постоянные документы не изменены. Проверены опубликованный состав коммита, регистрации и утверждения тестовых сценариев. По согласованию с владельцем блоки 8.1–8.4 объединены в один коммит, промежуточные локальные прогоны сохранены как контрольные результаты.
+
+| Блок | Класс | Новых | Обязательные GameTests |
+|---|---|---:|---|
+| 8.1 | CoalGeneratorIntegrationGameTests | 7 | 197/197, 2.560 s |
+| 8.2 | CoalGeneratorProductionGameTests | 13 | 210/210, 2.181 s |
+| 8.3 | CoalGeneratorLifecycleGameTests | 6 | 221/221, 2.265 s (совместно с ModelData) |
+| 8.3 | CoalGeneratorModelDataGameTests | 5 | тот же прогон |
+| 8.4 | CoalGeneratorMenuGameTests | 10 | 231/231, 2.963 s |
+
+Итого 190 ранее существовавших + 41 новый обязательный GameTest. Владелец после push подтвердил успешные test и javadoc. Ассистент сборку и игру не запускал; число unit-тестов, полный вывод test/javadoc и итоговый clean build не предоставлены. Регистрация пяти наборов подтверждена статически; все имена сценариев внутри наборов различны. Блоки 8.1–8.4 приняты в границах фактически проверенных сценариев, не как полное закрытие 39 требований.
+
+### Карта покрытия и остатки
+
+| ID | Подтверждённая область / ограничение |
+|---|---|
+| CG-G-01/02 | default_configuration, five_item_ports_share_fuel_slot, fuel_slot_effective_capacity, производственные тесты; отсутствие второго процесса также проверяется статически |
+| CG-G-03/04 | rejects_non_fuel_and_remainders, effective capacity/components, первый тик; положительная длительность >32767, фильтр без level и изменение пригодности сохранённого топлива отдельно не доказаны |
+| CG-G-05 | fuel_insert_rollback_and_first_tick, exact_cycle_and_restart и общие FuelCycle tests; rollback непосредственно списания топлива и точные dirty callbacks реального Coal не наблюдались |
+| CG-G-06 | full_buffer_no_new_fuel, free_space_39_and_40, redstone_pause_and_resume, first/second push, shared output budget, automatic_block_ticker |
+| CG-G-07/08 | пять портов, held handler, независимые ресурсы, four_facings, disabled_rotation, replace_owner; физическая выгрузка чанка отдельно |
+| CG-G-09/10 | nbt_round_trip_and_resume, invalid_cycle_nbt; восстановление установленной новой BE и продолжение цикла, отсутствие старых NBT-полей; не дисковый restart |
+| CG-M-01/02/04/05/06 | layout_and_independent_copy, manual_insert_take, manual_swap_and_filter, оба shift-теста; эффективный предел компонента проверен через capability, отдельная проверка ручной вставки стека с нестандартным максимумом остаётся |
+| CG-M-03/07 | обычное частичное/полное извлечение и реальные GUI операции; извлечение топлива, ставшего непригодным, и точные dirty/rollback callbacks не подтверждены |
+| CG-M-08 | независимая копия, компоненты, начальный снимок слотов; реальная синхронизация слотов клиентом отдельно |
+| CG-N-01/02/06 | существующие unit-кодеки; общий SetMachinePortModePayload заменил прежнее конкретное имя |
+| CG-N-03/04 | menu_data_projection, menu_client_full_int_values, существующие кодеки и 190 базовых GameTests; Lava consumer регрессия в реальном клиенте отдельно |
+| CG-N-05 | открыто: ContainerSynchronizer и SimpleContainerData проверены, не фактический сетевой канал; обязательны 32768, 40000, Integer.MAX_VALUE и -1 при открытии и обновлении |
+| CG-N-07/08/09/10 | прямой вызов общих handlers в GameTest, действующее/неподходящее меню, дистанция, удаление, closed runtime, допустимые/запрещённые запросы и повтор; реальный сетевой поток и клиентское подтверждение отдельно, отсутствие лишних callbacks не доказано счётчиком |
+| CG-N-11/12 | menu_update_tag_and_packet проверяет содержимое, detached_projection — ModelData без открытого runtime; клиентские handleUpdateTag/onDataPacket, уведомления при изменении/совпадении не подтверждены |
+| CG-V-01/03 | front_threshold_8000_and_7999, front_projection, pause/resume; счётчик dirty/visual notification не проверен |
+| CG-V-02 | long формула сверена статически; переполнение int и изменение пригодности ресурса отдельными тестами не воспроизведены |
+| CG-V-04 | invalid_front_nbt и round-trip; точная тишина восстановления не измерялась |
+| CG-V-05/06/08/09 | открыты реальные GUI статусы, шкалы/прогресс на границах, вкладка портов и preview |
+| CG-V-07 | все пять сторон, независимые порты, immutable/independent snapshots, detached_projection; клиентское запекание и доставка отдельно |
+
+Не изменять 789 ID постоянной матрицы. Данная карта — рабочий аудит, а не новая спецификация. Не считать все строки полностью закрытыми только по количеству зелёных тестов. При необходимости дополнительных тестов сначала согласовать доступный способ проверки, без Reflection, Mockito, тестовых швов в production или изменения контрактов ради покрытия.
+
+### Следующий шаг
+
+8.5 — реальный клиент Coal/Lava: GUI v3, все статусы и приоритеты, общий атлас, шкалы и tooltip, слоты, независимые порты и preview, четыре ориентации, динамические модели, подтверждённые режимы, реальная передача полного int на открытии и обновлении (CG-N-05 — обязательный критерий), многоклиентная синхронизация, GeometryKey. Физические unload/reload и дисковый restart зафиксировать отдельно. Непроверенные граничные сценарии выше не терять; решение по способу их проверки до финального принятия. Затем 8.6: полный clean build, GameTests, актуализация постоянных документов по факту проверок; 9: финальный checkpoint, cleanup, описание PR и merge владельцем. Не начинать миграцию Lava runtime или редизайн.
