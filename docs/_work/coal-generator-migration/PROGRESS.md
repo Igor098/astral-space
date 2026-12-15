@@ -763,3 +763,32 @@ HEAD перед текущим docs-коммитом: 831dfad42ad2da1a4f89acd67b
 ### Подтверждённые результаты и ограничения
 
 Последний сообщённый лог GameTestServer остаётся 190/190 обязательных за 1.721 s на этапе Lava; 136 визуальных + 11 сериализационных JUnit-методов ранее подтверждены по последовательным запускам, не полный текущий suite. Push e0d43f1 не является отдельным подтверждением compileJava/clean build или новой регрессии. Клиентский чек-лист Lava 18/19, повторный вход в мир и отдельные проверки физического unload/restart, GeometryKey, многоклиентной синхронизации остаются открытыми. Клиент Coal и интеграционные тесты новой ревизии ещё не закрыты. Сохранить 789 ID матрицы, включая 39 CG-G/CG-M/CG-N/CG-V; не считать их числом тестов. Только три рабочих Markdown-файла изменяются текущим checkpoint, production/ресурсы/матрица не меняются.
+
+## Контрольная точка — 2026-12-15, очистка legacy Coal
+
+**Блок 7 принят по статическому ревью опубликованного cleanup; следующий блок — 8, интеграционные проверки и документация.**
+
+Владелец сообщил об очистке, в чек-листе отмечены все 13/13 пунктов. Опубликован [853f2c2 — feat: очистка старого неиспользуемого кода и ресурсов](https://github.com/Igor098/astral-space/commit/853f2c24206cd28dfd81f300dd4f16e57b8f3964), HEAD перед docs-коммитом, tree f36cdf07d978cd62251e04232345ff8dcd17c474. Проверены diff коммита, полное нетранкированное дерево и актуальный CoalGeneratorMenu. Изменены 15 файлов: 14 удалений и одна правка меню. Все согласованные кандидаты отсутствуют в дереве.
+
+### Удалённое legacy
+
+Пути Java относительно src/main/java/ru/greatdragonx/astralspace/:
+
+- modules/energy/config/CoalGeneratorEnergyOutputMapper.java — закомментированный mapper прежней маски выходов, не восстанавливать.
+- modules/energy/network/EnergyNetworkRegistration.java, ToggleCoalGeneratorOutputHandler.java, ToggleCoalGeneratorOutputPayload.java — старый сетевой контур, заменён общей настройкой портов.
+- client/gui/tabs/GuiSideConfigTabOld.java — старая плоская схема.
+- common/machine/PortMode.java, SideConfiguration.java, SidePortConfig.java — однотипная конфигурация одного порта на сторону, заменена ресурсными режимами и GuiSideConfigData.
+
+Удалён src/test/java/ru/greatdragonx/astralspace/modules/energy/config/CoalGeneratorEnergyOutputMapperTest.java (ранее полностью закомментирован; не считать удаление потерей ранее запущенного теста или доказательством покрытия новой системы). Удалены три PNG из src/main/resources/assets/astralspace/textures/gui/common/side_config/: energy_port_disabled.png, energy_port_output.png, machine_center.png. В CoalGeneratorMenu удалены только закомментированные getEnergyOutputMask()/getEnergySideConfiguration(); действующие getEnergyPortMode/getItemPortMode/setPortMode/withGenerator сохранены. Дополнительно владелец удалил backup/CoalGeneratorBlockEntity.java и backup/EnergyDistributionManager.java, поэтому резервные копии перед PR повторно не очищать.
+
+### Что сохранено намеренно
+
+EnergyPushTransferOld, EnergyTransferCoordinator и соответствующие тесты существуют в текущем дереве: используются LavaGeneratorBlockEntity (серверная миграция Lava вне scope). MachineNetworkRegistration, SetMachinePortModeHandler/Payload и SetMachinePortModePayloadTest сохранены. Общие ресурсные режимы EnergyPortMode/FluidPortMode/ItemPortMode, текущие GUI, сетевой редстоун, Machine Core и FE-алгоритмы не заменять и не удалять. Не возвращаться к маске энергетических выходов. Никаких дополнительных production-изменений ассистентом.
+
+### Следующий шаг
+
+1. Подтянуть checkpoint, выполнить локальный поиск оставшихся legacy-ссылок по src (точные имена удалённых классов, старых методов и текстур), затем baseline: .\\gradlew.bat test и .\\gradlew.bat runGameTestServer. Последний подтверждённый результат 190/190 за 1.721 s относится к этапу Lava, не к текущему HEAD. Новый запуск и полный локальный grep пока не подтверждены; статическое ревью не заменяет компиляцию.
+2. Сверить актуальный docs/architecture/machines/test-matrix.md, generators/coal-generator-mk1.md, production CoalGeneratorBlockEntity/Menu, сетевой контракт и существующие GameTest registrations/helpers. Составить таблицу покрытия 39 CG-G/CG-M/CG-N/CG-V; сохранить все 789 стабильных ID, не интерпретировать число требований как число методов. Подготовить реальные интеграционные GameTests Coal: начальная конфигурация, топливо/полный тик/редстоун/Push-Pull, независимые Energy/Item, capabilities, ориентация, отзыв старых обработчиков, NBT, ручной доступ и меню, общая визуальная проекция. Не дублировать без причины тесты общей инфраструктуры; проверить реальные машины, не только тестовые BE. Владелец добавляет тестовые файлы и запускает, ассистент предоставляет готовые файлы и ревью. Не ослаблять контракты ради зелёных тестов.
+3. Реальный клиент Coal: все FACING/фронтальные варианты, ноль/один/два порта, независимые Energy+Item, INPUT↔SERVICE, preview, выпадающий список, масштаб GUI, редстоун, статусы, инвентарь, полный int (32768/40000/Integer.MAX_VALUE/-1), синхронизация, частицы/reload. Повторный вход Lava, физическая выгрузка и дисковый restart остаются отдельными проверками. Не подменять их detached NBT или F3+A. Полный clean build/JUnit/GameTests, результаты зафиксировать, актуализировать постоянную документацию по факту реализации с сохранением ID и ADR; затем финальная подготовка PR владельцу.
+
+Ограничения: полный аудит ссылок после удаления по всем исходникам не выполнялся ассистентом, новых логов тестов нет; клиентскую проверку Coal не считать пройденной. Ранее 136 визуальных + 11 сериализационных JUnit-методов подтверждены по этапам, не текущая полная регрессия. В текущем checkpoint изменяются только три рабочих Markdown-файла, матрица/production/ресурсы не меняются.
