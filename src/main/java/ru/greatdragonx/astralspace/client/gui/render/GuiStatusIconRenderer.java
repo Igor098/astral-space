@@ -28,6 +28,8 @@ public final class GuiStatusIconRenderer {
     private static final int ATLAS_HEIGHT = 256;
     private static final int ICON_SIZE = 32;
 
+    private GuiStatusIconRenderer() {}
+
     /**
      * Отрисовывает указанную статусную иконку
      * из общего графического атласа.

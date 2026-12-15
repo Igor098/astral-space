@@ -57,7 +57,6 @@ public class LavaGeneratorScreen extends AbstractContainerScreen<LavaGeneratorMe
     private static final int STATUS_ICON_Y = 79;
     private static final float STATUS_TEXT_Y = 80.0f;
     private static final int STATUS_ICON_SIZE = 6;
-    private static final int STATUS_ICON_SOURCE_SIZE = 32;
     private static final int STATUS_ICON_GAP = 2;
 
     private static final float STATUS_PANEL_WIDTH = 62.0f;
