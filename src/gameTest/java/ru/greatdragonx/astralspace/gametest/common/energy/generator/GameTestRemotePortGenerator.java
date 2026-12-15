@@ -1,4 +1,4 @@
-package ru.greatdragonx.astralspace.gametest;
+package ru.greatdragonx.astralspace.gametest.common.energy.generator;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -18,6 +18,7 @@ import ru.greatdragonx.astralspace.common.energy.generation.GenerationProcess;
 import ru.greatdragonx.astralspace.common.energy.generation.GeneratorConfiguration;
 import ru.greatdragonx.astralspace.common.energy.generation.GeneratorEnergySpec;
 import ru.greatdragonx.astralspace.common.energy.port.*;
+import ru.greatdragonx.astralspace.gametest.AstralSpaceGameTestMod;
 
 import java.util.List;
 import java.util.Set;

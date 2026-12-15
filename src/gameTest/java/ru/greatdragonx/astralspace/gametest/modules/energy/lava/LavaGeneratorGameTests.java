@@ -1,32 +1,32 @@
-package ru.greatdragonx.astralspace.gametest;
+package ru.greatdragonx.astralspace.gametest.modules.energy.lava;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.Holder;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.nbt.CompoundTag;
-import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.gametest.framework.FunctionGameTestInstance;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.gametest.framework.TestData;
 import net.minecraft.gametest.framework.TestEnvironmentDefinition;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.Rotation;
+import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.material.Fluids;
 import net.neoforged.neoforge.capabilities.Capabilities;
 import net.neoforged.neoforge.event.RegisterGameTestsEvent;
 import net.neoforged.neoforge.registries.DeferredHolder;
 import net.neoforged.neoforge.registries.DeferredRegister;
-import net.neoforged.neoforge.transfer.fluid.FluidResource;
 import net.neoforged.neoforge.transfer.ResourceHandler;
+import net.neoforged.neoforge.transfer.fluid.FluidResource;
 import net.neoforged.neoforge.transfer.transaction.Transaction;
 import ru.greatdragonx.astralspace.AstralSpace;
-import ru.greatdragonx.astralspace.modules.energy.EnergyBlocks;
-import ru.greatdragonx.astralspace.modules.energy.blocks.LavaGeneratorBlock;
-import ru.greatdragonx.astralspace.modules.energy.blockentities.LavaGeneratorBlockEntity;
-import ru.greatdragonx.astralspace.common.machine.MachineSide;
 import ru.greatdragonx.astralspace.common.fluid.port.FluidPortMode;
+import ru.greatdragonx.astralspace.common.machine.MachineSide;
+import ru.greatdragonx.astralspace.modules.energy.EnergyBlocks;
+import ru.greatdragonx.astralspace.modules.energy.blockentities.LavaGeneratorBlockEntity;
+import ru.greatdragonx.astralspace.modules.energy.blocks.LavaGeneratorBlock;
 
 import java.util.List;
 import java.util.function.Consumer;
@@ -47,26 +47,19 @@ public final class LavaGeneratorGameTests {
         AstralSpace.MOD_ID,
         "lava_generator/input_side"
     );
-    private static final Identifier DYNAMIC_MODES_TEST_ID = Identifier.fromNamespaceAndPath(
-        AstralSpace.MOD_ID,
+    private static final Identifier DYNAMIC_MODES_TEST_ID = Identifier.fromNamespaceAndPath(AstralSpace.MOD_ID,
         "lava_generator/dynamic_fluid_port_modes"
     );
-    private static final Identifier PERSISTENCE_TEST_ID = Identifier.fromNamespaceAndPath(
-        AstralSpace.MOD_ID,
+    private static final Identifier PERSISTENCE_TEST_ID = Identifier.fromNamespaceAndPath(AstralSpace.MOD_ID,
         "lava_generator/fluid_persistence"
     );
-    private static final Identifier INVALID_PORT_NBT_TEST_ID = Identifier.fromNamespaceAndPath(
-        AstralSpace.MOD_ID,
+    private static final Identifier INVALID_PORT_NBT_TEST_ID = Identifier.fromNamespaceAndPath(AstralSpace.MOD_ID,
         "lava_generator/invalid_fluid_port_nbt"
     );
-    private static final Identifier ENVIRONMENT_ID = Identifier.fromNamespaceAndPath(
-        AstralSpace.MOD_ID,
-        "lava_generator/default_environment"
-    );
-    private static final Identifier STRUCTURE_ID = Identifier.fromNamespaceAndPath(
-        AstralSpace.MOD_ID,
-        "gametest/empty_3x3x3"
-    );
+    private static final Identifier ENVIRONMENT_ID =
+        Identifier.fromNamespaceAndPath(AstralSpace.MOD_ID, "lava_generator/default_environment");
+    private static final Identifier STRUCTURE_ID =
+        Identifier.fromNamespaceAndPath(AstralSpace.MOD_ID, "gametest/empty_3x3x3");
 
     /**
      * Реестр тестовых функций. Регистрируется отдельным тестовым модом
@@ -77,27 +70,27 @@ public final class LavaGeneratorGameTests {
 
     private static final DeferredHolder<Consumer<GameTestHelper>, Consumer<GameTestHelper>>
         INPUT_SIDE_TEST_FUNCTION = TEST_FUNCTIONS.register(
-            "lava_generator/input_side",
-            () -> LavaGeneratorGameTests::shouldAcceptLavaOnlyFromConfiguredInputSide
-        );
+        "lava_generator/input_side",
+        () -> LavaGeneratorGameTests::shouldAcceptLavaOnlyFromConfiguredInputSide
+    );
 
     private static final DeferredHolder<Consumer<GameTestHelper>, Consumer<GameTestHelper>>
         DYNAMIC_MODES_TEST_FUNCTION = TEST_FUNCTIONS.register(
-            "lava_generator/dynamic_fluid_port_modes",
-            () -> LavaGeneratorGameTests::shouldApplyFluidPortModeChangesWithoutRecreatingHandlers
-        );
+        "lava_generator/dynamic_fluid_port_modes",
+        () -> LavaGeneratorGameTests::shouldApplyFluidPortModeChangesWithoutRecreatingHandlers
+    );
 
     private static final DeferredHolder<Consumer<GameTestHelper>, Consumer<GameTestHelper>>
         PERSISTENCE_TEST_FUNCTION = TEST_FUNCTIONS.register(
-            "lava_generator/fluid_persistence",
-            () -> LavaGeneratorGameTests::shouldRestoreFluidAndPortModesInNewBlockEntity
-        );
+        "lava_generator/fluid_persistence",
+        () -> LavaGeneratorGameTests::shouldRestoreFluidAndPortModesInNewBlockEntity
+    );
 
     private static final DeferredHolder<Consumer<GameTestHelper>, Consumer<GameTestHelper>>
         INVALID_PORT_NBT_TEST_FUNCTION = TEST_FUNCTIONS.register(
-            "lava_generator/invalid_fluid_port_nbt",
-            () -> LavaGeneratorGameTests::shouldIgnoreInvalidAndUnknownFluidPortModes
-        );
+        "lava_generator/invalid_fluid_port_nbt",
+        () -> LavaGeneratorGameTests::shouldIgnoreInvalidAndUnknownFluidPortModes
+    );
 
     private LavaGeneratorGameTests() {
     }
@@ -114,45 +107,34 @@ public final class LavaGeneratorGameTests {
         );
 
         event.registerTest(
-            TEST_ID,
-            new FunctionGameTestInstance(
-                INPUT_SIDE_TEST_FUNCTION.getKey(),
-                new TestData<>(
-                    environment,
-                    STRUCTURE_ID,
-                    100,           // max_ticks
-                    0,             // setup_ticks
-                    true,          // required
-                    Rotation.NONE,
-                    false,         // manual_only: запускать на GameTestServer
-                    1,             // max_attempts
-                    1,             // required_successes
-                    false          // sky_access
-                )
+            TEST_ID, new FunctionGameTestInstance(
+                INPUT_SIDE_TEST_FUNCTION.getKey(), new TestData<>(
+                environment, STRUCTURE_ID, 100,           // max_ticks
+                0,             // setup_ticks
+                true,          // required
+                Rotation.NONE, false,         // manual_only: запускать на GameTestServer
+                1,             // max_attempts
+                1,             // required_successes
+                false          // sky_access
+            )
             )
         );
 
         event.registerTest(
-            DYNAMIC_MODES_TEST_ID,
-            new FunctionGameTestInstance(
-                DYNAMIC_MODES_TEST_FUNCTION.getKey(),
-                new TestData<>(
-                    environment,
-                    STRUCTURE_ID,
-                    100,           // max_ticks
-                    0,             // setup_ticks
-                    true,          // required
-                    Rotation.NONE,
-                    false,         // manual_only
-                    1,             // max_attempts
-                    1,             // required_successes
-                    false          // sky_access
-                )
+            DYNAMIC_MODES_TEST_ID, new FunctionGameTestInstance(
+                DYNAMIC_MODES_TEST_FUNCTION.getKey(), new TestData<>(
+                environment, STRUCTURE_ID, 100,           // max_ticks
+                0,             // setup_ticks
+                true,          // required
+                Rotation.NONE, false,         // manual_only
+                1,             // max_attempts
+                1,             // required_successes
+                false          // sky_access
+            )
             )
         );
         event.registerTest(
-            PERSISTENCE_TEST_ID,
-            new FunctionGameTestInstance(
+            PERSISTENCE_TEST_ID, new FunctionGameTestInstance(
                 PERSISTENCE_TEST_FUNCTION.getKey(),
                 new TestData<>(
                     environment,
@@ -170,8 +152,7 @@ public final class LavaGeneratorGameTests {
         );
 
         event.registerTest(
-            INVALID_PORT_NBT_TEST_ID,
-            new FunctionGameTestInstance(
+            INVALID_PORT_NBT_TEST_ID, new FunctionGameTestInstance(
                 INVALID_PORT_NBT_TEST_FUNCTION.getKey(),
                 new TestData<>(
                     environment,
@@ -201,7 +182,8 @@ public final class LavaGeneratorGameTests {
      */
     private static void shouldAcceptLavaOnlyFromConfiguredInputSide(
         GameTestHelper helper
-    ) {
+    )
+    {
         BlockPos relativePos = new BlockPos(1, 1, 1);
         helper.setBlock(
             relativePos,
@@ -324,7 +306,8 @@ public final class LavaGeneratorGameTests {
         try (Transaction tx = Transaction.openRoot()) {
             int inserted = rightHandler.insert(0, lava, 1_000, tx);
             if (inserted != 1_000) {
-                helper.fail("В режиме RIGHT INPUT ожидалась вставка 1000 mB, получено: " + inserted);
+                helper.fail("В режиме RIGHT INPUT ожидалась вставка 1000 mB, получено: " +
+                    inserted);
                 return;
             }
             tx.commit();
@@ -370,7 +353,8 @@ public final class LavaGeneratorGameTests {
         try (Transaction tx = Transaction.openRoot()) {
             int extracted = rightHandler.extract(0, lava, 400, tx);
             if (extracted != 400) {
-                helper.fail("Через RIGHT SERVICE ожидалось извлечение 400 mB, получено: " + extracted);
+                helper.fail("Через RIGHT SERVICE ожидалось извлечение 400 mB, получено: " +
+                    extracted);
                 return;
             }
             tx.commit();
@@ -513,18 +497,16 @@ public final class LavaGeneratorGameTests {
 
         // Новый объект ещё не установлен в чанк, поэтому его handler
         // получаем через метод провайдера, а не level.getCapability.
-        ResourceHandler<FluidResource> restoredTop =
-            restored.getFluidPortHandlerForWorldSide(Direction.UP);
-        ResourceHandler<FluidResource> restoredRight =
-            restored.getFluidPortHandlerForWorldSide(Direction.WEST);
+        ResourceHandler<FluidResource> restoredTop = restored.getFluidPortHandlerForWorldSide(
+            Direction.UP);
+        ResourceHandler<FluidResource> restoredRight = restored.getFluidPortHandlerForWorldSide(
+            Direction.WEST);
         if (restoredTop == null || restoredRight == null) {
             helper.fail("В восстановленной BlockEntity отсутствуют обработчики TOP/RIGHT");
             return;
         }
 
-        if (restoredTop.getAmountAsLong(0) != 3_500L
-            || !lava.equals(restoredTop.getResource(0)))
-        {
+        if (restoredTop.getAmountAsLong(0) != 3_500L || !lava.equals(restoredTop.getResource(0))) {
             helper.fail("После загрузки ожидалось 3500 mB именно лавы");
             return;
         }
@@ -552,8 +534,8 @@ public final class LavaGeneratorGameTests {
             }
             tx.commit();
         }
-        if (restoredTop.getAmountAsLong(0) != 4_000L
-            || restoredRight.getAmountAsLong(0) != 4_000L)
+        if (restoredTop.getAmountAsLong(0) != 4_000L ||
+            restoredRight.getAmountAsLong(0) != 4_000L)
         {
             helper.fail("После вставки через TOP резервуар должен содержать 4000 mB");
             return;
@@ -620,9 +602,9 @@ public final class LavaGeneratorGameTests {
         // Если значение в NBT невалидно или отсутствует, новая
         // BlockEntity должна сохранить СВОЙ режим по умолчанию,
         // а не режим оригинала.
-        if (!original.changeFluidPortMode(MachineSide.RIGHT, FluidPortMode.DISABLED)
-            || !original.changeFluidPortMode(MachineSide.LEFT, FluidPortMode.INPUT)
-            || !original.changeFluidPortMode(MachineSide.TOP, FluidPortMode.INPUT))
+        if (!original.changeFluidPortMode(MachineSide.RIGHT, FluidPortMode.DISABLED) ||
+            !original.changeFluidPortMode(MachineSide.LEFT, FluidPortMode.INPUT) ||
+            !original.changeFluidPortMode(MachineSide.TOP, FluidPortMode.INPUT))
         {
             helper.fail("Не удалось подготовить исходные режимы портов");
             return;
@@ -692,26 +674,26 @@ public final class LavaGeneratorGameTests {
             helper.fail("Неизвестный идентификатор порта сохранился после загрузки");
             return;
         }
-        if (!"INPUT".equals(cleanedPorts.getStringOr("lava_generator.right", ""))
-            || !"DISABLED".equals(cleanedPorts.getStringOr("lava_generator.left", ""))
-            || !"DISABLED".equals(cleanedPorts.getStringOr("lava_generator.top", ""))
-            || !"SERVICE".equals(cleanedPorts.getStringOr("lava_generator.bottom", "")))
+        if (!"INPUT".equals(cleanedPorts.getStringOr("lava_generator.right", "")) ||
+            !"DISABLED".equals(cleanedPorts.getStringOr("lava_generator.left", "")) ||
+            !"DISABLED".equals(cleanedPorts.getStringOr("lava_generator.top", "")) ||
+            !"SERVICE".equals(cleanedPorts.getStringOr("lava_generator.bottom", "")))
         {
             helper.fail("После загрузки и повторного сохранения режимы повреждены");
             return;
         }
 
         // Остальные данные NBT не должны повреждаться настройками портов.
-        ResourceHandler<FluidResource> bottomHandler =
-            restored.getFluidPortHandlerForWorldSide(Direction.DOWN);
-        ResourceHandler<FluidResource> rightHandler =
-            restored.getFluidPortHandlerForWorldSide(Direction.WEST);
+        ResourceHandler<FluidResource> bottomHandler = restored.getFluidPortHandlerForWorldSide(
+            Direction.DOWN);
+        ResourceHandler<FluidResource> rightHandler = restored.getFluidPortHandlerForWorldSide(
+            Direction.WEST);
         if (bottomHandler == null || rightHandler == null) {
             helper.fail("После загрузки отсутствует обработчик RIGHT или BOTTOM");
             return;
         }
-        if (bottomHandler.getAmountAsLong(0) != 750L
-            || !lava.equals(bottomHandler.getResource(0)))
+        if (bottomHandler.getAmountAsLong(0) != 750L ||
+            !lava.equals(bottomHandler.getResource(0)))
         {
             helper.fail("Повреждённые настройки не должны уничтожать 750 mB лавы");
             return;

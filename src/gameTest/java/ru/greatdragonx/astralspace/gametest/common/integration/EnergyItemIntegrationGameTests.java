@@ -1,4 +1,4 @@
-package ru.greatdragonx.astralspace.gametest;
+package ru.greatdragonx.astralspace.gametest.common.integration;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -56,6 +56,7 @@ import ru.greatdragonx.astralspace.common.item.storage.ItemSlotId;
 import ru.greatdragonx.astralspace.common.item.storage.ItemSlotRole;
 import ru.greatdragonx.astralspace.common.machine.WorldPortPoint;
 import ru.greatdragonx.astralspace.common.machine.lifecycle.MachineRuntimeState;
+import ru.greatdragonx.astralspace.gametest.AstralSpaceGameTestMod;
 
 import java.lang.ref.Reference;
 import java.util.*;
@@ -201,7 +202,7 @@ public final class EnergyItemIntegrationGameTests {
 
     private EnergyItemIntegrationGameTests() {}
 
-    static void register(IEventBus bus) {
+    public static void register(IEventBus bus) {
         BLOCKS.register(bus);
         TYPES.register(bus);
         TEST_FUNCTIONS.register(bus);

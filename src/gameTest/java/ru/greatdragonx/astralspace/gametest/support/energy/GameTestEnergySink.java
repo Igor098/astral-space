@@ -1,4 +1,4 @@
-package ru.greatdragonx.astralspace.gametest;
+package ru.greatdragonx.astralspace.gametest.support.energy;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -21,7 +21,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * Транзакционное состояние поддерживает откат, поэтому probeEnergyAcceptance
  * не приводит к фактическому зачислению пробной энергии.</p>
  */
-final class GameTestEnergySink implements EnergyHandler {
+public final class GameTestEnergySink implements EnergyHandler {
     private static final Map<BlockPos, GameTestEnergySink> HANDLERS = new ConcurrentHashMap<>();
 
     private final int capacity;
@@ -44,7 +44,7 @@ final class GameTestEnergySink implements EnergyHandler {
         this.capacity = capacity;
     }
 
-    static void registerCapabilities(RegisterCapabilitiesEvent event) {
+    public static void registerCapabilities(RegisterCapabilitiesEvent event) {
         event.registerBlock(
             Capabilities.Energy.BLOCK,
             (level, pos, state, blockEntity, side) -> HANDLERS.get(pos),
@@ -52,7 +52,12 @@ final class GameTestEnergySink implements EnergyHandler {
         );
     }
 
-    static GameTestEnergySink place(GameTestHelper helper, BlockPos relativePos, int capacity) {
+    public static GameTestEnergySink place(
+        GameTestHelper helper,
+        BlockPos relativePos,
+        int capacity
+    )
+    {
         BlockPos worldPos = helper.absolutePos(relativePos);
         GameTestEnergySink sink = new GameTestEnergySink(capacity);
         HANDLERS.put(worldPos.immutable(), sink);

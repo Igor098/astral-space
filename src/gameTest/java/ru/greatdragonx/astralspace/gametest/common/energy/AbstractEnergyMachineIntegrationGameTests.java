@@ -1,4 +1,4 @@
-package ru.greatdragonx.astralspace.gametest;
+package ru.greatdragonx.astralspace.gametest.common.energy;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -46,6 +46,7 @@ import ru.greatdragonx.astralspace.common.energy.port.*;
 import ru.greatdragonx.astralspace.common.machine.lifecycle.MachineRuntimeContext;
 import ru.greatdragonx.astralspace.common.machine.lifecycle.MachineRuntimeParticipant;
 import ru.greatdragonx.astralspace.common.machine.lifecycle.MachineRuntimeState;
+import ru.greatdragonx.astralspace.gametest.AstralSpaceGameTestMod;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -146,7 +147,7 @@ public final class AbstractEnergyMachineIntegrationGameTests {
 
     private AbstractEnergyMachineIntegrationGameTests() {}
 
-    static void register(IEventBus bus) {
+    public static void register(IEventBus bus) {
         BLOCKS.register(bus);
         TYPES.register(bus);
         TEST_FUNCTIONS.register(bus);

@@ -1,4 +1,4 @@
-package ru.greatdragonx.astralspace.gametest;
+package ru.greatdragonx.astralspace.gametest.common.energy.generator;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -27,7 +27,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
 
-import static ru.greatdragonx.astralspace.gametest.GameTestGeneratorBlockEntity.*;
+import static ru.greatdragonx.astralspace.gametest.common.energy.generator.GameTestGeneratorBlockEntity.*;
 
 /**
  * G-01...G-09. G-07/G-08 exercise the unload/reopen callbacks, not disk/chunk IO.

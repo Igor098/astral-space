@@ -1,4 +1,4 @@
-package ru.greatdragonx.astralspace.gametest;
+package ru.greatdragonx.astralspace.gametest.common.energy.generator;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -30,7 +30,7 @@ import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 
-import static ru.greatdragonx.astralspace.gametest.GameTestGeneratorBlockEntity.*;
+import static ru.greatdragonx.astralspace.gametest.common.energy.generator.GameTestGeneratorBlockEntity.*;
 
 /**
  * G-76...G-88: structure readiness, port availability and endpoint lifetime.

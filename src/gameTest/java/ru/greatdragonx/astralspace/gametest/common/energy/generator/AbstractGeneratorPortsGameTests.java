@@ -1,4 +1,4 @@
-package ru.greatdragonx.astralspace.gametest;
+package ru.greatdragonx.astralspace.gametest.common.energy.generator;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -25,7 +25,7 @@ import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 
-import static ru.greatdragonx.astralspace.gametest.GameTestGeneratorBlockEntity.*;
+import static ru.greatdragonx.astralspace.gametest.common.energy.generator.GameTestGeneratorBlockEntity.*;
 
 /**
  * G-10..G-25: actual server-side energy capabilities and port mode changes.

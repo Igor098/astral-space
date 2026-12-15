@@ -1,4 +1,4 @@
-package ru.greatdragonx.astralspace.gametest;
+package ru.greatdragonx.astralspace.gametest.common.energy.generator;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -22,7 +22,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
 
-import static ru.greatdragonx.astralspace.gametest.GameTestGeneratorBlockEntity.*;
+import static ru.greatdragonx.astralspace.gametest.common.energy.generator.GameTestGeneratorBlockEntity.*;
 
 /**
  * G-26...G-41: production, ordering, boundaries and failure paths.

@@ -1,4 +1,4 @@
-package ru.greatdragonx.astralspace.gametest;
+package ru.greatdragonx.astralspace.gametest.common.energy.generator;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -26,8 +26,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
 
-import static ru.greatdragonx.astralspace.gametest.GameTestGeneratorBlockEntity.GENERATION;
-import static ru.greatdragonx.astralspace.gametest.GameTestGeneratorBlockEntity.MAX_OUTPUT;
+import static ru.greatdragonx.astralspace.gametest.common.energy.generator.GameTestGeneratorBlockEntity.GENERATION;
+import static ru.greatdragonx.astralspace.gametest.common.energy.generator.GameTestGeneratorBlockEntity.MAX_OUTPUT;
 
 /**
  * G-60...G-67: real redstone signals, production gate and persistence.
