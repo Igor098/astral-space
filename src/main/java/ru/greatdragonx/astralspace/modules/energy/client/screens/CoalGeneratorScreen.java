@@ -4,25 +4,31 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.neoforge.client.network.ClientPacketDistributor;
 import org.jetbrains.annotations.Unmodifiable;
 import org.jspecify.annotations.NonNull;
 import org.lwjgl.glfw.GLFW;
 import ru.greatdragonx.astralspace.AstralSpace;
-import ru.greatdragonx.astralspace.client.gui.components.GuiStatisticEntry;
-import ru.greatdragonx.astralspace.client.gui.components.GuiStatisticsData;
+import ru.greatdragonx.astralspace.client.gui.components.*;
 import ru.greatdragonx.astralspace.client.gui.tabs.*;
-import ru.greatdragonx.astralspace.common.machine.PortMode;
+import ru.greatdragonx.astralspace.common.energy.port.EnergyPortMode;
+import ru.greatdragonx.astralspace.common.item.port.ItemPortMode;
+import ru.greatdragonx.astralspace.common.machine.MachineSide;
 import ru.greatdragonx.astralspace.common.machine.redstone.RedstoneControlMode;
+import ru.greatdragonx.astralspace.common.machine.visual.VisualPortType;
+import ru.greatdragonx.astralspace.common.network.SetMachinePortModePayload;
 import ru.greatdragonx.astralspace.common.network.SetMachineRedstoneModePayload;
+import ru.greatdragonx.astralspace.modules.energy.EnergyBlocks;
 import ru.greatdragonx.astralspace.modules.energy.blockentities.CoalGeneratorBlockEntity;
+import ru.greatdragonx.astralspace.modules.energy.blocks.CoalGeneratorBlock;
 import ru.greatdragonx.astralspace.modules.energy.menus.CoalGeneratorMenu;
 
-import java.util.List;
-import java.util.Map;
+import java.util.*;
 
 public class CoalGeneratorScreen extends AbstractContainerScreen<CoalGeneratorMenu> {
     private static final int MENU_WIDTH = 176;
@@ -38,6 +44,25 @@ public class CoalGeneratorScreen extends AbstractContainerScreen<CoalGeneratorMe
 
     private static final int STATUS_ICON_SIZE = 8;
     private static final int STATUS_ICON_GAP = 3;
+
+    private static final List<GuiPortModeOption> ENERGY_MODE_OPTIONS = List.of(
+        new GuiPortModeOption(
+            "disabled",
+            Component.translatable("gui.astralspace.port_mode.disabled")
+        ),
+        new GuiPortModeOption("output", Component.translatable("gui.astralspace.port_mode.output"))
+    );
+    private static final List<GuiPortModeOption> ITEM_MODE_OPTIONS = List.of(
+        new GuiPortModeOption(
+            "disabled",
+            Component.translatable("gui.astralspace.port_mode.disabled")
+        ),
+        new GuiPortModeOption("input", Component.translatable("gui.astralspace.port_mode.input")),
+        new GuiPortModeOption(
+            "service",
+            Component.translatable("gui.astralspace.port_mode.service")
+        )
+    );
 
     private static final Identifier STATUS_ICONS =
         Identifier.fromNamespaceAndPath(
@@ -68,27 +93,15 @@ public class CoalGeneratorScreen extends AbstractContainerScreen<CoalGeneratorMe
             "textures/gui/common/tabs/side_configuration.png"
         );
 
-    private static final Map<PortMode, Identifier> ENERGY_PORT_TEXTURES = Map.of(
-        PortMode.DISABLED,
-        Identifier.fromNamespaceAndPath(
-            AstralSpace.MOD_ID,
-            "textures/gui/common/side_config/energy_port_disabled.png"
-        ),
-        PortMode.OUTPUT,
-        Identifier.fromNamespaceAndPath(
-            AstralSpace.MOD_ID,
-            "textures/gui/common/side_config/energy_port_output.png"
-        )
-    );
-
     private final GuiTabGroup leftTabs;
     private final GuiTabGroup rightTabs;
 
     private final List<GuiInfoEntry> infoEntries;
     private final GuiMachineInfoTab machineInfoTab;
     private final GuiStatisticsTab statisticsTab;
-    private final GuiSideConfigTabOld sideConfigTab;
+    private final GuiSideConfigTab sideConfigTab;
     private final GuiRedstoneControlTab redstoneControlTab;
+    private GuiSideConfigData sideConfigData;
 
     public CoalGeneratorScreen(CoalGeneratorMenu menu, Inventory playerInventory, Component title)
     {
@@ -97,13 +110,23 @@ public class CoalGeneratorScreen extends AbstractContainerScreen<CoalGeneratorMe
         this.imageWidth = MENU_WIDTH;
         this.imageHeight = MENU_HEIGHT;
 
+        this.sideConfigData = this.buildSideConfigData();
+
         infoEntries = this.createInfoEntries();
 
         this.machineInfoTab = new GuiMachineInfoTab(this.font);
 
         this.statisticsTab = new GuiStatisticsTab(this.font, ENERGY_ICON);
 
-        this.sideConfigTab = new GuiSideConfigTabOld(this.font, SIDE_CONFIG_ICON);
+        this.sideConfigTab = new GuiSideConfigTab(
+            this.font,
+            SIDE_CONFIG_ICON,
+            (side, portType, modeId) -> ClientPacketDistributor.sendToServer(new SetMachinePortModePayload(
+                side,
+                portType,
+                modeId
+            ))
+        );
 
         this.redstoneControlTab = new GuiRedstoneControlTab(this.font);
 
@@ -115,6 +138,7 @@ public class CoalGeneratorScreen extends AbstractContainerScreen<CoalGeneratorMe
     @Override
     protected void containerTick() {
         super.containerTick();
+        this.sideConfigData = this.buildSideConfigData();
         this.machineInfoTab.tick();
         this.statisticsTab.tick();
         this.sideConfigTab.tick();
@@ -125,6 +149,16 @@ public class CoalGeneratorScreen extends AbstractContainerScreen<CoalGeneratorMe
     public void render(@NonNull GuiGraphics graphics, int mouseX, int mouseY, float partialTick)
     {
         super.render(graphics, mouseX, mouseY, partialTick);
+
+        this.sideConfigTab.renderDropdownOverlay(
+            graphics,
+            mouseX,
+            mouseY,
+            this.getRightTabsX(),
+            this.getRightTabsY(),
+            this.height,
+            this.sideConfigData
+        );
 
         this.renderTooltip(graphics, mouseX, mouseY);
 
@@ -143,15 +177,6 @@ public class CoalGeneratorScreen extends AbstractContainerScreen<CoalGeneratorMe
             statisticsTabY,
             tooltip
         );
-
-//        this.sideConfigTab.renderTooltip(
-//            graphics,
-//            mouseX,
-//            mouseY,
-//            this.getRightTabsX(),
-//            this.getRightTabsY(),
-//            this.menu.getEnergySideConfiguration()
-//        );
 
         int redstoneTabY = this.rightTabs.getTabY(this.redstoneControlTab, this.getRightTabsY());
 
@@ -172,6 +197,17 @@ public class CoalGeneratorScreen extends AbstractContainerScreen<CoalGeneratorMe
     @Override
     public boolean mouseClicked(@NonNull MouseButtonEvent event, boolean doubled)
     {
+        if (this.sideConfigTab.handleDropdownClick(
+            event,
+            this.getRightTabsX(),
+            this.getRightTabsY(),
+            this.height,
+            this.sideConfigData
+        ))
+        {
+            return true;
+        }
+
         boolean isLeftGroupClicked = this.leftTabs.mouseClicked(
             event,
             this.leftPos,
@@ -191,10 +227,6 @@ public class CoalGeneratorScreen extends AbstractContainerScreen<CoalGeneratorMe
             return true;
         }
 
-        if (event.button() != GLFW.GLFW_MOUSE_BUTTON_LEFT) {
-            return super.mouseClicked(event, doubled);
-        }
-
         int machineTabY = this.leftTabs.getTabY(this.machineInfoTab, this.getLeftTabsY());
         boolean isMachineTabInfoScrollClicked = this.machineInfoTab.mouseClicked(
             event.x(),
@@ -209,30 +241,33 @@ public class CoalGeneratorScreen extends AbstractContainerScreen<CoalGeneratorMe
             return true;
         }
 
-//        MachineSide clickedPort = this.sideConfigTab.getClickedPort(
-//            event,
-//            this.getRightTabsX(),
-//            this.getRightTabsY(),
-//            this.menu.getEnergySideConfiguration()
-//        );
-
-//        if (clickedPort != null) {
-//            ClientPacketDistributor.sendToServer(new ToggleCoalGeneratorOutputPayload(clickedPort));
-//            return true;
-//        }
-
-        int redstoneTabY = this.rightTabs.getTabY(this.redstoneControlTab, this.getRightTabsY());
-
-        RedstoneControlMode clickedMode = this.redstoneControlTab.getHoveredMode(
-            event.x(),
-            event.y(),
+        if (this.sideConfigTab.mouseClicked(
+            event,
             this.getRightTabsX(),
-            redstoneTabY
-        );
-
-        if (clickedMode != null) {
-            ClientPacketDistributor.sendToServer(new SetMachineRedstoneModePayload(clickedMode));
+            this.getRightTabsY(),
+            this.sideConfigData
+        ))
+        {
             return true;
+        }
+
+        if (event.button() == GLFW.GLFW_MOUSE_BUTTON_LEFT) {
+            int redstoneTabY = this.rightTabs.getTabY(
+                this.redstoneControlTab,
+                this.getRightTabsY()
+            );
+
+            RedstoneControlMode clickedMode = this.redstoneControlTab.getHoveredMode(
+                event.x(),
+                event.y(),
+                this.getRightTabsX(),
+                redstoneTabY
+            );
+
+            if (clickedMode != null) {
+                ClientPacketDistributor.sendToServer(new SetMachineRedstoneModePayload(clickedMode));
+                return true;
+            }
         }
 
         return super.mouseClicked(event, doubled);
@@ -251,6 +286,10 @@ public class CoalGeneratorScreen extends AbstractContainerScreen<CoalGeneratorMe
             return true;
         }
 
+        if (this.sideConfigTab.mouseDragged(event, dragX, dragY)) {
+            return true;
+        }
+
         return super.mouseDragged(event, dragX, dragY);
     }
 
@@ -262,12 +301,35 @@ public class CoalGeneratorScreen extends AbstractContainerScreen<CoalGeneratorMe
             return true;
         }
 
+        BlockState blockState = this.getPreviewBlockState();
+        Direction facing = blockState.getValue(CoalGeneratorBlock.FACING);
+
+        if (this.sideConfigTab.mouseReleased(
+            event,
+            this.minecraft.getWindow().getGuiScale(),
+            facing
+        ))
+        {
+            return true;
+        }
         return super.mouseReleased(event);
     }
 
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY)
     {
+        if (this.sideConfigTab.mouseScrolled(
+            mouseX,
+            mouseY,
+            scrollY,
+            this.getRightTabsX(),
+            this.getRightTabsY(),
+            this.sideConfigData
+        ))
+        {
+            return true;
+        }
+
         int machineTabY = this.leftTabs.getTabY(this.machineInfoTab, this.getLeftTabsY());
 
         boolean isMachineTabMouseScrolled = this.machineInfoTab.mouseScrolled(
@@ -334,15 +396,15 @@ public class CoalGeneratorScreen extends AbstractContainerScreen<CoalGeneratorMe
             this.createStatisticsData()
         );
 
-//        this.sideConfigTab.render(
-//            graphics,
-//            getRightTabsX(),
-//            getRightTabsY(),
-//            partialTick,
-//            Component.translatable("gui.astralspace.side_config.title"),
-//            this.menu.getEnergySideConfiguration(),
-//            ENERGY_PORT_TEXTURES
-//        );
+        this.sideConfigTab.render(
+            this.getRightTabsX(),
+            this.getRightTabsY(),
+            partialTick,
+            graphics,
+            Component.translatable("gui.astralspace.side_config.title"),
+            this.getPreviewBlockState(),
+            this.sideConfigData
+        );
 
         int redstoneTabY = this.rightTabs.getTabY(this.redstoneControlTab, this.getRightTabsY());
 
@@ -543,12 +605,23 @@ public class CoalGeneratorScreen extends AbstractContainerScreen<CoalGeneratorMe
         this.drawScaledText(graphics, label, textX, textY, scale, color);
     }
 
+    /**
+     * Определяет отображаемый статус генератора
+     * на основании синхронизированных данных меню.
+     *
+     * <p>Блокировка редстоуном и недостаточная
+     * свободная ёмкость энергетического буфера
+     * имеют приоритет над состоянием топливного цикла.</p>
+     *
+     * @return текущий статус генератора
+     */
     private CoalGeneratorGuiStatus getGeneratorStatus() {
         if (this.menu.isRedstoneBlocked()) {
             return CoalGeneratorGuiStatus.REDSTONE_DISABLED;
         }
 
-        if (this.menu.getEnergyStored() >= this.menu.getEnergyCapacity()) {
+        int freeSpace = this.menu.getEnergyCapacity() - this.menu.getEnergyStored();
+        if (freeSpace < CoalGeneratorBlockEntity.ENERGY_GENERATION_PER_TICK) {
             return CoalGeneratorGuiStatus.BUFFER_FULL;
         }
 
@@ -641,6 +714,60 @@ public class CoalGeneratorScreen extends AbstractContainerScreen<CoalGeneratorMe
                 false
             )
         );
+    }
+
+    /**
+     * Формирует снимок конфигурации ресурсных
+     * портов генератора на основании данных меню.
+     *
+     * <p>Включает доступные энергетические и
+     * предметные порты каждой логической стороны,
+     * в том числе отключённые порты.</p>
+     *
+     * @return данные для вкладки настройки сторон
+     */
+    private @NonNull GuiSideConfigData buildSideConfigData() {
+        Map<MachineSide, List<GuiPortEntry>> data = new HashMap<>();
+
+        for (MachineSide side : MachineSide.values()) {
+            List<GuiPortEntry> entries = new ArrayList<>();
+
+            EnergyPortMode energyMode = this.menu.getEnergyPortMode(side);
+            if (energyMode != null) {
+                String currentModeId = energyMode.name().toLowerCase(Locale.ROOT);
+
+                entries.add(new GuiPortEntry(
+                    VisualPortType.ENERGY,
+                    currentModeId,
+                    ENERGY_MODE_OPTIONS
+                ));
+            }
+
+            ItemPortMode itemMode = this.menu.getItemPortMode(side);
+            if (itemMode != null) {
+                String currentModeId = itemMode.name().toLowerCase(Locale.ROOT);
+                entries.add(new GuiPortEntry(
+                    VisualPortType.ITEM,
+                    currentModeId,
+                    ITEM_MODE_OPTIONS
+                ));
+            }
+
+            data.put(side, entries);
+        }
+
+        return new GuiSideConfigData(data);
+    }
+
+    /**
+     * Возвращает исходное состояние блока
+     * для отображения генератора
+     * во вкладке настройки сторон.
+     *
+     * @return состояние блока для превью
+     */
+    private @NonNull BlockState getPreviewBlockState() {
+        return EnergyBlocks.COAL_GENERATOR.get().defaultBlockState();
     }
 
     private int getRightTabsX() {
