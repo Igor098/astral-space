@@ -212,6 +212,16 @@ public class LavaGeneratorMenu extends AbstractContainerMenu implements Redstone
         return modes[value];
     }
 
+    /**
+     * Выполняет действие над актуальной блок-сущностью
+     * лавового генератора, связанного с меню.
+     *
+     * <p>Если соответствующая блок-сущность отсутствует,
+     * действие не выполняется.</p>
+     *
+     * @param action выполняемое действие
+     * @throws NullPointerException если action равен null
+     */
     private void withGenerator(Consumer<LavaGeneratorBlockEntity> action) {
         Objects.requireNonNull(action, "action cannot be null");
 
