@@ -190,10 +190,6 @@ public class CoalGeneratorMenu extends AbstractContainerMenu implements Redstone
         return MachinePortDataCodec.decodeItem(code);
     }
 
-//    public int getEnergyOutputMask() {
-//        return this.data.get(CoalGeneratorBlockEntity.DATA_OUTPUT_MASK);
-//    }
-
     public boolean isRedstoneBlocked() {
         int blocked = this.data.get(CoalGeneratorBlockEntity.DATA_REDSTONE_BLOCKED);
         return blocked == 1;
@@ -212,12 +208,6 @@ public class CoalGeneratorMenu extends AbstractContainerMenu implements Redstone
 
         return RedstoneControlMode.IGNORE;
     }
-
-//    public SideConfiguration getEnergySideConfiguration() {
-//        int mask = this.getEnergyOutputMask();
-//
-//        return CoalGeneratorEnergyOutputMapper.fromMask(mask);
-//    }
 
     /**
      * Выполняет действие над актуальной блок-сущностью
