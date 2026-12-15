@@ -9,6 +9,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ClientGamePacketListener;
 import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
+import net.minecraft.world.Containers;
 import net.minecraft.world.MenuProvider;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
@@ -24,6 +25,7 @@ import net.minecraft.world.level.storage.ValueOutput;
 import net.neoforged.neoforge.model.data.ModelData;
 import net.neoforged.neoforge.transfer.ResourceHandler;
 import net.neoforged.neoforge.transfer.item.ItemResource;
+import net.neoforged.neoforge.transfer.item.ItemUtil;
 import net.neoforged.neoforge.transfer.transaction.TransactionContext;
 import org.jetbrains.annotations.Unmodifiable;
 import org.jspecify.annotations.NonNull;
@@ -356,10 +358,7 @@ public class CoalGeneratorBlockEntity extends AbstractGeneratorBlockEntity imple
         return ModelData.builder().with(
             MachineModelProperties.VISUAL_VARIANTS,
             this.createVisualVariantsSnapshot()
-        ).with(
-            MachineModelProperties.VISUAL_PORTS,
-            this.createVisualPortsSnapshot()
-        ).build();
+        ).with(MachineModelProperties.VISUAL_PORTS, this.createVisualPortsSnapshot()).build();
     }
 
     /**
@@ -449,6 +448,42 @@ public class CoalGeneratorBlockEntity extends AbstractGeneratorBlockEntity imple
             this.itemParticipant.getStorage(),
             ContainerLevelAccess.create(this.level, this.worldPosition),
             this.data
+        );
+    }
+
+    /**
+     * Выбрасывает содержимое топливного слота
+     * при удалении блока генератора.
+     *
+     * <p>Операция выполняется на серверной стороне
+     * независимо от конфигурации предметных портов.</p>
+     *
+     * <p>Уже оплаченное топливо производственного
+     * цикла не восстанавливается.</p>
+     */
+    @Override
+    public void preRemoveSideEffects(@NonNull BlockPos pos, @NonNull BlockState state)
+    {
+        super.preRemoveSideEffects(pos, state);
+
+        if (!this.hasServerContext()) {
+            return;
+        }
+
+        MachineItemStorage storage = this.itemParticipant.getStorage();
+        ItemStack stack = ItemUtil.getStack(storage, FUEL_SLOT);
+        if (stack.isEmpty()) {
+            return;
+        }
+
+        storage.set(FUEL_SLOT, ItemResource.EMPTY, 0);
+
+        Containers.dropItemStack(
+            this.requireServerLevel(),
+            pos.getX(),
+            pos.getY(),
+            pos.getZ(),
+            stack
         );
     }
 
@@ -605,6 +640,7 @@ public class CoalGeneratorBlockEntity extends AbstractGeneratorBlockEntity imple
     )
     {
         this.notifyVisualStateChanged();
+        this.notifyPortConfigurationChanged();
     }
 
     /**
@@ -881,6 +917,7 @@ public class CoalGeneratorBlockEntity extends AbstractGeneratorBlockEntity imple
     )
     {
         this.notifyVisualStateChanged();
+        this.notifyPortConfigurationChanged();
     }
 
     /**
@@ -899,5 +936,26 @@ public class CoalGeneratorBlockEntity extends AbstractGeneratorBlockEntity imple
                 Block.UPDATE_CLIENTS
             );
         }
+    }
+
+    /**
+     * Уведомляет клиентов и соседние блоки
+     * о фактическом изменении конфигурации
+     * ресурсного порта генератора.
+     *
+     * <p>Вызывается после согласования состояния
+     * соответствующей ресурсной подсистемы.</p>
+     */
+    private void notifyPortConfigurationChanged() {
+        if (!this.hasServerContext()) {
+            return;
+        }
+
+        this.notifyVisualStateChanged();
+
+        this.requireServerLevel().updateNeighborsAt(
+            this.getBlockPos(),
+            this.getBlockState().getBlock()
+        );
     }
 }
