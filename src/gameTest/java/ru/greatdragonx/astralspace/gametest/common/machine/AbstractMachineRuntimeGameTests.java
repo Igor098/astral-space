@@ -10,7 +10,6 @@ import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.gametest.framework.TestData;
 import net.minecraft.gametest.framework.TestEnvironmentDefinition;
 import net.minecraft.resources.Identifier;
-import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.EntityBlock;
@@ -22,7 +21,6 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.BooleanProperty;
-import net.minecraft.world.level.redstone.Orientation;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.capabilities.BlockCapabilityCache;
 import net.neoforged.neoforge.capabilities.Capabilities;
@@ -32,7 +30,6 @@ import net.neoforged.neoforge.registries.DeferredBlock;
 import net.neoforged.neoforge.registries.DeferredHolder;
 import net.neoforged.neoforge.registries.DeferredRegister;
 import org.jspecify.annotations.NonNull;
-import org.jspecify.annotations.Nullable;
 import ru.greatdragonx.astralspace.AstralSpace;
 import ru.greatdragonx.astralspace.common.machine.blockentities.AbstractMachineBlockEntity;
 import ru.greatdragonx.astralspace.common.machine.lifecycle.MachineResourceChanges;
@@ -40,6 +37,8 @@ import ru.greatdragonx.astralspace.common.machine.lifecycle.MachineRuntimeContex
 import ru.greatdragonx.astralspace.common.machine.lifecycle.MachineRuntimeParticipant;
 import ru.greatdragonx.astralspace.common.machine.lifecycle.MachineRuntimeState;
 import ru.greatdragonx.astralspace.gametest.AstralSpaceGameTestMod;
+import ru.greatdragonx.astralspace.gametest.support.world.GameTestNeighborObserverBlock;
+import ru.greatdragonx.astralspace.gametest.support.world.GameTestNeighborObserverBlock.NeighborObserver;
 
 import java.lang.ref.Reference;
 import java.util.*;
@@ -74,15 +73,6 @@ public final class AbstractMachineRuntimeGameTests {
     );
     private static final Supplier<BlockEntityType<Machine>> TYPE = TYPES.register("runtime_machine_entity",
         () -> new BlockEntityType<>(Machine::new, false, BLOCK.get())
-    );
-    private static final DeferredBlock<NeighborObserverBlock> OBSERVER_BLOCK = BLOCKS.registerBlock(
-        "runtime_neighbor_observer",
-        NeighborObserverBlock::new,
-        () -> BlockBehaviour.Properties.of().destroyTime(2.0f)
-    );
-    private static final Supplier<BlockEntityType<NeighborObserver>> OBSERVER_TYPE = TYPES.register(
-        "runtime_neighbor_observer_entity",
-        () -> new BlockEntityType<>(NeighborObserver::new, false, OBSERVER_BLOCK.get())
     );
     private static final DeferredRegister<Consumer<GameTestHelper>> TEST_FUNCTIONS =
         DeferredRegister.create(BuiltInRegistries.TEST_FUNCTION, AstralSpace.MOD_ID);
@@ -207,41 +197,6 @@ public final class AbstractMachineRuntimeGameTests {
         {
             return new Machine(pos, state, 3);
         }
-    }
-
-    private static final class NeighborObserverBlock extends Block implements EntityBlock {
-        NeighborObserverBlock(Properties properties) {super(properties);}
-
-        @Override
-        public @NonNull BlockEntity newBlockEntity(@NonNull BlockPos pos, @NonNull BlockState state) {
-            return new NeighborObserver(pos, state);
-        }
-
-        @Override
-        protected void neighborChanged(
-            @NonNull BlockState state,
-            @NonNull Level level,
-            @NonNull BlockPos pos,
-            @NonNull Block neighborBlock,
-            @Nullable Orientation orientation,
-            boolean movedByPiston
-        )
-        {
-            if (neighborBlock != Blocks.STONE && neighborBlock != Blocks.DIRT) return;
-            if (level.getBlockEntity(pos) instanceof NeighborObserver observer) {
-                observer.action.accept(neighborBlock);
-            }
-        }
-    }
-
-    private static final class NeighborObserver extends BlockEntity {
-        Consumer<Block> action = source -> {};
-
-        NeighborObserver(BlockPos pos, BlockState state) {
-            super(OBSERVER_TYPE.get(), pos, state);
-        }
-
-        void disarm() {action = source -> {};}
     }
 
     private static final class Machine extends AbstractMachineBlockEntity {
@@ -1076,13 +1031,13 @@ public final class AbstractMachineRuntimeGameTests {
     private static void neighborOnLoad(GameTestHelper h) {
         NeighborObserver observer = prepareObserver(h);
         List<Boolean> openStates = new ArrayList<>();
-        observer.action = source -> {
+        observe(observer, source -> {
             if (source != Blocks.STONE) return;
             BlockEntity entity = h.getLevel().getBlockEntity(at(h, POS));
             openStates.add(entity instanceof Machine g && g.ready() &&
                 g.context().ownerPresent().getAsBoolean() &&
                 g.events.equals(List.of("open0", "open1", "open2")));
-        };
+        });
         h.setBlock(POS, BLOCK.get().defaultBlockState().setValue(MARKER, true));
         h.runAfterDelay(2, () -> {
             observer.disarm();
@@ -1098,10 +1053,10 @@ public final class AbstractMachineRuntimeGameTests {
             BlockPos a = at(h, P1), b = at(h, P3);
             listen(h, g, a, () -> g.events.add("capA"));
             listen(h, g, b, () -> g.events.add("capB"));
-            observer.action = source -> {
+            observe(observer, source -> {
                 opened(g);
                 g.events.add(source == Blocks.STONE ? "neighborA" : "neighborB");
-            };
+            });
             MachineResourceChanges changes = new MachineResourceChanges();
             changes.addCapabilityChange(a);
             changes.addCapabilityChange(b);
@@ -1117,7 +1072,7 @@ public final class AbstractMachineRuntimeGameTests {
             BlockPos a = at(h, P1), b = at(h, P3);
             listen(h, g, a, () -> g.events.add("capA"));
             listen(h, g, b, () -> g.events.add("capB"));
-            observer.action = source -> g.events.add(source == Blocks.STONE ? "neighborA" : "neighborB");
+            observe(observer, source -> g.events.add(source == Blocks.STONE ? "neighborA" : "neighborB"));
             MachineResourceChanges changes = new MachineResourceChanges();
             changes.addCapabilityChange(a);
             publish(g, changes);
@@ -1139,7 +1094,7 @@ public final class AbstractMachineRuntimeGameTests {
             BlockPos a = at(h, P1), b = at(h, P3);
             listen(h, g, a, () -> g.events.add("capA"));
             listen(h, g, b, () -> g.events.add("capB"));
-            observer.action = source -> g.events.add(source == Blocks.STONE ? "neighborA" : "neighborB");
+            observe(observer, source -> g.events.add(source == Blocks.STONE ? "neighborA" : "neighborB"));
             g.participants.get(0).rotating = (old, now, out) -> {
                 BlockPos.MutableBlockPos mutable = a.mutable();
                 out.addNeighborChange(mutable);
@@ -1171,13 +1126,13 @@ public final class AbstractMachineRuntimeGameTests {
                 out.addNeighborChange(a);
                 out.addNeighborChange(b);
             };
-            observer.action = source -> {
+            observe(observer, source -> {
                 opened(g);
                 same(Direction.EAST, g.facing(), "Facing visible to neighbor");
                 // A no-op lifecycle call is permitted only after releasing the guard.
                 g.onLoad();
                 g.events.add(source == Blocks.STONE ? "old" : "new");
-            };
+            });
             h.setBlock(POS, g.getBlockState().setValue(BlockStateProperties.HORIZONTAL_FACING, Direction.EAST));
             same(g, h.getBlockEntity(POS, Machine.class), "Rotation replaced owner");
             events(g, "rotate0", "rotate1", "rotate2", "old", "new");
@@ -1188,7 +1143,7 @@ public final class AbstractMachineRuntimeGameTests {
         withObserver(h, (g, observer) -> {
             BlockPos a = at(h, P1);
             listen(h, g, a, () -> g.events.add("capA"));
-            observer.action = source -> g.events.add("neighbor");
+            observe(observer, source -> g.events.add("neighbor"));
             g.participants.get(0).opening = out -> addBoth(out, a);
             g.participants.get(0).rotating = (old, now, out) -> addBoth(out, a);
             g.onLoad();
@@ -1204,7 +1159,7 @@ public final class AbstractMachineRuntimeGameTests {
         withObserver(h, (g, observer) -> {
             BlockPos a = at(h, P1);
             listen(h, g, a, () -> { closed(g); g.events.add("capA"); });
-            observer.action = source -> g.events.add("neighbor");
+            observe(observer, source -> g.events.add("neighbor"));
             g.participants.get(2).closing = out -> addBoth(out, a);
             g.onChunkUnloaded();
             closed(g);
@@ -1226,7 +1181,7 @@ public final class AbstractMachineRuntimeGameTests {
             BlockPos a = at(h, P1), b = at(h, P3);
             listen(h, g, a, () -> { closed(g); g.events.add("capA"); });
             listen(h, g, b, () -> { closed(g); g.events.add("capB"); });
-            observer.action = source -> g.events.add("neighbor");
+            observe(observer, source -> g.events.add("neighbor"));
             RuntimeException rotation = failure("rotation");
             g.participants.get(0).rotating = (old, now, out) -> {
                 addBoth(out, a);
@@ -1258,7 +1213,7 @@ public final class AbstractMachineRuntimeGameTests {
                 if (g.ready()) throw first;
             });
             listen(h, g, b, () -> g.events.add("capB"));
-            observer.action = source -> g.events.add("neighbor");
+            observe(observer, source -> g.events.add("neighbor"));
             MachineResourceChanges changes = new MachineResourceChanges();
             addBoth(changes, a);
             addBoth(changes, b);
@@ -1278,14 +1233,14 @@ public final class AbstractMachineRuntimeGameTests {
         withObserver(h, (g, observer) -> {
             BlockPos a = at(h, P1), b = at(h, P3);
             RuntimeException first = failure("neighbor failure");
-            observer.action = source -> {
+            observe(observer, source -> {
                 opened(g);
                 if (source == Blocks.STONE) {
                     g.events.add("neighborA");
                     throw first;
                 }
                 g.events.add("neighborB");
-            };
+            });
             g.onChunkUnloaded();
             closed(g);
             g.events.clear();
@@ -1316,14 +1271,14 @@ public final class AbstractMachineRuntimeGameTests {
     private static void stopNeighborsAfterOwnerRemoval(GameTestHelper h) {
         withObserver(h, (g, observer) -> {
             BlockPos a = at(h, P1), b = at(h, P3);
-            observer.action = source -> {
+            observe(observer, source -> {
                 if (source == Blocks.STONE) {
                     g.events.add("neighborA");
                     h.setBlock(POS, Blocks.AIR.defaultBlockState());
                 } else {
                     g.events.add("neighborB");
                 }
-            };
+            });
             MachineResourceChanges changes = new MachineResourceChanges();
             changes.addNeighborChange(a);
             changes.addNeighborChange(b);
@@ -1362,8 +1317,15 @@ public final class AbstractMachineRuntimeGameTests {
     private static NeighborObserver prepareObserver(GameTestHelper h) {
         h.setBlock(P1, Blocks.STONE.defaultBlockState());
         h.setBlock(P3, Blocks.DIRT.defaultBlockState());
-        h.setBlock(P2, OBSERVER_BLOCK.get().defaultBlockState());
-        return h.getBlockEntity(P2, NeighborObserver.class);
+        return GameTestNeighborObserverBlock.place(h, P2);
+    }
+
+    private static void observe(NeighborObserver observer, Consumer<Block> action) {
+        observer.observe(source -> {
+            if (source == Blocks.STONE || source == Blocks.DIRT) {
+                action.accept(source);
+            }
+        });
     }
 
     private static void withObserver(GameTestHelper h, BiConsumer<Machine, NeighborObserver> body) {

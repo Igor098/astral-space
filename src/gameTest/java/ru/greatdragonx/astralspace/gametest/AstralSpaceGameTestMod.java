@@ -9,6 +9,7 @@ import ru.greatdragonx.astralspace.gametest.common.machine.AbstractMachineRuntim
 import ru.greatdragonx.astralspace.gametest.modules.energy.coal.CoalGameTestRegistration;
 import ru.greatdragonx.astralspace.gametest.modules.energy.lava.LavaGameTestRegistration;
 import ru.greatdragonx.astralspace.gametest.support.energy.GameTestEnergySink;
+import ru.greatdragonx.astralspace.gametest.support.world.GameTestNeighborObserverBlock;
 
 /**
  * Registers GameTest-only content and test functions.
@@ -20,6 +21,7 @@ public final class AstralSpaceGameTestMod {
     public AstralSpaceGameTestMod(IEventBus modEventBus) {
         modEventBus.addListener(GameTestEnergySink::registerCapabilities);
 
+        GameTestNeighborObserverBlock.register(modEventBus);
         AbstractMachineRuntimeGameTests.register(modEventBus);
         AbstractEnergyMachineIntegrationGameTests.register(modEventBus);
         EnergyItemIntegrationGameTests.register(modEventBus);

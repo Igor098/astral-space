@@ -21,5 +21,8 @@ public final class CoalGameTestRegistration {
 
         CoalGeneratorMenuGameTests.TEST_FUNCTIONS.register(modEventBus);
         modEventBus.addListener(CoalGeneratorMenuGameTests::registerGameTests);
+
+        CoalGeneratorResourceChangesGameTests.TEST_FUNCTIONS.register(modEventBus);
+        modEventBus.addListener(CoalGeneratorResourceChangesGameTests::registerGameTests);
     }
 }
