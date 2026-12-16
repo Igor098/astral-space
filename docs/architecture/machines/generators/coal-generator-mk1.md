@@ -36,10 +36,22 @@ new GeneratorEnergySpec(40_000L, 80, 40)
 
 - FE: CONFIGURABLE, для каждого из пяти портов допустимы только OUTPUT/DISABLED.
 - Item: CONFIGURABLE, для каждого из пяти портов допустимы только INPUT/SERVICE/DISABLED; OUTPUT отсутствует в допустимом наборе Coal.
-- Все пять предметных портов маршрутизируются к одному топливному слоту: INPUT — вставка, SERVICE — извлечение только неиспользованного топлива. Уже оплаченный цикл не возвращается в инвентарь.
+- Все пять предметных портов маршрутизируются к одному топливному слоту: inputSlots и serviceSlots содержат его ID, outputSlots пуст. INPUT — вставка, SERVICE — извлечение только неиспользованного топлива. Маршруты сохраняются и у портов с начальным режимом DISABLED; внешний size() = 1. Уже оплаченный цикл не возвращается в инвентарь.
 - Ручная загрузка/выгрузка в GUI независима от настроек внешних портов, но соблюдает фильтр топлива и правила слота.
 
 Предметная интеграция этапа 10 — только пассивная стандартная NeoForge Item capability. Собственные трубы, активный импорт/экспорт, Item Round Robin, сети и сложные рецепты не добавляются. Общая предметная архитектура — [item-system.md](../resources/item/item-system.md#целевая-архитектура-предметной-подсистемы). [Хранилище](../resources/item/item-storage-system.md), [маршрутизация](../resources/item/item-port-system.md#itemportroute), [логический обработчик](../resources/item/item-port-system.md#itemporthandler) (для Coal один стабильный внешний слот на порт), [физический обработчик](../resources/item/item-port-system.md#itemendpointhandler), [топология](../resources/item/item-port-system.md#itemportpoint-и-itemporttopology) и [Item-runtime](../resources/item/item-port-system.md#сборка-владельца-и-item-runtime) реализованы. CoalGeneratorBlockEntity владеет самостоятельным ItemRuntimeParticipant, который собирает хранилище, правила, маршруты и физические привязки; общий WorldPortPoint и MachineRuntimeContext, независимые ресурсные топологии и настройки. Пять Item-портов CONFIGURABLE поддерживают DISABLED, логические обработчики постоянны, физические привязки ленивы. ItemRuntimeParticipant регистрируется после сборки зависимостей и не публикует инвалидацию самостоятельно. Общий Item NBT реализован; конкретная топливная, NBT и клиентская интеграция Coal остаются целевыми.
+
+Регистрация Item capability для конкретного типа BE:
+
+```java
+event.registerBlockEntity(
+    Capabilities.Item.BLOCK,
+    EnergyBlockEntities.COAL_GENERATOR_BLOCK_ENTITY.get(),
+    CoalGeneratorBlockEntity::getItemHandlerForSide
+);
+```
+
+Методы чтения и изменения режима и выдачи Item-handler делегируют ItemRuntimeParticipant.
 
 ## Топливный слот и источник процесса
 
