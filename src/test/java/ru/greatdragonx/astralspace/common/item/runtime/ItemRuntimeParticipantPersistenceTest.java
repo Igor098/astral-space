@@ -21,6 +21,7 @@ import ru.greatdragonx.astralspace.common.item.storage.ItemSlotDefinition;
 import ru.greatdragonx.astralspace.common.item.storage.ItemSlotId;
 import ru.greatdragonx.astralspace.common.item.storage.ItemSlotRole;
 import ru.greatdragonx.astralspace.common.item.storage.MachineItemStorage;
+import ru.greatdragonx.astralspace.common.machine.lifecycle.MachineResourceChanges;
 import ru.greatdragonx.astralspace.common.machine.lifecycle.MachineRuntimeContext;
 
 import java.util.*;
@@ -556,7 +557,7 @@ class ItemRuntimeParticipantPersistenceTest {
             }, () -> {
                 contextReads++;
                 return NORTH;
-            }, () -> events.add("dirty"), positions -> events.add("invalidate")
+            }, () -> events.add("dirty"), changes -> events.add("publish")
             );
             participant = new ItemRuntimeParticipant(
                 context, List.of(
@@ -597,13 +598,23 @@ class ItemRuntimeParticipantPersistenceTest {
 
         void open() {
             runtimeOpen = false;
-            participant.open(lifecyclePositions::add);
+            MachineResourceChanges changes = new MachineResourceChanges();
+            participant.open(changes);
+            recordLifecycleChanges(changes);
             runtimeOpen = true;
         }
 
         void close() {
             runtimeOpen = false;
-            participant.close(lifecyclePositions::add);
+            MachineResourceChanges changes = new MachineResourceChanges();
+            participant.close(changes);
+            recordLifecycleChanges(changes);
+        }
+
+        void recordLifecycleChanges(MachineResourceChanges changes) {
+            List<BlockPos> positions = List.copyOf(changes.getCapabilityChanges());
+            assertEquals(positions, List.copyOf(changes.getNeighborChanges()));
+            lifecyclePositions.addAll(positions);
         }
 
         void clearObservations() {

@@ -4,7 +4,6 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import org.junit.jupiter.api.Test;
 
-import java.util.Set;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
@@ -22,7 +21,7 @@ class MachineRuntimeContextTest {
         Supplier<Direction> facing = () -> Direction.NORTH;
         Runnable markDirty = () -> {
         };
-        Consumer<Set<BlockPos>> capabilityInvalidator = positions -> {
+        Consumer<MachineResourceChanges> resourceChangesPublisher = changes -> {
         };
 
         assertAll(
@@ -34,7 +33,7 @@ class MachineRuntimeContextTest {
                     origin,
                     facing,
                     markDirty,
-                    capabilityInvalidator
+                    resourceChangesPublisher
                 )
             ), () -> assertThrows(
                 NullPointerException.class, () -> new MachineRuntimeContext(
@@ -44,7 +43,7 @@ class MachineRuntimeContextTest {
                     origin,
                     facing,
                     markDirty,
-                    capabilityInvalidator
+                    resourceChangesPublisher
                 )
             ), () -> assertThrows(
                 NullPointerException.class, () -> new MachineRuntimeContext(
@@ -54,7 +53,7 @@ class MachineRuntimeContextTest {
                     origin,
                     facing,
                     markDirty,
-                    capabilityInvalidator
+                    resourceChangesPublisher
                 )
             ), () -> assertThrows(
                 NullPointerException.class, () -> new MachineRuntimeContext(
@@ -64,7 +63,7 @@ class MachineRuntimeContextTest {
                     null,
                     facing,
                     markDirty,
-                    capabilityInvalidator
+                    resourceChangesPublisher
                 )
             ), () -> assertThrows(
                 NullPointerException.class, () -> new MachineRuntimeContext(
@@ -74,7 +73,7 @@ class MachineRuntimeContextTest {
                     origin,
                     null,
                     markDirty,
-                    capabilityInvalidator
+                    resourceChangesPublisher
                 )
             ), () -> assertThrows(
                 NullPointerException.class, () -> new MachineRuntimeContext(
@@ -84,7 +83,7 @@ class MachineRuntimeContextTest {
                     origin,
                     facing,
                     null,
-                    capabilityInvalidator
+                    resourceChangesPublisher
                 )
             ), () -> assertThrows(
                 NullPointerException.class,
@@ -110,8 +109,8 @@ class MachineRuntimeContextTest {
         Supplier<BlockPos> origin = () -> fail("Unexpected origin invocation");
         Supplier<Direction> facing = () -> fail("Unexpected facing invocation");
         Runnable markDirty = () -> fail("Unexpected markDirty invocation");
-        Consumer<Set<BlockPos>> capabilityInvalidator = positions -> fail(
-            "Unexpected capabilityInvalidator invocation");
+        Consumer<MachineResourceChanges> resourceChangesPublisher = changes -> fail(
+            "Unexpected resourceChangesPublisher invocation");
 
         MachineRuntimeContext context = new MachineRuntimeContext(
             serverContext,
@@ -120,7 +119,7 @@ class MachineRuntimeContextTest {
             origin,
             facing,
             markDirty,
-            capabilityInvalidator
+            resourceChangesPublisher
         );
 
         assertAll(
@@ -130,7 +129,7 @@ class MachineRuntimeContextTest {
             () -> assertSame(origin, context.origin()),
             () -> assertSame(facing, context.facing()),
             () -> assertSame(markDirty, context.markDirty()),
-            () -> assertSame(capabilityInvalidator, context.capabilityInvalidator())
+            () -> assertSame(resourceChangesPublisher, context.resourceChangesPublisher())
         );
     }
 }

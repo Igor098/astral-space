@@ -18,6 +18,7 @@ import org.junit.jupiter.api.Test;
 import ru.greatdragonx.astralspace.common.energy.component.EnergyComponent;
 import ru.greatdragonx.astralspace.common.energy.port.*;
 import ru.greatdragonx.astralspace.common.machine.WorldPortPoint;
+import ru.greatdragonx.astralspace.common.machine.lifecycle.MachineResourceChanges;
 import ru.greatdragonx.astralspace.common.machine.lifecycle.MachineRuntimeContext;
 
 import java.util.*;
@@ -273,7 +274,7 @@ class EnergyRuntimeParticipantTest {
         Fixture f = new Fixture();
         f.bind();
         f.participant.validateRuntimeDependencies();
-        f.participant.open(f.lifecyclePositions::add);
+        f.prepare();
 
         assertEquals(List.of(List.of(BACK)), f.transferSnapshots);
         assertEquals(List.of(BACK_POS, ORIGIN), f.lifecyclePositions);
@@ -364,8 +365,9 @@ class EnergyRuntimeParticipantTest {
 
         assertTrue(f.participant.changePortMode(BACK, INPUT));
         assertSame(handler, f.handler(BACK));
-        assertEquals(List.of("dirty", "sync", "configuration:" + BACK.value()), f.events);
+        assertEquals(List.of("dirty", "sync", "neighbors", "configuration:" + BACK.value()), f.events);
         assertTrue(f.invalidations.isEmpty());
+        assertEquals(List.of(List.of(BACK_POS)), f.neighborChanges);
         try (Transaction tx = Transaction.openRoot()) {
             assertEquals(100, handler.insert(100, tx));
             assertEquals(0, handler.extract(100, tx));
@@ -374,8 +376,9 @@ class EnergyRuntimeParticipantTest {
         f.clearEvents();
         assertTrue(f.participant.changePortMode(BACK, OUTPUT));
         assertSame(handler, f.handler(BACK));
-        assertEquals(List.of("dirty", "sync", "configuration:" + BACK.value()), f.events);
+        assertEquals(List.of("dirty", "sync", "neighbors", "configuration:" + BACK.value()), f.events);
         assertTrue(f.invalidations.isEmpty());
+        assertEquals(List.of(List.of(BACK_POS)), f.neighborChanges);
         try (Transaction tx = Transaction.openRoot()) {
             assertEquals(0, handler.insert(100, tx));
             assertEquals(100, handler.extract(100, tx));
@@ -392,8 +395,9 @@ class EnergyRuntimeParticipantTest {
         assertTrue(f.participant.changePortMode(BACK, DISABLED));
         assertNull(f.handler(BACK));
         assertEquals(List.of(List.of(BACK_POS)), f.invalidations);
+        assertEquals(f.invalidations, f.neighborChanges);
         assertEquals(
-            List.of("dirty", "sync", "invalidate", "configuration:" + BACK.value()),
+            List.of("dirty", "sync", "invalidate", "neighbors", "configuration:" + BACK.value()),
             f.events
         );
         assertEquals(500L, handler.getAmountAsLong());
@@ -407,6 +411,7 @@ class EnergyRuntimeParticipantTest {
         assertTrue(f.participant.changePortMode(BACK, OUTPUT));
         assertSame(handler, f.handler(BACK));
         assertEquals(List.of(List.of(BACK_POS)), f.invalidations);
+        assertEquals(f.invalidations, f.neighborChanges);
         assertTrue(f.participant.getPortPolicy().allowsExtract(BACK));
     }
 
@@ -425,6 +430,7 @@ class EnergyRuntimeParticipantTest {
 
         assertTrue(f.participant.changePortMode(BACK, OUTPUT));
         assertEquals(List.of(List.of(BACK_POS)), f.invalidations);
+        assertEquals(f.invalidations, f.neighborChanges);
         assertNotNull(f.handler(BACK));
     }
 
@@ -440,6 +446,7 @@ class EnergyRuntimeParticipantTest {
         assertThrows(NullPointerException.class, () -> f.participant.changePortMode(BACK, null));
         assertTrue(f.events.isEmpty());
         assertTrue(f.invalidations.isEmpty());
+        assertTrue(f.neighborChanges.isEmpty());
         assertTrue(f.transferSnapshots.isEmpty());
     }
 
@@ -456,7 +463,8 @@ class EnergyRuntimeParticipantTest {
         assertEquals(500L, handler.getAmountAsLong());
         assertEquals(CAPACITY, handler.getCapacityAsLong());
         assertEquals(List.of(List.of(BACK_POS)), f.invalidations);
-        assertEquals(List.of("sync", "invalidate"), f.events);
+        assertEquals(f.invalidations, f.neighborChanges);
+        assertEquals(List.of("sync", "invalidate", "neighbors"), f.events);
         try (Transaction tx = Transaction.openRoot()) {
             assertEquals(0, handler.extract(100, tx));
         }
@@ -466,6 +474,7 @@ class EnergyRuntimeParticipantTest {
         f.participant.onPortAvailabilityChanged();
         assertSame(handler, f.handler(BACK));
         assertEquals(List.of(List.of(BACK_POS)), f.invalidations);
+        assertEquals(f.invalidations, f.neighborChanges);
     }
 
     @Test
@@ -480,6 +489,7 @@ class EnergyRuntimeParticipantTest {
         assertNull(f.handler(BACK));
         assertNull(f.handler(TOP));
         assertEquals(List.of(List.of(BACK_POS, ORIGIN)), f.invalidations);
+        assertEquals(f.invalidations, f.neighborChanges);
         assertEquals(List.of(List.of()), f.transferSnapshots);
 
         f.clearEvents();
@@ -488,6 +498,7 @@ class EnergyRuntimeParticipantTest {
         assertSame(back, f.handler(BACK));
         assertSame(top, f.handler(TOP));
         assertEquals(List.of(List.of(BACK_POS, ORIGIN)), f.invalidations);
+        assertEquals(f.invalidations, f.neighborChanges);
     }
 
     @Test
@@ -518,6 +529,7 @@ class EnergyRuntimeParticipantTest {
 
         f.participant.onPortEndpointChanged(BACK);
         assertEquals(List.of(List.of(BACK_POS)), f.invalidations);
+        assertTrue(f.neighborChanges.isEmpty());
         assertEquals(List.of("sync", "invalidate"), f.events);
         assertInvalid(old);
         assertNotSame(old, f.handler(BACK));
@@ -531,6 +543,7 @@ class EnergyRuntimeParticipantTest {
         f.clearEvents();
         f.participant.onPortEndpointChanged(BACK);
         assertEquals(List.of(List.of(BACK_POS)), f.invalidations);
+        assertTrue(f.neighborChanges.isEmpty());
         assertNotNull(f.handler(BACK));
     }
 
@@ -621,6 +634,7 @@ class EnergyRuntimeParticipantTest {
         f.structureReady = false;
         f.participant.onPortAvailabilityChanged();
         assertEquals(List.of(List.of(ORIGIN)), f.invalidations);
+        assertEquals(f.invalidations, f.neighborChanges);
     }
 
     @Test
@@ -683,7 +697,7 @@ class EnergyRuntimeParticipantTest {
             failure,
             assertThrows(
                 IllegalStateException.class,
-                () -> f.participant.open(f.lifecyclePositions::add)
+                () -> f.prepare()
             )
         );
         assertTrue(f.participant.getPortPolicy().allowsExtract(BACK));
@@ -697,31 +711,28 @@ class EnergyRuntimeParticipantTest {
     }
 
     @Test
-    void shouldContinueCloseAfterCollectorFailureAndSuppressTransferFailure() {
+    void shouldCollectAllCloseChangesAndRevokeBindingsEvenWhenTransferSyncFails() {
         Fixture f = opened();
-        EnergyHandler old = f.handler(BACK);
+        EnergyHandler oldBack = f.handler(BACK);
+        EnergyHandler oldTop = f.handler(TOP);
         f.clearEvents();
-        RuntimeException primary = new IllegalStateException("collector failed");
-        AssertionError secondary = new AssertionError("transfer sync failed");
-        f.syncFailure = secondary;
+        RuntimeException failure = new IllegalStateException("transfer sync failed");
+        f.syncFailure = failure;
         f.runtimeOpen = false;
+        MachineResourceChanges changes = new MachineResourceChanges();
 
-        assertSame(
-            primary, assertThrows(
-                IllegalStateException.class, () -> f.participant.close(pos -> {
-                    f.lifecyclePositions.add(pos);
-                    if (pos.equals(BACK_POS)) {
-                        throw primary;
-                    }
-                })
-            )
-        );
+        assertSame(failure, assertThrows(
+            IllegalStateException.class, () -> f.participant.close(changes)
+        ));
 
-        assertArrayEquals(new Throwable[]{secondary}, primary.getSuppressed());
-        assertEquals(List.of(BACK_POS, ORIGIN), f.lifecyclePositions);
+        assertEquals(List.of(BACK_POS, ORIGIN), List.copyOf(changes.getCapabilityChanges()));
+        assertEquals(List.of(BACK_POS, ORIGIN), List.copyOf(changes.getNeighborChanges()));
         assertEquals(List.of(List.of()), f.transferSnapshots);
-        assertInvalid(old);
+        assertInvalid(oldBack);
+        assertInvalid(oldTop);
         assertFalse(f.participant.getPortPolicy().allowsExtract(BACK));
+        assertTrue(f.invalidations.isEmpty());
+        assertTrue(f.neighborChanges.isEmpty());
 
         f.syncFailure = null;
         f.clearEvents();
@@ -729,24 +740,29 @@ class EnergyRuntimeParticipantTest {
         assertTrue(f.lifecyclePositions.isEmpty());
         // Direct participant test: the real machine coordinator blocks reopening after failed cleanup.
         f.open();
-        assertInvalid(old);
-        assertNotSame(old, f.handler(BACK));
+        assertInvalid(oldBack);
+        assertInvalid(oldTop);
+        assertNotSame(oldBack, f.handler(BACK));
+        assertNotSame(oldTop, f.handler(TOP));
     }
 
     @Test
-    void shouldAvoidSelfSuppressionWhenCloseStepsThrowSameInstance() {
+    void shouldPropagateTransferErrorAfterClosingAllBindings() {
         Fixture f = opened();
-        RuntimeException failure = new IllegalStateException("shared failure");
+        EnergyHandler old = f.handler(BACK);
+        AssertionError failure = new AssertionError("transfer sync error");
         f.syncFailure = failure;
         f.runtimeOpen = false;
-        assertSame(
-            failure, assertThrows(
-                IllegalStateException.class, () -> f.participant.close(pos -> {
-                    throw failure;
-                })
-            )
-        );
+        MachineResourceChanges changes = new MachineResourceChanges();
+
+        assertSame(failure, assertThrows(
+            AssertionError.class, () -> f.participant.close(changes)
+        ));
+
         assertEquals(0, failure.getSuppressed().length);
+        assertEquals(List.of(BACK_POS, ORIGIN), List.copyOf(changes.getCapabilityChanges()));
+        assertEquals(List.of(BACK_POS, ORIGIN), List.copyOf(changes.getNeighborChanges()));
+        assertInvalid(old);
         assertFalse(f.participant.getPortPolicy().allowsExtract(BACK));
     }
 
@@ -929,6 +945,7 @@ class EnergyRuntimeParticipantTest {
         final List<String> events = new ArrayList<>();
         final List<BlockPos> lifecyclePositions = new ArrayList<>();
         final List<List<BlockPos>> invalidations = new ArrayList<>();
+        final List<List<BlockPos>> neighborChanges = new ArrayList<>();
         final List<List<EnergyPortId>> transferSnapshots = new ArrayList<>();
         final Set<EnergyPortId> unavailable = new HashSet<>();
         final Set<EnergyPortId> absent = new HashSet<>();
@@ -956,11 +973,15 @@ class EnergyRuntimeParticipantTest {
         }, () -> {
             contextReads++;
             return facing;
-        }, () -> events.add("dirty"), positions -> {
-            // The machine-level invalidator treats an empty set as a no-op.
-            if (!positions.isEmpty()) {
-                invalidations.add(List.copyOf(positions));
+        }, () -> events.add("dirty"), changes -> {
+            assertFalse(changes.isEmpty());
+            if (!changes.getCapabilityChanges().isEmpty()) {
+                invalidations.add(List.copyOf(changes.getCapabilityChanges()));
                 events.add("invalidate");
+            }
+            if (!changes.getNeighborChanges().isEmpty()) {
+                neighborChanges.add(List.copyOf(changes.getNeighborChanges()));
+                events.add("neighbors");
             }
         }
         );
@@ -1025,21 +1046,37 @@ class EnergyRuntimeParticipantTest {
         void open() {
             participant.validateRuntimeDependencies();
             runtimeOpen = false;
-            participant.open(lifecyclePositions::add);
+            prepare();
             runtimeOpen = true;
+        }
+
+        void prepare() {
+            MachineResourceChanges changes = new MachineResourceChanges();
+            participant.open(changes);
+            recordLifecycleChanges(changes);
         }
 
         void close() {
             runtimeOpen = false;
-            participant.close(lifecyclePositions::add);
+            MachineResourceChanges changes = new MachineResourceChanges();
+            participant.close(changes);
+            recordLifecycleChanges(changes);
         }
 
         void rotate(Direction newFacing) {
             Direction previousFacing = facing;
             runtimeOpen = false;
             facing = newFacing;
-            participant.onFacingChanged(previousFacing, newFacing, lifecyclePositions::add);
+            MachineResourceChanges changes = new MachineResourceChanges();
+            participant.onFacingChanged(previousFacing, newFacing, changes);
+            recordLifecycleChanges(changes);
             runtimeOpen = true;
+        }
+
+        void recordLifecycleChanges(MachineResourceChanges changes) {
+            List<BlockPos> positions = List.copyOf(changes.getCapabilityChanges());
+            assertEquals(positions, List.copyOf(changes.getNeighborChanges()));
+            lifecyclePositions.addAll(positions);
         }
 
         EnergyHandler handler(EnergyPortId id) {
@@ -1051,6 +1088,7 @@ class EnergyRuntimeParticipantTest {
             events.clear();
             lifecyclePositions.clear();
             invalidations.clear();
+            neighborChanges.clear();
             transferSnapshots.clear();
             operations.calls.clear();
         }

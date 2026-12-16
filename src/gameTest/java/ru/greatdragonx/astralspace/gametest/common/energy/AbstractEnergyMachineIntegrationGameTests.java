@@ -43,6 +43,7 @@ import org.jspecify.annotations.NonNull;
 import ru.greatdragonx.astralspace.AstralSpace;
 import ru.greatdragonx.astralspace.common.energy.blockentities.AbstractEnergyMachineBlockEntity;
 import ru.greatdragonx.astralspace.common.energy.port.*;
+import ru.greatdragonx.astralspace.common.machine.lifecycle.MachineResourceChanges;
 import ru.greatdragonx.astralspace.common.machine.lifecycle.MachineRuntimeContext;
 import ru.greatdragonx.astralspace.common.machine.lifecycle.MachineRuntimeParticipant;
 import ru.greatdragonx.astralspace.common.machine.lifecycle.MachineRuntimeState;
@@ -408,13 +409,13 @@ public final class AbstractEnergyMachineIntegrationGameTests {
             require(endpoint() == null, "Probe endpoint exposed during synchronization");
         }
 
-        private void collect(Consumer<BlockPos> changes) {
-            changes.accept(context.origin().get());
-            if (additionalPosition != null) changes.accept(additionalPosition);
+        private void collect(MachineResourceChanges changes) {
+            changes.addCapabilityChange(context.origin().get());
+            if (additionalPosition != null) changes.addCapabilityChange(additionalPosition);
         }
 
         @Override
-        public void open(@NonNull Consumer<BlockPos> changes) {
+        public void open(@NonNull MachineResourceChanges changes) {
             require(owner.state() == OPENING, "Probe opened outside OPENING");
             require(!prepared && binding == null, "Probe was already prepared");
             require(owner.hasPreparedEnergyPorts(), "FE not prepared before second participant");
@@ -431,7 +432,7 @@ public final class AbstractEnergyMachineIntegrationGameTests {
         }
 
         @Override
-        public void close(@NonNull Consumer<BlockPos> changes) {
+        public void close(@NonNull MachineResourceChanges changes) {
             require(owner.state() == CLOSING, "Probe closed outside CLOSING");
             assertCommonGateClosed();
             // FE is still internally prepared: reverse registration order.
@@ -447,7 +448,7 @@ public final class AbstractEnergyMachineIntegrationGameTests {
         public void onFacingChanged(
             @NonNull Direction previous,
             @NonNull Direction current,
-            @NonNull Consumer<BlockPos> changes
+            @NonNull MachineResourceChanges changes
         )
         {
             require(owner.state() == OPEN && prepared, "Probe not prepared during rotation");

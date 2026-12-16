@@ -32,6 +32,7 @@ import net.neoforged.neoforge.registries.DeferredRegister;
 import org.jspecify.annotations.NonNull;
 import ru.greatdragonx.astralspace.AstralSpace;
 import ru.greatdragonx.astralspace.common.machine.blockentities.AbstractMachineBlockEntity;
+import ru.greatdragonx.astralspace.common.machine.lifecycle.MachineResourceChanges;
 import ru.greatdragonx.astralspace.common.machine.lifecycle.MachineRuntimeContext;
 import ru.greatdragonx.astralspace.common.machine.lifecycle.MachineRuntimeParticipant;
 import ru.greatdragonx.astralspace.common.machine.lifecycle.MachineRuntimeState;
@@ -220,7 +221,11 @@ public final class AbstractMachineRuntimeGameTests {
             ));
         }
 
-        void publish(Set<BlockPos> positions) {context().capabilityInvalidator().accept(positions);}
+        void publish(Set<BlockPos> positions) {
+            MachineResourceChanges changes = new MachineResourceChanges();
+            positions.forEach(changes::addCapabilityChange);
+            context().resourceChangesPublisher().accept(changes);
+        }
 
         @Override
         protected void validateRuntimeDependencies() {
@@ -232,15 +237,15 @@ public final class AbstractMachineRuntimeGameTests {
 
     @FunctionalInterface
     private interface RotateAction {
-        void run(Direction previous, Direction current, Consumer<BlockPos> changes);
+        void run(Direction previous, Direction current, MachineResourceChanges changes);
     }
 
     private static final class Participant implements MachineRuntimeParticipant {
         final Machine owner;
         final String id;
-        Consumer<Consumer<BlockPos>> opening = c -> {
+        Consumer<MachineResourceChanges> opening = c -> {
         };
-        Consumer<Consumer<BlockPos>> closing = c -> {
+        Consumer<MachineResourceChanges> closing = c -> {
         };
         RotateAction rotating = (a, b, c) -> {
         };
@@ -251,14 +256,14 @@ public final class AbstractMachineRuntimeGameTests {
         }
 
         @Override
-        public void open(@NonNull Consumer<BlockPos> changes) {
+        public void open(@NonNull MachineResourceChanges changes) {
             require(owner.state() == OPENING && !owner.ready(), "Open gate/state");
             owner.events.add("open" + id);
             opening.accept(changes);
         }
 
         @Override
-        public void close(@NonNull Consumer<BlockPos> changes) {
+        public void close(@NonNull MachineResourceChanges changes) {
             require(owner.state() == CLOSING && !owner.ready(), "Close gate/state");
             owner.events.add("close" + id);
             closing.accept(changes);
@@ -268,7 +273,7 @@ public final class AbstractMachineRuntimeGameTests {
         public void onFacingChanged(
             @NonNull Direction previous,
             @NonNull Direction current,
-            @NonNull Consumer<BlockPos> changes
+            @NonNull MachineResourceChanges changes
         )
         {
             require(owner.state() == OPEN && !owner.ready(), "Rotation gate/state");
@@ -553,7 +558,7 @@ public final class AbstractMachineRuntimeGameTests {
     // M-R01..06/08: reject synchronous nested operations, including otherwise no-op calls.
     private static void openCloseReentry(GameTestHelper h) {
         Machine g = detached(h);
-        Consumer<Consumer<BlockPos>> probe = c -> {
+        Consumer<MachineResourceChanges> probe = c -> {
             illegal(g::onLoad);
             illegal(g::setRemoved);
             illegal(g::onChunkUnloaded);
@@ -613,17 +618,17 @@ public final class AbstractMachineRuntimeGameTests {
         );
         g.participants.get(0).opening = out -> {
             BlockPos.MutableBlockPos mutable = a.mutable();
-            out.accept(mutable);
-            out.accept(a);
+            out.addCapabilityChange(mutable);
+            out.addCapabilityChange(a);
             mutable.set(b.getX(), b.getY(), b.getZ());
-            out.accept(mutable);
+            out.addCapabilityChange(mutable);
             mutable.set(c.getX(), c.getY(), c.getZ());
         };
         g.participants.get(1).opening = out -> {
-            out.accept(b);
-            out.accept(c);
+            out.addCapabilityChange(b);
+            out.addCapabilityChange(c);
         };
-        g.participants.get(2).opening = out -> out.accept(a);
+        g.participants.get(2).opening = out -> out.addCapabilityChange(a);
         g.onLoad();
         opened(g);
         events(g, "open0", "open1", "open2", "pubA", "pubB", "pubC");
@@ -646,10 +651,10 @@ public final class AbstractMachineRuntimeGameTests {
             }
         );
         g.participants.get(2).closing = out -> {
-            out.accept(a);
-            out.accept(b);
+            out.addCapabilityChange(a);
+            out.addCapabilityChange(b);
         };
-        g.participants.get(0).closing = out -> out.accept(a);
+        g.participants.get(0).closing = out -> out.addCapabilityChange(a);
         g.onChunkUnloaded();
         closed(g);
         events(g, "close2", "close1", "close0", "pubA", "pubB");
@@ -760,8 +765,8 @@ public final class AbstractMachineRuntimeGameTests {
                 g.events.add("pubB");
             }
         );
-        g.participants.get(0).opening = out -> out.accept(a);
-        g.participants.get(2).closing = out -> out.accept(b);
+        g.participants.get(0).opening = out -> out.addCapabilityChange(a);
+        g.participants.get(2).closing = out -> out.addCapabilityChange(b);
         same(first, capture(g::onLoad), "Open publication primary");
         closed(g);
         events(g, "open0", "open1", "open2", "pubA", "close2", "close1", "close0", "pubA", "pubB");
@@ -793,10 +798,10 @@ public final class AbstractMachineRuntimeGameTests {
             }
         );
         g.participants.get(0).opening = out -> {
-            out.accept(a);
+            out.addCapabilityChange(a);
             throw first;
         };
-        g.participants.get(0).closing = out -> out.accept(b);
+        g.participants.get(0).closing = out -> out.addCapabilityChange(b);
         same(first, capture(g::onLoad), "Open primary");
         suppressed(first, cleanup);
         events(g, "open0", "close0", "pubA", "pubB");
@@ -833,8 +838,8 @@ public final class AbstractMachineRuntimeGameTests {
             p.rotating = (old, now, out) -> {
                 same(Direction.NORTH, old, "Previous facing");
                 same(Direction.EAST, now, "Current facing");
-                out.accept(a);
-                out.accept(b);
+                out.addCapabilityChange(a);
+                out.addCapabilityChange(b);
             };
         listen(
             h, g, a, () -> {
@@ -858,12 +863,12 @@ public final class AbstractMachineRuntimeGameTests {
         Machine g = ready(h);
         BlockPos a = at(h, P1), b = at(h, P2);
         Error first = new AssertionError("rotate1");
-        g.participants.get(0).rotating = (old, now, out) -> out.accept(a);
+        g.participants.get(0).rotating = (old, now, out) -> out.addCapabilityChange(a);
         g.participants.get(1).rotating = (old, now, out) -> {
-            out.accept(b);
+            out.addCapabilityChange(b);
             throw first;
         };
-        g.participants.get(2).closing = out -> out.accept(a);
+        g.participants.get(2).closing = out -> out.addCapabilityChange(a);
         listen(
             h, g, a, () -> {
                 closed(g);
@@ -891,8 +896,8 @@ public final class AbstractMachineRuntimeGameTests {
         Machine g = ready(h);
         BlockPos a = at(h, P1), b = at(h, P2);
         RuntimeException first = failure("rotation publication");
-        g.participants.get(0).rotating = (old, now, out) -> out.accept(a);
-        g.participants.get(0).closing = out -> out.accept(b);
+        g.participants.get(0).rotating = (old, now, out) -> out.addCapabilityChange(a);
+        g.participants.get(0).closing = out -> out.addCapabilityChange(b);
         listen(
             h, g, a, () -> {
                 g.events.add("pubA");
@@ -935,11 +940,11 @@ public final class AbstractMachineRuntimeGameTests {
         RuntimeException first = failure("rotation"), cleanup = failure("close"), pub = failure(
             "publication");
         g.participants.get(0).rotating = (old, now, out) -> {
-            out.accept(a);
+            out.addCapabilityChange(a);
             throw first;
         };
         g.participants.get(2).closing = out -> {
-            out.accept(b);
+            out.addCapabilityChange(b);
             throw cleanup;
         };
         listen(
