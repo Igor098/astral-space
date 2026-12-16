@@ -1,0 +1,54 @@
+# Lava Generator Mk I — техническая спецификация
+
+**Статус:** действующая конкретная реализация; серверная миграция на общую генераторную базу и Fluid-runtime не выполнена.  
+**Область:** сохранение, проекция меню, сетевые запросы и клиентская синхронизация Lava Generator Mk I; Minecraft 1.21.11 / NeoForge 21.11.45 / Java 21.  
+**Источник:** `modules/energy/blockentities/LavaGeneratorBlockEntity.java`, `modules/energy/menus/LavaGeneratorMenu.java`, `common/network/MachineNetworkRegistration.java`.  
+**Связано:** [игровой дизайн](../../../design/astral_space_game_design_v0_2.md), [генераторная подсистема](generator-system.md), [сохранение и сеть](../core/persistence-and-networking.md), [визуальная система](../core/visual-system.md).
+
+## Сохранение и восстановление
+
+LavaGeneratorBlockEntity непосредственно наследуется от BlockEntity. Действующий формат принадлежит конкретному владельцу; он не определяет общую схему сохранения генераторов.
+
+| Ключ | Тип / значение |
+|---|---|
+| energy_stored | long |
+| burn_time | int |
+| burn_duration | int |
+| front_state | строка OFF/RUNNING/LOW_LAVA |
+| redstone_control_mode | строка enum.name() |
+| energy_ports | CompoundTag: portId.value() → mode.name() |
+| fluid_ports | CompoundTag: portId.value() → mode.name() |
+| fluid_storage | секция сериализации хранилища |
+
+saveAdditional/loadAdditional вызывают super. При восстановлении energy_stored читается через getLongOr и передаётся restoreStoredEnergy. burn_duration ограничивается 0..BURN_DURATION_TICKS, затем burn_time — 0..burn_duration. Неизвестный/отсутствующий front_state даёт OFF; redstone_control_mode — IGNORE. Для FE/Fluid читаются известные ID и корректные имена режимов, restoreModes пропускает запрещённые значения и сохраняет остальные текущие режимы. loadEnergyPorts дополнительно вызывает syncAvailableEnergyPorts. fluidStorage.deserialize получает childOrEmpty("fluid_storage"). Это действующий конкретный формат, не строгий общий fail-closed контракт и не полностью тихое восстановление.
+
+Общий формат после серверной миграции определяется [сериализацией общей машины](../core/persistence-and-networking.md#контракт-сериализации-общей-машины). Обратная совместимость со старыми неопубликованными сохранениями не требуется.
+
+## Меню и сеть
+
+ContainerData — 23 поля.
+
+| Индекс | Поле |
+|---:|---|
+| 0 | LAVA_STORED |
+| 1–2 | ENERGY_LOW / ENERGY_HIGH |
+| 3–4 | BURN_TIME / BURN_DURATION |
+| 5 | FRONT_STATE |
+| 6–7 | PRODUCTION / TRANSFER |
+| 8–13 | ENERGY_PORT_START + encodeSide |
+| 14–19 | FLUID_PORT_START + encodeSide |
+| 20 | REDSTONE_MODE |
+| 21 | REDSTONE_BLOCKED |
+| 22 | REDSTONE_SIGNAL |
+
+LavaGeneratorMenu восстанавливает FE как (high << 16) | low, обе части маскируются 0xFFFFL. Это текущая 32-битная проекция, не универсальная передача произвольного long. Режимы портов кодируются общим [MachinePortDataCodec](../core/persistence-and-networking.md#machineportdatacodec).
+
+Меню реализует PortConfigurableMenu и RedstoneConfigurableMenu; использует общие [сетевые запросы](../core/persistence-and-networking.md#запросы-клиента). Принимает ENERGY disabled/output или FLUID disabled/input/service; ITEM/GAS и неизвестные имена игнорирует. ContainerLevelAccess используется для поиска актуальной LavaGeneratorBlockEntity, вызовы делегируются changeEnergyPortMode/changeFluidPortMode и setRedstoneControlMode. Допустимость стороны и режима проверяет владелец.
+
+## Клиентская визуальная проекция
+
+getUpdateTag возвращает saveWithoutMetadata(registries), getUpdatePacket — ClientboundBlockEntityDataPacket.create(this). onDataPacket сравнивает набор VisualPort и состояние фронта до/после super; при различии вызывает requestModelDataUpdate и на клиенте sendBlockUpdated с Block.UPDATE_CLIENTS. handleUpdateTag после super всегда запрашивает обновление ModelData. [Общая визуальная система](../core/visual-system.md) определяет контракт модели.
+
+## Границы
+
+Спецификация фиксирует действующие форматы и сетевой контур, не заменяет проектирование дальнейшей серверной миграции. Её статус и проверки определяются [планом](../implementation-plan.md) и [матрицей тестирования](../test-matrix.md).

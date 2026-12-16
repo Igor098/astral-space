@@ -82,6 +82,7 @@
 | [resources/energy/energy-output-system.md](resources/energy/energy-output-system.md) | OUTPUT-контроллер, бюджет, распределение, фабрика, Push/Pull |
 | [generators/generator-system.md](generators/generator-system.md) | Сборка, lifecycle, Strategy, топливный цикл, производственный тик, статистика и активный Push |
 | [generators/coal-generator-mk1.md](generators/coal-generator-mk1.md) | Целевая техническая спецификация Coal: топология, топливо, миграция серверной логики и границы интеграции |
+| [generators/lava-generator-mk1.md](generators/lava-generator-mk1.md) | Действующие сохранение, меню, сеть и визуальная проекция Lava |
 | [core/redstone-system.md](core/redstone-system.md) | Опциональный редстоун, API, интеграция, сериализация |
 | [resources/item/item-system.md](resources/item/item-system.md) | Предметные слоты, маршруты, загрузка, сервисное извлечение, топливо и целевая архитектура |
 | [resources/item/item-port-system.md](resources/item/item-port-system.md) | Точные контракты: ID, режимы, правила, policy, конфигурация и фабрика |
