@@ -45,6 +45,14 @@ import java.util.function.Predicate;
  * <p>Координирует изменение предоставляемых энергетических
  * capabilities, отзыв физических привязок и согласование
  * специализированных контроллеров передачи энергии.</p>
+ * <p>
+ *
+ * <p>Регистрирует изменения предоставления
+ * энергетических портов и условий внешнего
+ * подключения. В рамках lifecycle-операций
+ * передаёт изменения общему координатору,
+ * а при обычных ресурсных событиях публикует
+ * их посредством контекста жизненного цикла.</p>
  *
  * <p>Сохраняет и восстанавливает энергетический запас
  * и настройки портов независимо от состояния runtime.</p>
@@ -58,6 +66,7 @@ import java.util.function.Predicate;
  * @see MachineRuntimeContext
  * @see EnergyComponent
  * @see EnergyPortPolicy
+ * @see MachineResourceChanges
  */
 public final class EnergyRuntimeParticipant implements MachineRuntimeParticipant {
     private static final String ENERGY_KEY = "energy";
@@ -1240,7 +1249,7 @@ public final class EnergyRuntimeParticipant implements MachineRuntimeParticipant
         if (!changes.isEmpty()) {
             this.context.resourceChangesPublisher().accept(changes);
         }
-        
+
         this.onConfigurationChanged.accept(portId);
     }
 
@@ -1281,6 +1290,10 @@ public final class EnergyRuntimeParticipant implements MachineRuntimeParticipant
      *
      * <p>Не создаёт новые привязки и самостоятельно
      * не инвалидирует capabilities.</p>
+     *
+     * <p>Не требует открытого общего runtime
+     * и не публикует накопленные ресурсные
+     * изменения самостоятельно.</p>
      */
     private void revokeMovedEnergyEndpointBindings() {
         this.endpointBindings.entrySet().removeIf(entry -> {
