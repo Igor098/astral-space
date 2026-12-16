@@ -1,6 +1,6 @@
 # Предметные порты (Item)
 
-**Статус:** Item-порты, маршрутизация, обработчики, топология, ItemRuntimeParticipant и его NBT реализованы; самостоятельные тесты и серверная композиция с FE проверены.  
+**Статус:** Item-порты, маршрутизация, обработчики, топология, ItemRuntimeParticipant и его NBT реализованы; самостоятельные тесты, серверная композиция с FE и интеграция Coal проверены.  
 **Область:** common/item/port и common/item/runtime.  
 **Связанные решения:** [AS-MACHINE-030](../../decisions/AS-MACHINE-030.md), [AS-MACHINE-029](../../decisions/AS-MACHINE-029.md), [AS-MACHINE-024](../../decisions/AS-MACHINE-024.md).  
 **Источник:** [сохранённое решение PR #8, 9cd0bcf](https://github.com/Igor098/astral-space/blob/9cd0bcfc6568d950b60d207339ebf0f98db9c665/docs/architecture/machines/decisions/AS-MACHINE-030.md) и сохранённая техническая спецификация.
@@ -401,7 +401,7 @@ DISABLED сам по себе не отзывает binding и не делает
 | Перенос или физическая замена | Отозвана окончательно | Новая привязка при разрешении | Затронутые предоставляемые позиции, включая явную замену |
 | Закрытие runtime | Отозвана окончательно | Нет | Старые предоставляемые позиции |
 
-Поскольку ItemPortHandler не меняет индексы и чтения при смене режима, INPUT↔SERVICE не требует отдельной инвалидации. Не инвалидировать только из-за изменения содержимого или режима без изменения предоставления. При повороте сохранять равные мировые точки (например, TOP/BOTTOM Coal), отзывать переместившиеся даже при отключении. Позиции для общей публикации собирать по контракту [lifecycle](../../core/machine-lifecycle.md); не дублировать алгоритм. Инвалидация кеша не заменяет живую проверку удерживаемой ссылки. Сборка топологии, runtime и обработка ошибок обычных callbacks определены ниже.
+Поскольку ItemPortHandler не меняет индексы и чтения при смене режима, INPUT↔SERVICE при неизменном предоставлении не требует инвалидации, но требует уведомления соседей. Не инвалидировать только из-за изменения содержимого или режима без изменения предоставления. При повороте сохранять равные мировые точки (например, TOP/BOTTOM Coal), отзывать переместившиеся даже при отключении. Позиции для общей публикации собирать по контракту [lifecycle](../../core/machine-lifecycle.md); не дублировать алгоритм. Инвалидация кеша не заменяет живую проверку удерживаемой ссылки. Сборка топологии, runtime и обработка ошибок обычных callbacks определены ниже.
 
 ## ItemPortPoint и ItemPortTopology
 
@@ -439,7 +439,7 @@ public record ItemPortTopology(@NonNull List<ItemPortPoint> points) {
 
 ## Сборка владельца и Item-runtime
 
-Владелец предметного контура приватно хранит самостоятельный ItemRuntimeParticipant и регистрирует его. Для Coal применяется эта схема при его миграции. Общие FE и генераторная базы не знают о предметах. Пакет common.item.runtime, public final класс реализует MachineRuntimeParticipant. Не вводить AbstractItemMachineBlockEntity, generic runtime или фабрику участника.
+Владелец предметного контура приватно хранит самостоятельный ItemRuntimeParticipant и регистрирует его. Coal использует эту схему. Общие FE и генераторная базы не знают о предметах. Пакет common.item.runtime, public final класс реализует MachineRuntimeParticipant. Не вводить AbstractItemMachineBlockEntity, generic runtime или фабрику участника.
 
 ```java
 public ItemRuntimeParticipant(
@@ -491,19 +491,19 @@ Prepared = runtimePrepared && context.serverContext().getAsBoolean(); Ready = is
 
 ```java
 public final class ItemRuntimeParticipant implements MachineRuntimeParticipant {
-    @Override public void open(@NonNull Consumer<BlockPos> capabilityChanges);
-    @Override public void close(@NonNull Consumer<BlockPos> capabilityChanges);
+    @Override public void open(@NonNull MachineResourceChanges changes);
+    @Override public void close(@NonNull MachineResourceChanges changes);
     @Override public void onFacingChanged(
         @NonNull Direction previousFacing,
         @NonNull Direction currentFacing,
-        @NonNull Consumer<BlockPos> capabilityChanges
+        @NonNull MachineResourceChanges changes
     );
 }
 ```
 
-- open: установить prepared, вычислить снимок предоставляемых точек, сообщить позиции collector. Без самостоятельной публикации в мир.
-- close: снять prepared, сообщить старые предоставляемые позиции, очистить bindings и snapshot. Продолжить очистку при исключении одного шага; передать первичное/suppressed координатору по общему lifecycle. Не очищать предметы, конфигурацию и логические handlers.
-- onFacingChanged: BlockState уже обновлён; отозвать bindings без равной текущей мировой точки (даже отключённые), сохранить остальные, согласовать snapshot и сообщить позиции. Не снимать prepared.
+- open: установить prepared, вычислить снимок предоставляемых точек, добавить позиции в обе категории changes. Без самостоятельной публикации в мир.
+- close: снять prepared, добавить старые предоставляемые позиции в обе категории changes, очистить bindings и snapshot. Продолжить очистку при исключении одного шага; передать первичное/suppressed координатору по общему lifecycle. Не очищать предметы, конфигурацию и логические handlers.
+- onFacingChanged: BlockState уже обновлён; отозвать bindings без равной текущей мировой точки (даже отключённые), сохранить остальные, согласовать snapshot и накопить обе категории при изменении предоставления. Не снимать prepared.
 - Снимок строится по rules и живому allowsInsert || allowsExtract, не по запасу и не по наличию созданной привязки. Для разрешённого порта отсутствие ожидаемой геометрии — нарушение инварианта (ISE). Сравнивать старую и новую точки по значениям; сообщать появление, исчезновение, перенос, смену грани и явную замену по [общему lifecycle](../../core/machine-lifecycle.md#поворот-и-централизованная-инвалидация). Дедупликация по BlockPos; не дублировать общий алгоритм публикации. Item не требует согласования контроллеров передачи.
 
 <a id="api-владельца-и-физические-привязки"></a>
@@ -537,7 +537,7 @@ BooleanSupplier физического обработчика замыкает �
 
 getStorage — доверенный внутренний доступ для владельца, меню и производственного процесса; не выдавать через capability. Mutable configuration, карты и snapshot не раскрывать. save/load сохраняют и восстанавливают весь предметный контур (item_storage и item_ports) по [общему NBT-контракту](../../core/persistence-and-networking.md#сохранение-предметного-контура); владелец делегирует сериализацию участнику. Validity проверяет ready, context.ownerPresent, идентичность binding и актуальную геометрию, endpointPresent подтверждает физическую принадлежность; не смешивать с structureReady/portPhysicallyAvailable и режимом. Для Coal локальные точки в ZERO; внешняя проверка не грузит чанки.
 
-При миграции Coal хранит private final ItemRuntimeParticipant itemParticipant; getItemPortMode/changeItemPortMode/getItemHandlerForSide/getItemHandlerAt — делегаты. Регистрация на конкретном BE type:
+Coal хранит private final ItemRuntimeParticipant itemParticipant; getItemPortMode/changeItemPortMode/getItemHandlerForSide/getItemHandlerAt — делегаты. Регистрация на конкретном BE type:
 
 ```java
 event.registerBlockEntity(
@@ -563,10 +563,10 @@ public void onPortEndpointChanged(@NonNull ItemPortId portId);
 | Изменение доступности | Не обязательно | Да |
 | Замена физической точки | Не обязательно | Да, с отзывом binding |
 
-Учитывать root commit хранилища; одинаковый режим не вызывает callback. При явной замене отозвать binding даже при той же геометрии; сообщить затронутые предоставляемые позиции. Обычные события используют локальный сборщик и context.capabilityInvalidator, без самостоятельной lifecycle-публикации. Сначала отметить изменённое постоянное состояние через context.markDirty, затем согласовать новый snapshot; сохранить успешно вычисленный snapshot до публикации инвалидации. При ошибке вычисления сохранить прежний snapshot для последующего контролируемого согласования. Исключения не подавлять; записанный режим или подтверждённое изменение предметов не откатываются автоматически. Не обещать автоматический повтор, rollback инфраструктуры или изменение FE-контракта. После успешного согласования фактической смены режима вызвать onConfigurationChanged(portId) машины; это не callback lifecycle/NBT и не замена dirty. Визуальные и клиентские эффекты конкретного Coal определены в [спецификации Coal](../../generators/coal-generator-mk1.md#сохранение-gui-сеть-и-визуализация); конкретная интеграция остаётся задачей миграции Coal.
+Учитывать root commit хранилища; одинаковый режим не вызывает callback. При явной замене отозвать binding даже при той же геометрии; сообщить затронутые предоставляемые позиции. Обычные события используют локальный MachineResourceChanges и context.resourceChangesPublisher, без самостоятельной lifecycle-публикации. Изменение WorldPortPoint добавляет обе категории; замена endpoint при неизменной экспозиции — только capability change; смена активного режима при неизменной экспозиции — только neighbor change. Если после согласования изменённый порт предоставляется, добавляется его мировая позиция для уведомления соседей. Не публиковать пустой накопитель. Сначала отметить изменённое постоянное состояние через context.markDirty, затем согласовать новый snapshot; сохранить успешно вычисленный snapshot до публикации ресурсных изменений. При ошибке вычисления сохранить прежний snapshot для последующего контролируемого согласования. При ошибке публикации не вызывать адресный hook; успешно вычисленный snapshot остаётся сохранённым. Исключения не подавлять; записанный режим или подтверждённое изменение предметов не откатываются автоматически. Не обещать автоматический повтор, rollback инфраструктуры или изменение FE-контракта. После успешного согласования фактической смены режима вызвать onConfigurationChanged(portId) машины; это не callback lifecycle/NBT и не замена dirty. Визуальные и клиентские эффекты конкретного Coal определены в [спецификации Coal](../../generators/coal-generator-mk1.md#сохранение-gui-сеть-и-визуализация).
 
 ## Границы дальнейшей интеграции и проверки
 
-- Самостоятельный Item-контур реализован: порты, хранилище, топология, runtime и NBT. Общие WorldPortPoint и MachineRuntimeContext используются совместно с FE; интеграция проверена на тестовой BE.
+- Самостоятельный Item-контур реализован: порты, хранилище, топология, runtime и NBT. Общие WorldPortPoint и MachineRuntimeContext используются совместно с FE; интеграция проверена на тестовой BE и реальном Coal.
 - В [Coal Generator Mk I](../../generators/coal-generator-mk1.md) разрешены INPUT/SERVICE/DISABLED, не OUTPUT; это ограничение конкретной машины, не универсальная семантика ItemPortMode.
 - Фактическое покрытие JUnit и GameTest, включая 196 требований Core и дополнительные группы, приведено в [матрице](../../test-matrix.md#фактическое-покрытие-item-системы). Физическая выгрузка/загрузка, дисковый restart, удалённые хэтчи и конкретные клиентские/топливные пути не считаются проверенными этими тестами.
