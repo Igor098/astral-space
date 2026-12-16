@@ -9,12 +9,15 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
+import ru.greatdragonx.astralspace.common.machine.lifecycle.MachineResourceChanges;
 import ru.greatdragonx.astralspace.common.machine.lifecycle.MachineRuntimeContext;
 import ru.greatdragonx.astralspace.common.machine.lifecycle.MachineRuntimeParticipant;
 import ru.greatdragonx.astralspace.common.machine.lifecycle.MachineRuntimeState;
 
-import java.util.*;
-import java.util.function.Consumer;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+import java.util.Set;
 
 /**
  * Базовый класс механизмов с управляемым жизненным
@@ -28,9 +31,24 @@ import java.util.function.Consumer;
  * предоставляемым ресурсным участникам на протяжении
  * всего жизненного цикла экземпляра механизма.</p>
  *
- * <p>Обеспечивает централизованный сбор и публикацию
- * инвалидаций capabilities после завершения подготовки,
- * очистки или согласования ресурсных участников.</p>
+ * <p>Координирует накопление и централизованную
+ * публикацию изменений ресурсной инфраструктуры,
+ * включая инвалидацию capabilities
+ * и уведомление соседних блоков.</p>
+ *
+ * <p>При открытии и согласовании ориентации
+ * публикует инвалидации capabilities после
+ * завершения согласования всех участников,
+ * а уведомления соседних блоков выполняет
+ * после завершения защищённой lifecycle-операции.</p>
+ *
+ * <p>При штатном и аварийном закрытии runtime
+ * публикует только инвалидации capabilities.</p>
+ *
+ * <p>При обычных ресурсных событиях обеспечивает
+ * последовательную публикацию инвалидаций
+ * capabilities и уведомлений соседних блоков
+ * посредством общего контекста механизма.</p>
  *
  * <p>При возникновении ошибок lifecycle-операций
  * обеспечивает аварийную очистку ресурсной инфраструктуры
@@ -38,12 +56,22 @@ import java.util.function.Consumer;
  * Неуспешная очистка запрещает последующее открытие
  * runtime данного экземпляра.</p>
  *
+ * <p>Ошибки уведомления соседних блоков
+ * после успешной lifecycle-операции
+ * не приводят к автоматическому аварийному
+ * закрытию runtime механизма.</p>
+ *
  * <p>Не управляет конкретными ресурсными хранилищами,
  * конфигурациями портов, производством, потреблением
  * или распределением ресурсов.</p>
  *
  * <p>Не поддерживает рекурсивное синхронное выполнение
  * lifecycle-операций.</p>
+ *
+ * @see MachineRuntimeContext
+ * @see MachineRuntimeParticipant
+ * @see MachineRuntimeState
+ * @see MachineResourceChanges
  */
 public abstract class AbstractMachineBlockEntity extends BlockEntity {
     /**
@@ -116,7 +144,7 @@ public abstract class AbstractMachineBlockEntity extends BlockEntity {
             this::getBlockPos,
             this::getFacing,
             this::setChanged,
-            this::invalidateCapabilities
+            this::publishResourceChanges
         );
     }
 
@@ -134,16 +162,30 @@ public abstract class AbstractMachineBlockEntity extends BlockEntity {
      * разрешается только после завершения подготовки
      * всех участников.</p>
      *
-     * <p>Публикует собранные инвалидации capabilities
-     * после перехода runtime в открытое состояние.</p>
+     * <p>Накапливает изменения ресурсной инфраструктуры
+     * в процессе подготовки участников и публикует
+     * собранные инвалидации capabilities после перехода
+     * runtime в открытое состояние.</p>
      *
-     * <p>При ошибке подготовки или публикации выполняет
-     * аварийное закрытие всех участников, открытие которых
-     * уже было начато, с последующей попыткой публикации
-     * объединённых инвалидаций.</p>
+     * <p>При ошибке подготовки или инвалидации capabilities
+     * выполняет аварийное закрытие всех участников,
+     * открытие которых уже было начато, с последующей
+     * попыткой публикации объединённых инвалидаций.</p>
+     *
+     * <p>После успешного открытия runtime и завершения
+     * защищённой lifecycle-операции выполняет уведомление
+     * соседних блоков для накопленных мировых позиций.</p>
+     *
+     * <p>Ошибка уведомления соседних блоков
+     * не приводит к автоматическому аварийному
+     * закрытию успешно открытого runtime.</p>
+     *
+     * <p>При аварийном закрытии дополнительные
+     * уведомления соседних блоков не выполняются.</p>
      *
      * <p>Повторный вызов для открытого runtime
-     * не приводит к повторной подготовке участников.</p>
+     * не приводит к повторной подготовке участников
+     * и публикации ресурсных изменений.</p>
      *
      * @throws IllegalStateException при рекурсивном входе
      *                               или попытке повторного
@@ -153,6 +195,7 @@ public abstract class AbstractMachineBlockEntity extends BlockEntity {
     @Override
     public final void onLoad() {
         this.ensureNoLifecycleOperation();
+        MachineResourceChanges changes;
         this.lifecycleOperationInProgress = true;
 
         try {
@@ -173,8 +216,7 @@ public abstract class AbstractMachineBlockEntity extends BlockEntity {
                     "Machine runtime cannot be reopened after failed cleanup");
             }
 
-            Set<BlockPos> positions = new LinkedHashSet<>();
-            Consumer<BlockPos> capabilityChanges = pos -> positions.add(pos.immutable());
+            changes = new MachineResourceChanges();
             int startedParticipantCount = 0;
 
             this.runtimeState = MachineRuntimeState.OPENING;
@@ -182,20 +224,20 @@ public abstract class AbstractMachineBlockEntity extends BlockEntity {
             try {
                 for (MachineRuntimeParticipant participant : this.runtimeParticipants) {
                     startedParticipantCount++;
-                    participant.open(capabilityChanges);
+                    participant.open(changes);
                 }
 
                 this.runtimeState = MachineRuntimeState.OPEN;
-                this.invalidateCapabilities(positions);
+                this.invalidateCapabilities(changes.getCapabilityChanges());
             } catch (RuntimeException | Error exception) {
                 Throwable failure = this.closeRuntimeParticipants(
                     startedParticipantCount,
-                    capabilityChanges,
+                    changes,
                     exception
                 );
 
                 try {
-                    this.invalidateCapabilities(positions);
+                    this.invalidateCapabilities(changes.getCapabilityChanges());
                 } catch (RuntimeException | Error cleanupException) {
                     this.runtimeReopenBlocked = true;
                     failure = accumulateFailure(failure, cleanupException);
@@ -206,6 +248,8 @@ public abstract class AbstractMachineBlockEntity extends BlockEntity {
         } finally {
             this.lifecycleOperationInProgress = false;
         }
+
+        this.notifyNeighbors(changes.getNeighborChanges());
     }
 
     /**
@@ -303,15 +347,30 @@ public abstract class AbstractMachineBlockEntity extends BlockEntity {
      * временно закрывает внешний ресурсный доступ,
      * сохраняя состояние {@link MachineRuntimeState#OPEN}.</p>
      *
-     * <p>Согласовывает участников в порядке регистрации.
+     * <p>Согласовывает участников в порядке регистрации
+     * и накапливает изменения ресурсной инфраструктуры.
      * После завершения согласования восстанавливает
      * общий внешний допуск и публикует собранные
      * инвалидации capabilities.</p>
      *
-     * <p>При ошибке согласования или публикации выполняет
-     * аварийное закрытие всех ресурсных участников.
+     * <p>При ошибке согласования или инвалидации
+     * capabilities выполняет аварийное закрытие
+     * всех ресурсных участников с последующей
+     * попыткой публикации объединённых инвалидаций.
      * Новое состояние блока не откатывается,
      * автоматическое повторное открытие не выполняется.</p>
+     *
+     * <p>После успешного согласования ориентации
+     * и завершения защищённой lifecycle-операции
+     * выполняет уведомление соседних блоков
+     * для накопленных мировых позиций.</p>
+     *
+     * <p>Ошибка уведомления соседних блоков
+     * не приводит к автоматическому аварийному
+     * закрытию успешно согласованного runtime.</p>
+     *
+     * <p>При аварийном закрытии дополнительные
+     * уведомления соседних блоков не выполняются.</p>
      *
      * @param blockState новое состояние блока
      * @throws NullPointerException  если состояние блока
@@ -327,6 +386,7 @@ public abstract class AbstractMachineBlockEntity extends BlockEntity {
     {
         Objects.requireNonNull(blockState, "blockState cannot be null");
         this.ensureNoLifecycleOperation();
+        MachineResourceChanges changes;
         this.lifecycleOperationInProgress = true;
 
         try {
@@ -340,26 +400,25 @@ public abstract class AbstractMachineBlockEntity extends BlockEntity {
                 return;
             }
 
-            Set<BlockPos> positions = new LinkedHashSet<>();
-            Consumer<BlockPos> capabilityChanges = pos -> positions.add(pos.immutable());
+            changes = new MachineResourceChanges();
             this.facingSynchronizationInProgress = true;
 
             try {
                 for (MachineRuntimeParticipant participant : this.runtimeParticipants) {
-                    participant.onFacingChanged(previousFacing, currentFacing, capabilityChanges);
+                    participant.onFacingChanged(previousFacing, currentFacing, changes);
                 }
 
                 this.facingSynchronizationInProgress = false;
-                this.invalidateCapabilities(positions);
+                this.invalidateCapabilities(changes.getCapabilityChanges());
             } catch (RuntimeException | Error exception) {
                 Throwable failure = this.closeRuntimeParticipants(
                     this.runtimeParticipants.size(),
-                    capabilityChanges,
+                    changes,
                     exception
                 );
 
                 try {
-                    this.invalidateCapabilities(positions);
+                    this.invalidateCapabilities(changes.getCapabilityChanges());
                 } catch (RuntimeException | Error cleanupException) {
                     this.runtimeReopenBlocked = true;
                     failure = accumulateFailure(failure, cleanupException);
@@ -372,6 +431,8 @@ public abstract class AbstractMachineBlockEntity extends BlockEntity {
             this.facingSynchronizationInProgress = false;
             this.lifecycleOperationInProgress = false;
         }
+
+        this.notifyNeighbors(changes.getNeighborChanges());
     }
 
     /**
@@ -670,8 +731,12 @@ public abstract class AbstractMachineBlockEntity extends BlockEntity {
      * Выполняет штатное закрытие общего runtime механизма.
      *
      * <p>Закрывает всех зарегистрированных участников
-     * в обратном порядке и публикует собранные
-     * инвалидации capabilities.</p>
+     * в обратном порядке и накапливает изменения
+     * ресурсной инфраструктуры.</p>
+     *
+     * <p>После завершения закрытия публикует собранные
+     * инвалидации capabilities. Дополнительные
+     * уведомления соседних блоков не выполняются.</p>
      *
      * <p>Повторное закрытие уже закрытого runtime
      * не выполняет дополнительных операций.</p>
@@ -690,23 +755,136 @@ public abstract class AbstractMachineBlockEntity extends BlockEntity {
             return;
         }
 
-        Set<BlockPos> positions = new LinkedHashSet<>();
-        Consumer<BlockPos> capabilityChanges = pos -> positions.add(pos.immutable());
+        MachineResourceChanges changes = new MachineResourceChanges();
 
         Throwable failure = this.closeRuntimeParticipants(
             this.runtimeParticipants.size(),
-            capabilityChanges,
+            changes,
             null
         );
 
         try {
-            this.invalidateCapabilities(positions);
+            this.invalidateCapabilities(changes.getCapabilityChanges());
         } catch (RuntimeException | Error exception) {
             this.runtimeReopenBlocked = true;
             failure = accumulateFailure(failure, exception);
         }
 
         throwIfFailed(failure);
+    }
+
+    /**
+     * Централизованно уведомляет соседние блоки
+     * об изменениях ресурсной инфраструктуры.
+     *
+     * <p>Обрабатывает позиции в порядке обхода
+     * переданного множества независимо от типа ресурса.</p>
+     *
+     * <p>Уведомления выполняются только при наличии
+     * серверного контекста, открытом runtime
+     * и фактическом присутствии данного экземпляра
+     * владельца в мире.</p>
+     *
+     * <p>Перед обработкой каждой позиции повторно
+     * проверяет общий внешний ресурсный допуск
+     * и актуальность владельца, поскольку уведомление
+     * соседей может изменить состояние механизма.</p>
+     *
+     * <p>Пропускает позиции в незагруженных чанках.
+     * Для уведомления использует штатный механизм
+     * обновления соседних блоков Minecraft.</p>
+     *
+     * <p>Ошибка обработки одной позиции не препятствует
+     * попыткам обработки остальных допустимых позиций.
+     * После завершения обхода пробрасывается первичное
+     * исключение с накопленными подавленными исключениями.</p>
+     *
+     * <p>Не изменяет состояние runtime и не выполняет
+     * автоматического аварийного закрытия при ошибках
+     * уведомления соседних блоков.</p>
+     *
+     * @param positions множество мировых позиций,
+     *                  от которых необходимо уведомить
+     *                  соседние блоки
+     * @throws NullPointerException если множество позиций
+     *                              равно {@code null}
+     */
+    private void notifyNeighbors(
+        @NonNull Set<BlockPos> positions
+    )
+    {
+        Objects.requireNonNull(positions, "positions cannot be null");
+
+        if (positions.isEmpty()) {
+            return;
+        }
+
+        if (!(this.level instanceof ServerLevel serverLevel)) {
+            return;
+        }
+
+        Throwable failure = null;
+
+        for (BlockPos pos : positions) {
+            try {
+                if (!this.isMachineRuntimeOpen() || !this.isOwnerPresent()) {
+                    break;
+                }
+
+                int chunkX = pos.getX() >> 4;
+                int chunkZ = pos.getZ() >> 4;
+
+                if (serverLevel.getChunkSource().hasChunk(chunkX, chunkZ)) {
+                    serverLevel.updateNeighborsAt(pos, serverLevel.getBlockState(pos).getBlock());
+                }
+            } catch (RuntimeException | Error exception) {
+                failure = accumulateFailure(failure, exception);
+            }
+        }
+
+        throwIfFailed(failure);
+    }
+
+    /**
+     * Централизованно публикует накопленные изменения
+     * ресурсной инфраструктуры механизма.
+     *
+     * <p>Последовательно публикует инвалидации
+     * capabilities и уведомления соседних блоков
+     * для соответствующих множеств мировых позиций.</p>
+     *
+     * <p>При отсутствии накопленных изменений
+     * завершает выполнение без дополнительных действий.</p>
+     *
+     * <p>Уведомления соседних блоков выполняются
+     * только после успешной публикации инвалидаций
+     * capabilities.</p>
+     *
+     * <p>Предназначен для обычных ресурсных событий
+     * вне операций жизненного цикла механизма.</p>
+     *
+     * <p>Не изменяет состояние runtime, не выполняет
+     * автоматического отката ресурсных изменений
+     * и не инициирует аварийное закрытие механизма
+     * при ошибках публикации.</p>
+     *
+     * @param changes накопитель изменений
+     *                ресурсной инфраструктуры
+     * @throws NullPointerException если changes
+     *                              равен {@code null}
+     */
+    private void publishResourceChanges(
+        @NonNull MachineResourceChanges changes
+    )
+    {
+        Objects.requireNonNull(changes, "changes cannot be null");
+
+        if (changes.isEmpty()) {
+            return;
+        }
+
+        this.invalidateCapabilities(changes.getCapabilityChanges());
+        this.notifyNeighbors(changes.getNeighborChanges());
     }
 
     /**
@@ -728,21 +906,22 @@ public abstract class AbstractMachineBlockEntity extends BlockEntity {
      * <p>После завершения очистки гарантированно переводит
      * runtime в состояние {@link MachineRuntimeState#CLOSED}.</p>
      *
-     * <p>Не публикует инвалидации capabilities
-     * и не пробрасывает накопленные ошибки очистки.
+     * <p>Накапливает изменения ресурсной инфраструктуры,
+     * не выполняя их самостоятельную публикацию
+     * и не пробрасывая накопленные ошибки очистки.
      * Эти действия выполняются вызывающей операцией.</p>
      *
      * @param startedParticipantCount количество участников
      *                                с начала списка,
      *                                подлежащих закрытию
-     * @param capabilityChanges       сборщик мировых позиций,
-     *                                требующих инвалидации capabilities
+     * @param changes                 накопитель изменений
+     *                                ресурсной инфраструктуры
      * @param primaryFailure          ранее возникшее первичное
      *                                исключение или {@code null}
      * @return первичное исключение с накопленными
      * подавленными исключениями или {@code null},
      * если ошибки отсутствуют
-     * @throws NullPointerException     если сборщик позиций
+     * @throws NullPointerException     если changes
      *                                  равен {@code null}
      * @throws IllegalArgumentException если количество
      *                                  участников отрицательно
@@ -752,11 +931,11 @@ public abstract class AbstractMachineBlockEntity extends BlockEntity {
      */
     private @Nullable Throwable closeRuntimeParticipants(
         int startedParticipantCount,
-        @NonNull Consumer<BlockPos> capabilityChanges,
+        @NonNull MachineResourceChanges changes,
         @Nullable Throwable primaryFailure
     )
     {
-        Objects.requireNonNull(capabilityChanges, "capabilityChanges cannot be null");
+        Objects.requireNonNull(changes, "changes cannot be null");
 
         if (startedParticipantCount < 0) {
             throw new IllegalArgumentException("startedParticipantCount cannot be negative");
@@ -774,7 +953,7 @@ public abstract class AbstractMachineBlockEntity extends BlockEntity {
             for (int i = startedParticipantCount - 1; i >= 0; i--) {
                 try {
                     MachineRuntimeParticipant participant = this.runtimeParticipants.get(i);
-                    participant.close(capabilityChanges);
+                    participant.close(changes);
                 } catch (RuntimeException | Error exception) {
                     this.runtimeReopenBlocked = true;
                     failure = accumulateFailure(failure, exception);
