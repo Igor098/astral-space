@@ -45,7 +45,6 @@ import java.util.function.Predicate;
  * <p>Координирует изменение предоставляемых энергетических
  * capabilities, отзыв физических привязок и согласование
  * специализированных контроллеров передачи энергии.</p>
- * <p>
  *
  * <p>Регистрирует изменения предоставления
  * энергетических портов и условий внешнего
@@ -1290,10 +1289,6 @@ public final class EnergyRuntimeParticipant implements MachineRuntimeParticipant
      *
      * <p>Не создаёт новые привязки и самостоятельно
      * не инвалидирует capabilities.</p>
-     *
-     * <p>Не требует открытого общего runtime
-     * и не публикует накопленные ресурсные
-     * изменения самостоятельно.</p>
      */
     private void revokeMovedEnergyEndpointBindings() {
         this.endpointBindings.entrySet().removeIf(entry -> {
@@ -1324,8 +1319,9 @@ public final class EnergyRuntimeParticipant implements MachineRuntimeParticipant
      * <p>После успешной регистрации изменений сохраняет
      * актуальный снимок предоставляемых портов.</p>
      *
-     * <p>Не публикует накопленные ресурсные изменения
-     * самостоятельно.</p>
+     * <p>Не требует открытого общего runtime
+     * и не публикует накопленные ресурсные
+     * изменения самостоятельно.</p>
      *
      * @param additionalCapabilityPositions дополнительные
      *                                      мировые позиции
