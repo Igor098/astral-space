@@ -640,7 +640,6 @@ public class CoalGeneratorBlockEntity extends AbstractGeneratorBlockEntity imple
     )
     {
         this.notifyVisualStateChanged();
-        this.notifyPortConfigurationChanged();
     }
 
     /**
@@ -917,7 +916,6 @@ public class CoalGeneratorBlockEntity extends AbstractGeneratorBlockEntity imple
     )
     {
         this.notifyVisualStateChanged();
-        this.notifyPortConfigurationChanged();
     }
 
     /**
@@ -936,26 +934,5 @@ public class CoalGeneratorBlockEntity extends AbstractGeneratorBlockEntity imple
                 Block.UPDATE_CLIENTS
             );
         }
-    }
-
-    /**
-     * Уведомляет клиентов и соседние блоки
-     * о фактическом изменении конфигурации
-     * ресурсного порта генератора.
-     *
-     * <p>Вызывается после согласования состояния
-     * соответствующей ресурсной подсистемы.</p>
-     */
-    private void notifyPortConfigurationChanged() {
-        if (!this.hasServerContext()) {
-            return;
-        }
-
-        this.notifyVisualStateChanged();
-
-        this.requireServerLevel().updateNeighborsAt(
-            this.getBlockPos(),
-            this.getBlockState().getBlock()
-        );
     }
 }
