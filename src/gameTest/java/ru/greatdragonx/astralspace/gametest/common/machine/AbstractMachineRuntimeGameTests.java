@@ -10,6 +10,7 @@ import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.gametest.framework.TestData;
 import net.minecraft.gametest.framework.TestEnvironmentDefinition;
 import net.minecraft.resources.Identifier;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.EntityBlock;
@@ -21,6 +22,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.BooleanProperty;
+import net.minecraft.world.level.redstone.Orientation;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.capabilities.BlockCapabilityCache;
 import net.neoforged.neoforge.capabilities.Capabilities;
@@ -30,6 +32,7 @@ import net.neoforged.neoforge.registries.DeferredBlock;
 import net.neoforged.neoforge.registries.DeferredHolder;
 import net.neoforged.neoforge.registries.DeferredRegister;
 import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 import ru.greatdragonx.astralspace.AstralSpace;
 import ru.greatdragonx.astralspace.common.machine.blockentities.AbstractMachineBlockEntity;
 import ru.greatdragonx.astralspace.common.machine.lifecycle.MachineResourceChanges;
@@ -40,6 +43,7 @@ import ru.greatdragonx.astralspace.gametest.AstralSpaceGameTestMod;
 
 import java.lang.ref.Reference;
 import java.util.*;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
@@ -47,8 +51,9 @@ import static ru.greatdragonx.astralspace.common.machine.lifecycle.MachineRuntim
 
 /**
  * Machine Core, independent of FE/Item/Fluid implementations.
- * Real ServerLevel, capability listeners and one actual registered BE fixture.
- * Fault injection uses detached BEs so automatic Minecraft callbacks do not crash the server.
+ * Real ServerLevel, capability listeners and registered BE fixtures.
+ * Neighbor observations use vanilla callbacks on an installed observer block.
+ * Fault injection uses explicit lifecycle calls so automatic Minecraft callbacks do not crash the server.
  * Unload/reopen scenarios exercise callbacks, not disk IO or actual chunk unload.
  */
 public final class AbstractMachineRuntimeGameTests {
@@ -69,6 +74,15 @@ public final class AbstractMachineRuntimeGameTests {
     );
     private static final Supplier<BlockEntityType<Machine>> TYPE = TYPES.register("runtime_machine_entity",
         () -> new BlockEntityType<>(Machine::new, false, BLOCK.get())
+    );
+    private static final DeferredBlock<NeighborObserverBlock> OBSERVER_BLOCK = BLOCKS.registerBlock(
+        "runtime_neighbor_observer",
+        NeighborObserverBlock::new,
+        () -> BlockBehaviour.Properties.of().destroyTime(2.0f)
+    );
+    private static final Supplier<BlockEntityType<NeighborObserver>> OBSERVER_TYPE = TYPES.register(
+        "runtime_neighbor_observer_entity",
+        () -> new BlockEntityType<>(NeighborObserver::new, false, OBSERVER_BLOCK.get())
     );
     private static final DeferredRegister<Consumer<GameTestHelper>> TEST_FUNCTIONS =
         DeferredRegister.create(BuiltInRegistries.TEST_FUNCTION, AstralSpace.MOD_ID);
@@ -121,6 +135,17 @@ public final class AbstractMachineRuntimeGameTests {
             "mc23_removed_after_failed_close",
             AbstractMachineRuntimeGameTests::removedAfterFailedClose
         );
+        add("mc24_neighbor_on_load", AbstractMachineRuntimeGameTests::neighborOnLoad);
+        add("mc25_neighbor_publication_order", AbstractMachineRuntimeGameTests::neighborPublicationOrder);
+        add("mc26_independent_publications", AbstractMachineRuntimeGameTests::independentPublications);
+        add("mc27_deduplicate_neighbors", AbstractMachineRuntimeGameTests::deduplicateNeighbors);
+        add("mc28_rotation_neighbors", AbstractMachineRuntimeGameTests::rotationNeighbors);
+        add("mc29_quiet_repeated_lifecycle", AbstractMachineRuntimeGameTests::quietRepeatedLifecycle);
+        add("mc30_quiet_close_neighbors", AbstractMachineRuntimeGameTests::quietCloseNeighbors);
+        add("mc31_quiet_rollback_neighbors", AbstractMachineRuntimeGameTests::quietRollbackNeighbors);
+        add("mc32_invalidation_prevents_neighbors", AbstractMachineRuntimeGameTests::invalidationPreventsNeighbors);
+        add("mc33_neighbor_failure_keeps_runtime", AbstractMachineRuntimeGameTests::neighborFailureKeepsRuntime);
+        add("mc34_stop_neighbors_after_owner_removal", AbstractMachineRuntimeGameTests::stopNeighborsAfterOwnerRemoval);
     }
 
     private AbstractMachineRuntimeGameTests() {}
@@ -184,6 +209,41 @@ public final class AbstractMachineRuntimeGameTests {
         }
     }
 
+    private static final class NeighborObserverBlock extends Block implements EntityBlock {
+        NeighborObserverBlock(Properties properties) {super(properties);}
+
+        @Override
+        public @NonNull BlockEntity newBlockEntity(@NonNull BlockPos pos, @NonNull BlockState state) {
+            return new NeighborObserver(pos, state);
+        }
+
+        @Override
+        protected void neighborChanged(
+            @NonNull BlockState state,
+            @NonNull Level level,
+            @NonNull BlockPos pos,
+            @NonNull Block neighborBlock,
+            @Nullable Orientation orientation,
+            boolean movedByPiston
+        )
+        {
+            if (neighborBlock != Blocks.STONE && neighborBlock != Blocks.DIRT) return;
+            if (level.getBlockEntity(pos) instanceof NeighborObserver observer) {
+                observer.action.accept(neighborBlock);
+            }
+        }
+    }
+
+    private static final class NeighborObserver extends BlockEntity {
+        Consumer<Block> action = source -> {};
+
+        NeighborObserver(BlockPos pos, BlockState state) {
+            super(OBSERVER_TYPE.get(), pos, state);
+        }
+
+        void disarm() {action = source -> {};}
+    }
+
     private static final class Machine extends AbstractMachineBlockEntity {
         final List<String> events = new ArrayList<>();
         final List<Participant> participants = new ArrayList<>();
@@ -201,6 +261,10 @@ public final class AbstractMachineRuntimeGameTests {
                 Participant p = new Participant(this, String.valueOf(i));
                 participants.add(p);
                 registerRuntimeParticipant(p);
+            }
+            // MC24 opts into one remote port before the automatic onLoad.
+            if (count > 0 && state.getValue(MARKER)) {
+                participants.getFirst().opening = changes -> addBoth(changes, pos.offset(-1, 0, -1));
             }
         }
 
@@ -1004,5 +1068,319 @@ public final class AbstractMachineRuntimeGameTests {
         g.setRemoved();
         events(g, "close2", "close1", "close0");
         finish(h, g);
+    }
+
+    // MC24: automatic onLoad, not a manually invoked callback. The remote
+    // stone source is not the placed machine, so vanilla placement cannot
+    // satisfy the assertion by sending its own neighbor notification.
+    private static void neighborOnLoad(GameTestHelper h) {
+        NeighborObserver observer = prepareObserver(h);
+        List<Boolean> openStates = new ArrayList<>();
+        observer.action = source -> {
+            if (source != Blocks.STONE) return;
+            BlockEntity entity = h.getLevel().getBlockEntity(at(h, POS));
+            openStates.add(entity instanceof Machine g && g.ready() &&
+                g.context().ownerPresent().getAsBoolean() &&
+                g.events.equals(List.of("open0", "open1", "open2")));
+        };
+        h.setBlock(POS, BLOCK.get().defaultBlockState().setValue(MARKER, true));
+        h.runAfterDelay(2, () -> {
+            observer.disarm();
+            Machine g = h.getBlockEntity(POS, Machine.class);
+            opened(g);
+            equal(List.of(true), openStates, "Automatic open neighbor notification");
+            finish(h, g);
+        });
+    }
+
+    private static void neighborPublicationOrder(GameTestHelper h) {
+        withObserver(h, (g, observer) -> {
+            BlockPos a = at(h, P1), b = at(h, P3);
+            listen(h, g, a, () -> g.events.add("capA"));
+            listen(h, g, b, () -> g.events.add("capB"));
+            observer.action = source -> {
+                opened(g);
+                g.events.add(source == Blocks.STONE ? "neighborA" : "neighborB");
+            };
+            MachineResourceChanges changes = new MachineResourceChanges();
+            changes.addCapabilityChange(a);
+            changes.addCapabilityChange(b);
+            changes.addNeighborChange(a);
+            changes.addNeighborChange(b);
+            publish(g, changes);
+            events(g, "capA", "capB", "neighborA", "neighborB");
+        });
+    }
+
+    private static void independentPublications(GameTestHelper h) {
+        withObserver(h, (g, observer) -> {
+            BlockPos a = at(h, P1), b = at(h, P3);
+            listen(h, g, a, () -> g.events.add("capA"));
+            listen(h, g, b, () -> g.events.add("capB"));
+            observer.action = source -> g.events.add(source == Blocks.STONE ? "neighborA" : "neighborB");
+            MachineResourceChanges changes = new MachineResourceChanges();
+            changes.addCapabilityChange(a);
+            publish(g, changes);
+            events(g, "capA");
+            changes = new MachineResourceChanges();
+            changes.addNeighborChange(b);
+            publish(g, changes);
+            events(g, "capA", "neighborB");
+            changes = new MachineResourceChanges();
+            changes.addCapabilityChange(b);
+            changes.addNeighborChange(a);
+            publish(g, changes);
+            events(g, "capA", "neighborB", "capB", "neighborA");
+        });
+    }
+
+    private static void deduplicateNeighbors(GameTestHelper h) {
+        withObserver(h, (g, observer) -> {
+            BlockPos a = at(h, P1), b = at(h, P3);
+            listen(h, g, a, () -> g.events.add("capA"));
+            listen(h, g, b, () -> g.events.add("capB"));
+            observer.action = source -> g.events.add(source == Blocks.STONE ? "neighborA" : "neighborB");
+            g.participants.get(0).rotating = (old, now, out) -> {
+                BlockPos.MutableBlockPos mutable = a.mutable();
+                out.addNeighborChange(mutable);
+                out.addCapabilityChange(mutable);
+                mutable.set(b.getX(), b.getY(), b.getZ());
+                out.addNeighborChange(mutable);
+                out.addCapabilityChange(mutable);
+                mutable.set(g.getBlockPos().getX(), g.getBlockPos().getY(), g.getBlockPos().getZ());
+            };
+            g.participants.get(1).rotating = (old, now, out) -> {
+                out.addNeighborChange(a);
+                out.addCapabilityChange(b);
+            };
+            g.participants.get(2).rotating = (old, now, out) -> {
+                out.addNeighborChange(b);
+                out.addCapabilityChange(a);
+            };
+            g.rotate(Direction.EAST);
+            events(g, "rotate0", "rotate1", "rotate2", "capA", "capB", "neighborA", "neighborB");
+        });
+    }
+
+    private static void rotationNeighbors(GameTestHelper h) {
+        withObserver(h, (g, observer) -> {
+            BlockPos a = at(h, P1), b = at(h, P3);
+            g.participants.get(0).rotating = (old, now, out) -> {
+                same(Direction.NORTH, old, "Old facing");
+                same(Direction.EAST, now, "New facing");
+                out.addNeighborChange(a);
+                out.addNeighborChange(b);
+            };
+            observer.action = source -> {
+                opened(g);
+                same(Direction.EAST, g.facing(), "Facing visible to neighbor");
+                // A no-op lifecycle call is permitted only after releasing the guard.
+                g.onLoad();
+                g.events.add(source == Blocks.STONE ? "old" : "new");
+            };
+            h.setBlock(POS, g.getBlockState().setValue(BlockStateProperties.HORIZONTAL_FACING, Direction.EAST));
+            same(g, h.getBlockEntity(POS, Machine.class), "Rotation replaced owner");
+            events(g, "rotate0", "rotate1", "rotate2", "old", "new");
+        });
+    }
+
+    private static void quietRepeatedLifecycle(GameTestHelper h) {
+        withObserver(h, (g, observer) -> {
+            BlockPos a = at(h, P1);
+            listen(h, g, a, () -> g.events.add("capA"));
+            observer.action = source -> g.events.add("neighbor");
+            g.participants.get(0).opening = out -> addBoth(out, a);
+            g.participants.get(0).rotating = (old, now, out) -> addBoth(out, a);
+            g.onLoad();
+            g.rotate(g.facing());
+            g.setBlockState(g.getBlockState().setValue(MARKER, true));
+            publish(g, new MachineResourceChanges());
+            events(g);
+            opened(g);
+        });
+    }
+
+    private static void quietCloseNeighbors(GameTestHelper h) {
+        withObserver(h, (g, observer) -> {
+            BlockPos a = at(h, P1);
+            listen(h, g, a, () -> { closed(g); g.events.add("capA"); });
+            observer.action = source -> g.events.add("neighbor");
+            g.participants.get(2).closing = out -> addBoth(out, a);
+            g.onChunkUnloaded();
+            closed(g);
+            events(g, "close2", "close1", "close0", "capA");
+            g.onChunkUnloaded();
+            events(g, "close2", "close1", "close0", "capA");
+            g.onLoad();
+            opened(g);
+            g.events.clear();
+            g.setRemoved();
+            closed(g);
+            require(g.isRemoved(), "Removal did not complete");
+            events(g, "close2", "close1", "close0", "capA");
+        });
+    }
+
+    private static void quietRollbackNeighbors(GameTestHelper h) {
+        withObserver(h, (g, observer) -> {
+            BlockPos a = at(h, P1), b = at(h, P3);
+            listen(h, g, a, () -> { closed(g); g.events.add("capA"); });
+            listen(h, g, b, () -> { closed(g); g.events.add("capB"); });
+            observer.action = source -> g.events.add("neighbor");
+            RuntimeException rotation = failure("rotation");
+            g.participants.get(0).rotating = (old, now, out) -> {
+                addBoth(out, a);
+                throw rotation;
+            };
+            g.participants.get(2).closing = out -> addBoth(out, b);
+            same(rotation, capture(() -> g.rotate(Direction.EAST)), "Rotation failure");
+            closed(g);
+            events(g, "rotate0", "close2", "close1", "close0", "capA", "capB");
+            g.events.clear();
+            RuntimeException opening = failure("opening");
+            g.participants.get(0).opening = out -> {
+                addBoth(out, a);
+                throw opening;
+            };
+            g.participants.get(0).closing = out -> addBoth(out, b);
+            same(opening, capture(g::onLoad), "Open failure");
+            closed(g);
+            events(g, "open0", "close0", "capA", "capB");
+        });
+    }
+
+    private static void invalidationPreventsNeighbors(GameTestHelper h) {
+        withObserver(h, (g, observer) -> {
+            BlockPos a = at(h, P1), b = at(h, P3);
+            RuntimeException first = failure("invalidation");
+            listen(h, g, a, () -> {
+                g.events.add("capA");
+                if (g.ready()) throw first;
+            });
+            listen(h, g, b, () -> g.events.add("capB"));
+            observer.action = source -> g.events.add("neighbor");
+            MachineResourceChanges changes = new MachineResourceChanges();
+            addBoth(changes, a);
+            addBoth(changes, b);
+            same(first, capture(() -> publish(g, changes)), "Ordinary invalidation failure");
+            opened(g);
+            events(g, "capA", "capB");
+            g.events.clear();
+            g.participants.get(0).rotating = (old, now, out) -> addBoth(out, a);
+            g.participants.get(2).closing = out -> addBoth(out, b);
+            same(first, capture(() -> g.rotate(Direction.EAST)), "Lifecycle invalidation failure");
+            closed(g);
+            events(g, "rotate0", "rotate1", "rotate2", "capA", "close2", "close1", "close0", "capA", "capB");
+        });
+    }
+
+    private static void neighborFailureKeepsRuntime(GameTestHelper h) {
+        withObserver(h, (g, observer) -> {
+            BlockPos a = at(h, P1), b = at(h, P3);
+            RuntimeException first = failure("neighbor failure");
+            observer.action = source -> {
+                opened(g);
+                if (source == Blocks.STONE) {
+                    g.events.add("neighborA");
+                    throw first;
+                }
+                g.events.add("neighborB");
+            };
+            g.onChunkUnloaded();
+            closed(g);
+            g.events.clear();
+            g.participants.get(0).opening = out -> {
+                out.addNeighborChange(a);
+                out.addNeighborChange(b);
+            };
+            Throwable thrown = capture(g::onLoad);
+            require(hasCause(thrown, first), "Neighbor failure lost: " + thrown);
+            opened(g);
+            events(g, "open0", "open1", "open2", "neighborA", "neighborB");
+            g.events.clear();
+            g.participants.get(0).rotating = (old, now, out) -> {
+                out.addNeighborChange(a);
+                out.addNeighborChange(b);
+            };
+            thrown = capture(() -> g.rotate(Direction.EAST));
+            require(hasCause(thrown, first), "Rotation neighbor failure lost: " + thrown);
+            opened(g);
+            same(Direction.EAST, g.facing(), "Facing rolled back");
+            events(g, "rotate0", "rotate1", "rotate2", "neighborA", "neighborB");
+            g.onLoad();
+            g.rotate(Direction.EAST);
+            events(g, "rotate0", "rotate1", "rotate2", "neighborA", "neighborB");
+        });
+    }
+
+    private static void stopNeighborsAfterOwnerRemoval(GameTestHelper h) {
+        withObserver(h, (g, observer) -> {
+            BlockPos a = at(h, P1), b = at(h, P3);
+            observer.action = source -> {
+                if (source == Blocks.STONE) {
+                    g.events.add("neighborA");
+                    h.setBlock(POS, Blocks.AIR.defaultBlockState());
+                } else {
+                    g.events.add("neighborB");
+                }
+            };
+            MachineResourceChanges changes = new MachineResourceChanges();
+            changes.addNeighborChange(a);
+            changes.addNeighborChange(b);
+            // An OPEN detached instance at the same coordinates is not the owner.
+            Machine other = ready(h);
+            require(!other.context().ownerPresent().getAsBoolean(), "Detached owner accepted");
+            publish(other, changes);
+            events(g);
+            opened(g);
+            publish(g, changes);
+            closed(g);
+            require(!g.context().ownerPresent().getAsBoolean(), "Owner still present");
+            events(g, "neighborA", "close2", "close1", "close0");
+        });
+    }
+
+    private static void addBoth(MachineResourceChanges changes, BlockPos pos) {
+        changes.addCapabilityChange(pos);
+        changes.addNeighborChange(pos);
+    }
+
+    private static void publish(Machine g, MachineResourceChanges changes) {
+        g.context().resourceChangesPublisher().accept(changes);
+    }
+
+    private static boolean hasCause(Throwable thrown, Throwable expected) {
+        Set<Throwable> visited = Collections.newSetFromMap(new IdentityHashMap<>());
+        for (Throwable cause = thrown; cause != null && visited.add(cause); cause = cause.getCause()) {
+            if (cause == expected) return true;
+        }
+        return false;
+    }
+
+    // Two distinct source blocks flank a single observer. The machine is
+    // adjacent to the observer but its own vanilla updates are filtered out.
+    private static NeighborObserver prepareObserver(GameTestHelper h) {
+        h.setBlock(P1, Blocks.STONE.defaultBlockState());
+        h.setBlock(P3, Blocks.DIRT.defaultBlockState());
+        h.setBlock(P2, OBSERVER_BLOCK.get().defaultBlockState());
+        return h.getBlockEntity(P2, NeighborObserver.class);
+    }
+
+    private static void withObserver(GameTestHelper h, BiConsumer<Machine, NeighborObserver> body) {
+        NeighborObserver observer = prepareObserver(h);
+        h.setBlock(POS, BLOCK.get().defaultBlockState());
+        h.runAfterDelay(2, () -> {
+            Machine g = h.getBlockEntity(POS, Machine.class);
+            opened(g);
+            require(g.context().ownerPresent().getAsBoolean(), "Owner not installed");
+            g.events.clear();
+            try {
+                body.accept(g, observer);
+            } finally {
+                observer.disarm();
+                g.listenersActive = false;
+            }
+            finish(h, g);
+        });
     }
 }
