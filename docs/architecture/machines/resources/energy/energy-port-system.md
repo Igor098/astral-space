@@ -1,6 +1,6 @@
 # Энергетические порты (FE)
 
-**Статус:** общие FE-порты, самостоятельный runtime, физические привязки и событийная инвалидация реализованы и проверены; генераторная база адаптирована. Реальные хэтчи и конкретные генераторы — отдельные задачи.  
+**Статус:** общие FE-порты, самостоятельный runtime, физические привязки и публикация ресурсных изменений реализованы и проверены; генераторная база и Coal адаптированы. Реальные хэтчи и Lava — отдельные задачи.  
 **Область:** common/energy/port, common/energy/generation, common/energy/runtime.  
 **Связанные решения:** [001](../../decisions/AS-MACHINE-001.md), [003](../../decisions/AS-MACHINE-003.md), [023](../../decisions/AS-MACHINE-023.md), [024](../../decisions/AS-MACHINE-024.md), [029](../../decisions/AS-MACHINE-029.md).  
 **Источник:** `common/energy/port`, `common/energy/generation`, `common/energy/runtime`; [AS-MACHINE-024](../../decisions/AS-MACHINE-024.md), [AS-MACHINE-029](../../decisions/AS-MACHINE-029.md).
@@ -364,7 +364,7 @@ public void save(@NonNull ValueOutput output);
 public void load(@NonNull ValueInput input);
 ```
 
-Плюс три метода MachineRuntimeParticipant. getHandlerForSide использует context.origin; resolvePort — текущие origin/facing. Не раскрывать mutable configuration, карты и снимки. Prepared использует runtimePrepared && context.serverContext; ready дополнительно context.runtimeOpen. Физический допуск требует context.ownerPresent и endpointPresent наряду с идентичностью binding и актуальной топологией. portPhysicallyAvailable/structureReady — внутренняя доступность передачи, не физическая идентичность. Обычная инвалидация через context.capabilityInvalidator, lifecycle через collector. При изменении запаса context.markDirty предшествует onEnergyChanged. При фактической смене режима после записи конфигурации порядок: context.markDirty → synchronizeTransferPorts → согласование snapshot и публикация затронутых позиций → onConfigurationChanged(portId); synchronizeTransferPorts делегирует специализированному уровню, не требует OPEN при подготовке/закрытии, не выполняет передачу. save/load охватывают energy и energy_ports тихо, без изменения форматов. [FE-база и bind](energy-system.md#конструирование-и-bind).
+Плюс три метода MachineRuntimeParticipant. getHandlerForSide использует context.origin; resolvePort — текущие origin/facing. Не раскрывать mutable configuration, карты и снимки. Prepared использует runtimePrepared && context.serverContext; ready дополнительно context.runtimeOpen. Физический допуск требует context.ownerPresent и endpointPresent наряду с идентичностью binding и актуальной топологией. portPhysicallyAvailable/structureReady — внутренняя доступность передачи, не физическая идентичность. Обычная публикация через context.resourceChangesPublisher, lifecycle через общий MachineResourceChanges. При изменении запаса context.markDirty предшествует onEnergyChanged. При фактической смене режима после записи конфигурации порядок: context.markDirty → synchronizeTransferPorts → согласование snapshot и публикация затронутых позиций → onConfigurationChanged(portId); synchronizeTransferPorts делегирует специализированному уровню, не требует OPEN при подготовке/закрытии, не выполняет передачу. save/load охватывают energy и energy_ports тихо, без изменения форматов. [FE-база и bind](energy-system.md#конструирование-и-bind).
 
 <a id="a364-подготовка-vs-внешний-допуск"></a>
 
@@ -385,15 +385,15 @@ public void load(@NonNull ValueInput input);
 
 EnergyRuntimeParticipant:
 
-- open: prepared=true, synchronizeEnergyTransferPorts(), synchronizeExposedEnergyPorts(emptySet, collector); без передачи и внешней публикации.
-- close: prepared=false; сообщить старые exposed positions, очистить bindings и snapshot, sync transfer ports (пустой список). Продолжать очистку даже если один шаг бросает; передать первичное/suppressed координатору. Не пересоздавать FE, логические обработчики, контроллеры, процесс/бюджет; распределитель может удалить историю недоступных портов.
-- rotation: revokeMovedEnergyEndpointBindings, sync transfer, sync snapshot с collector; prepared сохраняется. BlockState уже обновлён.
-- private `synchronizeExposedEnergyPorts(Set<BlockPos> additionalPositions, Consumer<BlockPos> capabilityChanges)`: вычислить новый snapshot, собрать различия и дополнительные позиции, сообщить collector, сохранить snapshot. Обход по rules, старая затем новая точка. Обычные события используют локальный сборщик и общую инвалидацию, не lifecycle-публикацию. Согласование при open/close/rotation/фактической смене режима/доступности/endpoint replacement, не при чтении, NBT или одинаковом режиме.
+- open: prepared=true, synchronizeEnergyTransferPorts(), synchronizeExposedEnergyPorts(emptySet, changes); без передачи и внешней публикации.
+- close: prepared=false; добавить старые exposed positions в обе категории, очистить bindings и snapshot, sync transfer ports (пустой список). Продолжать очистку даже если один шаг бросает; передать первичное/suppressed координатору. Не пересоздавать FE, логические обработчики, контроллеры, процесс/бюджет; распределитель может удалить историю недоступных портов.
+- rotation: revokeMovedEnergyEndpointBindings, sync transfer, sync snapshot с changes; prepared сохраняется. BlockState уже обновлён.
+- private `synchronizeExposedEnergyPorts(Set<BlockPos> additionalCapabilityPositions, MachineResourceChanges changes)`: вычислить новый snapshot, собрать различия в обе категории (rules, старая затем новая точка), добавить дополнительные позиции только в capability changes, сохранить snapshot. Обычная перегрузка создаёт локальный накопитель и публикует через контекст, если он непустой. Согласование при open/close/rotation/фактической смене режима/доступности/endpoint replacement, не при чтении, NBT или одинаковом режиме.
 
 Физические обработчики:
 
 - `isEnergyPortExposed = policy.allowsInsert || policy.allowsExtract`, не только extract. `getEnergyHandlerAt` проверяет ready, side, топологию, exposed; возвращает только физический endpoint, не логический handler.
-- Одинаковая физическая привязка — стабильный handler. INPUT↔OUTPUT не инвалидирует и не отзывает при неизменном предоставлении. ENABLE↔DISABLED инвалидирует предоставление, но сохраняет привязку. Временная недоступность может восстановиться; перенос, replacement, закрытие отзывают навсегда.
+- Одинаковая физическая привязка — стабильный handler. INPUT↔OUTPUT не инвалидирует и не отзывает при неизменном предоставлении, но добавляет neighbor change. ENABLE↔DISABLED инвалидирует предоставление, но сохраняет привязку. Временная недоступность может восстановиться; перенос, replacement, закрытие отзывают навсегда.
 - Endpoint проверяет ready, идентичность binding в карте, context.ownerPresent (сервер, загруженный чанк и идентичность BE), равенство актуальной WorldPortPoint и endpointPresent(portId, worldPoint); живая policy при insert/extract. Физически действительный временно отключённый handler может читать amount/capacity, операции запрещены. Старый handler после закрытия или поворота назад не оживает. Никакого force-load.
 
 ### Сохраняемые условия и границы
@@ -402,7 +402,7 @@ EnergyRuntimeParticipant:
 
 Внутренняя доступность использует prepared; внешняя выдача и validity — ready. isStructureReady и наличие известной точки с isEnergyPortPhysicallyAvailable остаются отдельными условиями внутренней доступности, а режим проверяет policy. По умолчанию физически доступны точки с localOffset == BlockPos.ZERO по значению. Не изменять запас или конфигурацию при изменении ориентации.
 
-При обычных событиях фактическое изменение режима проходит в порядке dirty → transfer sync → согласование предоставления и публикация → адресный hook владельца. Снимок сохраняется до внешней публикации; INPUT↔OUTPUT не создаёт позиций инвалидации при неизменном предоставлении. События доступности/замены endpoint согласуют transfer ports и snapshot без dirty и hook изменения режима; при замене прежняя привязка удаляется и учитывается ранее представленная позиция. Операции выполняются вне FE-транзакций; ошибка обычного события не означает rollback записанного режима или уже начатой передачи.
+При обычных событиях фактическое изменение режима проходит в порядке dirty → transfer sync → согласование предоставления и публикация → адресный hook владельца. Снимок сохраняется до внешней публикации; Если изменённый порт предоставляется после согласования, добавляется его мировая позиция для уведомления соседей; INPUT↔OUTPUT не создаёт позиций инвалидации при неизменном предоставлении. События доступности/замены endpoint согласуют transfer ports и snapshot без dirty и hook изменения режима; при замене прежняя привязка удаляется и учитывается ранее представленная позиция для инвалидации. Если экспозиция не изменилась, neighbor change не добавляется. Операции выполняются вне FE-транзакций; ошибка обычного события не означает rollback записанного режима или уже начатой передачи.
 
 <a id="поясняющий-сценарий-из-подробного-a3"></a>
 
@@ -467,7 +467,7 @@ getHandlerAt проверяет ненулевую worldPos до ready, зате
 
 ## Инвалидация capabilities
 
-Снимок exposedPorts отличен от карты созданных handler и не является источником права передачи. Включение порта должно инвалидировать cached null даже если физический handler ещё не создавался. Участник сравнивает старую и новую WorldPortPoint по каждому известному ID в порядке rules; изменившиеся точки добавляются старой, затем новой позицией, плюс адресные дополнительные позиции. Для обычного события новый снимок сохранён до публикации; для lifecycle участник передаёт collector, публикацию выполняет координатор после согласования всех контуров. Дедупликация, пропуск незагруженных чанков, обработка ошибок и порядок публикации — [общий lifecycle](../../core/machine-lifecycle.md#поворот-и-централизованная-инвалидация). Инвалидация не уничтожает удерживаемые сторонним кодом ссылки: validity и живая policy блокируют их операции. Не инвалидировать при одном изменении запаса, бюджета или неизменном предоставлении.
+Снимок exposedPorts отличен от карты созданных handler и не является источником права передачи. Включение порта должно инвалидировать cached null даже если физический handler ещё не создавался. Сравнение WorldPortPoint формирует обе категории по [MachineResourceChanges](../../core/machine-lifecycle.md#machineresourcechanges). Явная замена при неизменной экспозиции — только capability change; фактическая смена активного режима при неизменной экспозиции — только neighbor change. При обычном событии новый снимок сохранён до публикации; lifecycle передаёт накопитель координатору. Инвалидация не уничтожает удерживаемые ссылки: validity и живая policy блокируют их операции. Изменения запаса, бюджета и одинаковый режим не публикуются. Правила ошибок, порядка и закрытия — [общий lifecycle](../../core/machine-lifecycle.md#поворот-и-централизованная-инвалидация).
 
 ## Границы проверки физических подключений
 
