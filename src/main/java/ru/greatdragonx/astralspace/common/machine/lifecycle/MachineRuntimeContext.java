@@ -5,7 +5,6 @@ import net.minecraft.core.Direction;
 import org.jspecify.annotations.NonNull;
 
 import java.util.Objects;
-import java.util.Set;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
@@ -21,7 +20,7 @@ import java.util.function.Supplier;
  * <p>Предоставляет операции получения актуального
  * состояния владельца, его пространственного положения,
  * маркировки изменений сохраняемого состояния
- * и централизованной публикации инвалидаций capabilities.</p>
+ * и централизованной публикации изменений ресурсной инфраструктуры.</p>
  *
  * <p>Операции контекста не являются снимками состояния.
  * Поставщики значений отражают актуальное состояние
@@ -31,23 +30,22 @@ import java.util.function.Supplier;
  * и не предоставляет прямого доступа к экземпляру
  * владельца или его внутреннему состоянию.</p>
  *
- * @param serverContext         проверка наличия серверного
- *                              контекста у неудалённого владельца
- * @param runtimeOpen           проверка общего допуска
- *                              к внешним ресурсным операциям
- * @param ownerPresent          проверка присутствия именно данного
- *                              экземпляра владельца в загруженной
- *                              части серверного мира
- * @param origin                поставщик текущей мировой позиции владельца
- * @param facing                поставщик текущей горизонтальной
- *                              ориентации владельца
- * @param markDirty             операция маркировки изменённого
- *                              сохраняемого состояния владельца
- * @param capabilityInvalidator операция централизованной
- *                              публикации инвалидаций
- *                              capabilities по мировым
- *                              позициям при обычных
- *                              ресурсных событиях
+ * @param serverContext            проверка наличия серверного
+ *                                 контекста у неудалённого владельца
+ * @param runtimeOpen              проверка общего допуска
+ *                                 к внешним ресурсным операциям
+ * @param ownerPresent             проверка присутствия именно данного
+ *                                 экземпляра владельца в загруженной
+ *                                 части серверного мира
+ * @param origin                   поставщик текущей мировой позиции владельца
+ * @param facing                   поставщик текущей горизонтальной
+ *                                 ориентации владельца
+ * @param markDirty                операция маркировки изменённого
+ *                                 сохраняемого состояния владельца
+ * @param resourceChangesPublisher операция централизованной
+ *                                 публикации изменений
+ *                                 ресурсной инфраструктуры
+ *                                 при обычных ресурсных событиях
  */
 public record MachineRuntimeContext(
     @NonNull BooleanSupplier serverContext,
@@ -56,7 +54,7 @@ public record MachineRuntimeContext(
     @NonNull Supplier<BlockPos> origin,
     @NonNull Supplier<Direction> facing,
     @NonNull Runnable markDirty,
-    @NonNull Consumer<Set<BlockPos>> capabilityInvalidator
+    @NonNull Consumer<MachineResourceChanges> resourceChangesPublisher
 )
 {
     /**
@@ -76,6 +74,6 @@ public record MachineRuntimeContext(
         Objects.requireNonNull(origin, "origin cannot be null");
         Objects.requireNonNull(facing, "facing cannot be null");
         Objects.requireNonNull(markDirty, "markDirty cannot be null");
-        Objects.requireNonNull(capabilityInvalidator, "capabilityInvalidator cannot be null");
+        Objects.requireNonNull(resourceChangesPublisher, "resourceChangesPublisher cannot be null");
     }
 }
