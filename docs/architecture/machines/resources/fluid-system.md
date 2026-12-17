@@ -6,7 +6,7 @@ ADR: [003](../decisions/AS-MACHINE-003.md), [005](../decisions/AS-MACHINE-005.md
 
 ## Состояние реализации
 
-Реализованы FluidTankId, FluidTankRole, FluidTankDefinition, MachineFluidStorage, жидкостные политики и конфигурация, FluidPortRoute, FluidPortRouting, FluidPortRoutingValidator и FluidPortHandler. Собственные жидкостные сети, автоматическая выдача производственных результатов и интеграция рецептов/мультиблоков остаются целевыми задачами.
+Реализованы FluidTankId, FluidTankRole, FluidTankDefinition, MachineFluidStorage, жидкостные политики и конфигурация, FluidPortRule, FluidPortRules, FluidPortPolicyFactory, FluidPortRoute, FluidPortRouting, FluidPortRoutingValidator и FluidPortHandler. Собственные жидкостные сети, автоматическая выдача производственных результатов и интеграция рецептов/мультиблоков остаются целевыми задачами.
 
 ## Целевые правила хранилищ
 
@@ -49,7 +49,7 @@ ADR: [003](../decisions/AS-MACHINE-003.md), [005](../decisions/AS-MACHINE-005.md
 
 ## Реализованные контракты хранения и портов
 
-Пакет common/fluid содержит 14 Java-типов storage/port. Описывается существующая реализация, не новый универсальный ресурсный API и не утверждение о полном покрытии всех целевых правил.
+Пакет common/fluid содержит 17 Java-типов storage/port. Описывается существующая реализация, не новый универсальный ресурсный API и не утверждение о полном покрытии всех целевых правил.
 
 ### Определения и хранилище
 
@@ -78,7 +78,15 @@ FluidPortMode: INPUT разрешает только вставку, OUTPUT и S
 
 FixedFluidPortPolicy хранит неизменяемую копию карты режимов и живой Predicate<FluidPortId>; неизвестный ID даёт DISABLED/false без вызова предиката, смена режима всегда запрещена. ConfigurableFluidPortPolicy копирует карту допустимых режимов и вложенные множества, запрещает пустой набор режимов конкретного порта, допускает пустую карту. Неизвестный ID или null/недопустимый результат modeProvider даёт эффективный DISABLED. Для известного ID доступность читается из предиката независимо от режима; canChangeMode проверяет допустимый набор, не доступность. Обязательные аргументы не null. Конструкторы не выполняют suppliers/предикаты.
 
-FluidPortConfiguration владеет изменяемой копией начальной карты, getMode возвращает DISABLED для отсутствующего ID, snapshot — неизменяемую копию. changeMode проверяет policy.canChangeMode, при запрете или равенстве не меняет состояние; иначе записывает режим, вызывает Runnable ровно один раз после записи, возвращает true. Исключение callback не откатывает записанное значение. restoreModes проверяет входную карту целиком через Map.copyOf, затем тихо применяет допустимые записи, сохраняя остальные. Это частичное восстановление, не сброс карты. Отличие от текущей FE-конфигурации: callback Fluid — Runnable, не Consumer<FluidPortId>. Отдельные FluidPortRule/Rules, фабрика политики и общая физическая топология Fluid в текущем коде отсутствуют.
+FluidPortConfiguration владеет изменяемой копией начальной карты, getMode возвращает DISABLED для отсутствующего ID, snapshot — неизменяемую копию. changeMode проверяет policy.canChangeMode, при запрете или равенстве не меняет состояние; иначе записывает режим, однократно вызывает Consumer<FluidPortId> с идентификатором изменённого порта после записи, возвращает true. Исключение callback не откатывает записанное значение. restoreModes проверяет входную карту целиком через Map.copyOf, затем тихо применяет допустимые записи, сохраняя остальные. Это частичное восстановление, не сброс карты.
+
+### Правила и фабрика политик
+
+FluidPortRule — неизменяемое описание portId, defaultMode и allowedModes; все аргументы обязательны, множество защитно копируется, непустое и содержит режим по умолчанию. allowsMode проверяет принадлежность множеству, не физический допуск и не текущий режим.
+
+FluidPortRules хранит общий ConfigurationType (FIXED/CONFIGURABLE) и упорядоченный неизменяемый список правил. Пустой список допустим, повтор ID запрещён. FIXED требует ровно один разрешённый режим каждого порта, CONFIGURABLE — минимум два. portIds сохраняет порядок объявления; defaultModes и allowedModes возвращают неизменяемые карты без гарантии порядка обхода, вложенные множества неизменяемы.
+
+FluidPortPolicyFactory.create(rules, availability, onConfigurationChanged) создаёт независимый набор компонентов. FIXED — FixedFluidPortPolicy с режимами по умолчанию и Result.configuration == null; CONFIGURABLE — FluidPortConfiguration с начальными режимами и ConfigurableFluidPortPolicy с живым configuration::getMode. Все аргументы обязательны, включая callback для FIXED; при сборке предикат и callback не вызываются. Result требует ненулевую policy. Обязательность DISABLED у конфигурируемых портов относится к целевой сборке runtime, не к этим декларативным правилам и фабрике. Физическую доступность и маршруты фабрика не определяет.
 
 ### Маршрутизация
 
@@ -129,9 +137,9 @@ getResource, getAmountAsLong, getCapacityAsLong и isValid делегируют 
 
 ## Целевой Fluid-runtime
 
-Согласованное направление, не реализованный API. Существующие 14 типов и их реализованная семантика выше описывают текущий код. Целевой Fluid-runtime следует принципам Item, сохраняя собственную семантику, включая BIDIRECTIONAL, ёмкости mB и маршруты. Точные контракты новых/изменяемых классов и регрессии уточняются перед реализацией.
+Согласованное направление, не реализованный API. Существующие 17 типов и их реализованная семантика выше описывают текущий код. Целевой Fluid-runtime следует принципам Item, сохраняя собственную семантику, включая BIDIRECTIONAL, ёмкости mB и маршруты. Точные контракты новых/изменяемых классов и регрессии уточняются перед реализацией.
 
-Семь дополнительных типов: FluidPortRule, FluidPortRules, FluidPortPolicyFactory, FluidPortPoint, FluidPortTopology, FluidEndpointHandler (common.fluid.port), FluidRuntimeParticipant (common.fluid.runtime). Итого 21 ресурсный тип; общие WorldPortPoint и MachineRuntimeContext отдельно. Не вводить generic runtime или топологию. FluidPortPoint/Topology используют общую мировую точку и те же геометрические принципы; FluidEndpointHandler — физическая обёртка ResourceHandler<FluidResource>.
+Четыре оставшихся типа: FluidPortPoint, FluidPortTopology, FluidEndpointHandler (common.fluid.port), FluidRuntimeParticipant (common.fluid.runtime). Итого 21 ресурсный тип; общие WorldPortPoint и MachineRuntimeContext отдельно. Не вводить generic runtime или топологию. FluidPortPoint/Topology используют общую мировую точку и те же геометрические принципы; FluidEndpointHandler — физическая обёртка ResourceHandler<FluidResource>.
 
 ```java
 public final class FluidRuntimeParticipant implements MachineRuntimeParticipant {
@@ -163,8 +171,7 @@ public final class FluidRuntimeParticipant implements MachineRuntimeParticipant 
 
 | Адаптация | Цель |
 |---|---|
-| FluidPortConfiguration | Consumer<FluidPortId> вместо Runnable, тихое restoreModes |
-| FluidPortRule/Rules/PolicyFactory | Аналогичная Item сборка FIXED/CONFIGURABLE, DISABLED обязателен при сборке CONFIGURABLE |
+| Сборка runtime | Проверить обязательность DISABLED при CONFIGURABLE; использовать реализованные правила, конфигурацию и фабрику |
 | FluidPortRouting/Validator | Согласованность rules/routes/topology, разрешённых режимов и уникальность ID внутри списков, сохранить роли баков |
 | FluidPortHandler | Существующая логическая семантика, стабильные индексы, живые policy и транзакции |
 | MachineFluidStorage | Фиксированный размер при тихом восстановлении, без отдельного резервного NBT |
