@@ -13,6 +13,25 @@ serverTick обнуляет текущую статистику производ
 
 После подготовки выполняется storeProducedEnergy, записывается фактическая выработка, burnTime уменьшается на один, вызываются setChanged и обновление фронта. Второй Push выполняется при положительной выработке и остатке бюджета. Проверки полного результата записи с fail-fast и Completion общего процесса отсутствуют. Это описание существующего серверного пути, не изменение согласованного [общего контракта генерации](generator-system.md#серверный-тик-full-tick-or-pause). Серверная миграция остаётся отдельной задачей.
 
+## Ресурсная конфигурация
+
+Энергетический буфер 120 000 FE, номинальное производство 60 FE/t, общий лимит Push/Pull 120 FE/t. Правила FE и выдачи — [энергетическая подсистема](../resources/energy/energy-system.md) и [выходной контур](../resources/energy/energy-output-system.md).
+
+### Жидкостный контур
+
+- Один FluidTankDefinition с ID lava_input, INPUT, 8 000 mB; фильтр resource.equals(FluidResource.of(Fluids.LAVA)).
+- BACK/LEFT/RIGHT/TOP/BOTTOM имеют отдельные FluidPortId lava_generator.<side>; FRONT отсутствует. Все пять используют один маршрут: inputTanks=[lava_input], outputTanks=[], serviceTanks=[lava_input]. Начальный RIGHT=INPUT, остальные DISABLED; допустимы только INPUT/SERVICE/DISABLED.
+- Один MachineFluidStorage, один FluidPortConfiguration и ConfigurableFluidPortPolicy; предикат доступности в Lava пока portId -> true для известных портов. Кэшированные FluidPortHandler по MachineSide создаются в конструкторе. getFluidPortHandlerForWorldSide возвращает null для null стороны, иначе преобразует Direction через MachineSideDirections и возвращает handler известной стороны либо null. **DISABLED не скрывает сам Fluid-handler**, но живые проверки блокируют передачу. В отличие от новой FE-базы физический отзыв при повороте/закрытии runtime здесь не реализован. Не распространять это поведение на реализованный Item или общий lifecycle.
+- changeFluidPortMode проверяет ненулевые side/mode и серверный Level, неизвестная сторона — false; делегирует конфигурации. saveFluidPorts сохраняет строковые имена в fluid_ports по логическим ID; loadFluidPorts читает известные ID, пропускает отсутствующее/неизвестное имя, restoreModes пропускает недопустимый режим. Сохраняется fluid_storage через serialize/deserialize. Это действующий старый формат восстановления, не новый строгий fail-closed контракт FE.
+
+Общие контракты — [жидкостная подсистема](../resources/fluid-system.md). Результаты интеграционных проверок — [матрица](../test-matrix.md).
+
+### Границы серверной миграции
+
+EnergyPortConfiguration и FluidPortConfiguration используют общий onPortConfigurationChanged(): syncAvailableEnergyPorts(), setChanged(), инвалидация capabilities, sendBlockUpdated и updateNeighborsAt. Изменение Fluid поэтому приводит к лишнему FE-согласованию. При миграции разделяются ресурсные реакции по общему lifecycle; инвалидация по позиции не означает выборочную инвалидацию одного типа ресурса.
+
+Целевой FluidRuntimeParticipant владеет хранилищем, конкретный генератор создаёт и регистрирует его после Energy. Сохраняется отдельная ответственность за расход топлива: FuelConsumption.tryConsume(TransactionContext) извлекает всю порцию жидкости в переданной транзакции и возвращает положительную длительность. Частичное извлечение либо ошибка до root commit откатываются вместе с попыткой старта FuelCycleComponent. Правила использования общего процесса — [генераторная подсистема](generator-system.md#производственная-strategy-и-топливный-цикл). Это согласованное направление, не реализованная миграция.
+
 ## Сохранение и восстановление
 
 LavaGeneratorBlockEntity непосредственно наследуется от BlockEntity. Действующий формат принадлежит конкретному владельцу; он не определяет общую схему сохранения генераторов.
