@@ -56,8 +56,8 @@ public final class FluidPortConfiguration {
      *                              {@code null} в ключах или значениях
      */
     public FluidPortConfiguration(
-        Map<FluidPortId, FluidPortMode> initialModes,
-        Consumer<FluidPortId> onConfigurationChanged
+        @NonNull Map<FluidPortId, FluidPortMode> initialModes,
+        @NonNull Consumer<FluidPortId> onConfigurationChanged
     )
     {
         this.currentModes = new HashMap<>(Map.copyOf(Objects.requireNonNull(

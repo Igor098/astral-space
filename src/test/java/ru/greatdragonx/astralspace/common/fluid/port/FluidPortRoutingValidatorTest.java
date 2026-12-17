@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static ru.greatdragonx.astralspace.common.fluid.port.FluidRoutingTestFixtures.validateWithDerivedRules;
 
 class FluidPortRoutingValidatorTest {
     private static final FluidPortId LEFT = new FluidPortId("left");
@@ -69,7 +70,7 @@ class FluidPortRoutingValidatorTest {
 
     @Test
     void shouldAcceptEmptyRoutesAndEmptyDefinitions() {
-        assertDoesNotThrow(() -> FluidPortRoutingValidator.validate(
+        assertDoesNotThrow(() -> validateWithDerivedRules(
             Map.of(),
             List.of()
         ));
@@ -77,7 +78,7 @@ class FluidPortRoutingValidatorTest {
 
     @Test
     void shouldAcceptNoRoutesWithDefinedTanks() {
-        assertDoesNotThrow(() -> FluidPortRoutingValidator.validate(
+        assertDoesNotThrow(() -> validateWithDerivedRules(
             Map.of(),
             List.of(tank(
                 "lava_input",
@@ -88,7 +89,7 @@ class FluidPortRoutingValidatorTest {
 
     @Test
     void shouldAcceptRouteWithoutAnyTankReferences() {
-        assertDoesNotThrow(() -> FluidPortRoutingValidator.validate(
+        assertDoesNotThrow(() -> validateWithDerivedRules(
             Map.of(
                 LEFT,
                 route(
@@ -103,7 +104,7 @@ class FluidPortRoutingValidatorTest {
 
     @Test
     void shouldAllowInputRouteToInputTank() {
-        assertDoesNotThrow(() -> FluidPortRoutingValidator.validate(
+        assertDoesNotThrow(() -> validateWithDerivedRules(
             Map.of(
                 LEFT,
                 input("lava_input")
@@ -117,7 +118,7 @@ class FluidPortRoutingValidatorTest {
 
     @Test
     void shouldAllowInputRouteToBidirectionalTank() {
-        assertDoesNotThrow(() -> FluidPortRoutingValidator.validate(
+        assertDoesNotThrow(() -> validateWithDerivedRules(
             Map.of(
                 LEFT,
                 input("universal")
@@ -131,7 +132,7 @@ class FluidPortRoutingValidatorTest {
 
     @Test
     void shouldAllowOutputRouteToOutputTank() {
-        assertDoesNotThrow(() -> FluidPortRoutingValidator.validate(
+        assertDoesNotThrow(() -> validateWithDerivedRules(
             Map.of(
                 LEFT,
                 output("product")
@@ -145,7 +146,7 @@ class FluidPortRoutingValidatorTest {
 
     @Test
     void shouldAllowOutputRouteToBidirectionalTank() {
-        assertDoesNotThrow(() -> FluidPortRoutingValidator.validate(
+        assertDoesNotThrow(() -> validateWithDerivedRules(
             Map.of(
                 LEFT,
                 output("universal")
@@ -159,7 +160,7 @@ class FluidPortRoutingValidatorTest {
 
     @Test
     void shouldAllowServiceRouteToInputTank() {
-        assertDoesNotThrow(() -> FluidPortRoutingValidator.validate(
+        assertDoesNotThrow(() -> validateWithDerivedRules(
             Map.of(
                 LEFT,
                 service("lava_input")
@@ -180,7 +181,7 @@ class FluidPortRoutingValidatorTest {
             List.of(new FluidTankId("lava_input"))
         );
 
-        assertDoesNotThrow(() -> FluidPortRoutingValidator.validate(
+        assertDoesNotThrow(() -> validateWithDerivedRules(
             Map.of(
                 LEFT,
                 route
@@ -200,7 +201,7 @@ class FluidPortRoutingValidatorTest {
             List.of(new FluidTankId("lava_input"))
         );
 
-        assertDoesNotThrow(() -> FluidPortRoutingValidator.validate(
+        assertDoesNotThrow(() -> validateWithDerivedRules(
             Map.of(
                 LEFT,
                 route
@@ -220,7 +221,7 @@ class FluidPortRoutingValidatorTest {
 
     @Test
     void shouldAllowMultiplePortsToReferenceSameTank() {
-        assertDoesNotThrow(() -> FluidPortRoutingValidator.validate(
+        assertDoesNotThrow(() -> validateWithDerivedRules(
             Map.of(
                 LEFT,
                 input("lava_input"),
@@ -245,7 +246,7 @@ class FluidPortRoutingValidatorTest {
             List.of()
         );
 
-        assertDoesNotThrow(() -> FluidPortRoutingValidator.validate(
+        assertDoesNotThrow(() -> validateWithDerivedRules(
             Map.of(
                 LEFT,
                 route
@@ -267,7 +268,7 @@ class FluidPortRoutingValidatorTest {
     void shouldRejectInputRouteToOutputTank() {
         assertThrows(
             IllegalArgumentException.class,
-            () -> FluidPortRoutingValidator.validate(
+            () -> validateWithDerivedRules(
                 Map.of(
                     LEFT,
                     input("product")
@@ -284,7 +285,7 @@ class FluidPortRoutingValidatorTest {
     void shouldRejectOutputRouteToInputTank() {
         assertThrows(
             IllegalArgumentException.class,
-            () -> FluidPortRoutingValidator.validate(
+            () -> validateWithDerivedRules(
                 Map.of(
                     LEFT,
                     output("lava_input")
@@ -301,7 +302,7 @@ class FluidPortRoutingValidatorTest {
     void shouldRejectServiceRouteToOutputTank() {
         assertThrows(
             IllegalArgumentException.class,
-            () -> FluidPortRoutingValidator.validate(
+            () -> validateWithDerivedRules(
                 Map.of(
                     LEFT,
                     service("product")
@@ -319,7 +320,7 @@ class FluidPortRoutingValidatorTest {
         // Текущий договорённый контракт: SERVICE предназначен только для INPUT.
         assertThrows(
             IllegalArgumentException.class,
-            () -> FluidPortRoutingValidator.validate(
+            () -> validateWithDerivedRules(
                 Map.of(
                     LEFT,
                     service("universal")
@@ -336,7 +337,7 @@ class FluidPortRoutingValidatorTest {
     void shouldRejectUnknownInputTank() {
         assertThrows(
             IllegalArgumentException.class,
-            () -> FluidPortRoutingValidator.validate(
+            () -> validateWithDerivedRules(
                 Map.of(
                     LEFT,
                     input("missing")
@@ -353,7 +354,7 @@ class FluidPortRoutingValidatorTest {
     void shouldRejectUnknownOutputTank() {
         assertThrows(
             IllegalArgumentException.class,
-            () -> FluidPortRoutingValidator.validate(
+            () -> validateWithDerivedRules(
                 Map.of(
                     LEFT,
                     output("missing")
@@ -370,7 +371,7 @@ class FluidPortRoutingValidatorTest {
     void shouldRejectUnknownServiceTank() {
         assertThrows(
             IllegalArgumentException.class,
-            () -> FluidPortRoutingValidator.validate(
+            () -> validateWithDerivedRules(
                 Map.of(
                     LEFT,
                     service("missing")
@@ -387,7 +388,7 @@ class FluidPortRoutingValidatorTest {
     void shouldRejectUnknownTankWhenNoDefinitionsExist() {
         assertThrows(
             IllegalArgumentException.class,
-            () -> FluidPortRoutingValidator.validate(
+            () -> validateWithDerivedRules(
                 Map.of(
                     LEFT,
                     input("lava_input")
@@ -410,7 +411,7 @@ class FluidPortRoutingValidatorTest {
 
         assertThrows(
             IllegalArgumentException.class,
-            () -> FluidPortRoutingValidator.validate(
+            () -> validateWithDerivedRules(
                 Map.of(
                     LEFT,
                     route
@@ -427,7 +428,7 @@ class FluidPortRoutingValidatorTest {
     void shouldCheckAllPorts() {
         assertThrows(
             IllegalArgumentException.class,
-            () -> FluidPortRoutingValidator.validate(
+            () -> validateWithDerivedRules(
                 Map.of(
                     LEFT,
                     input("lava_input"),
@@ -455,7 +456,7 @@ class FluidPortRoutingValidatorTest {
 
         assertThrows(
             IllegalArgumentException.class,
-            () -> FluidPortRoutingValidator.validate(
+            () -> validateWithDerivedRules(
                 Map.of(
                     LEFT,
                     route
@@ -478,7 +479,7 @@ class FluidPortRoutingValidatorTest {
     void shouldRejectDuplicateTankIdsByValue() {
         assertThrows(
             IllegalArgumentException.class,
-            () -> FluidPortRoutingValidator.validate(
+            () -> validateWithDerivedRules(
                 Map.of(),
                 List.of(
                     tank(
@@ -503,7 +504,7 @@ class FluidPortRoutingValidatorTest {
 
         assertThrows(
             IllegalArgumentException.class,
-            () -> FluidPortRoutingValidator.validate(
+            () -> validateWithDerivedRules(
                 Map.of(),
                 List.of(
                     definition,
@@ -517,7 +518,7 @@ class FluidPortRoutingValidatorTest {
     void shouldRejectNullRoutesArgument() {
         assertThrows(
             NullPointerException.class,
-            () -> FluidPortRoutingValidator.validate(
+            () -> validateWithDerivedRules(
                 null,
                 List.of()
             )
@@ -528,7 +529,7 @@ class FluidPortRoutingValidatorTest {
     void shouldRejectNullDefinitionsArgument() {
         assertThrows(
             NullPointerException.class,
-            () -> FluidPortRoutingValidator.validate(
+            () -> validateWithDerivedRules(
                 Map.of(),
                 null
             )
@@ -542,7 +543,7 @@ class FluidPortRoutingValidatorTest {
 
         assertThrows(
             NullPointerException.class,
-            () -> FluidPortRoutingValidator.validate(
+            () -> validateWithDerivedRules(
                 Map.of(),
                 definitions
             )
@@ -553,7 +554,7 @@ class FluidPortRoutingValidatorTest {
     void shouldIncludePortAndTankInUnknownTankError() {
         IllegalArgumentException exception = assertThrows(
             IllegalArgumentException.class,
-            () -> FluidPortRoutingValidator.validate(
+            () -> validateWithDerivedRules(
                 Map.of(
                     LEFT,
                     input("missing")
@@ -577,7 +578,7 @@ class FluidPortRoutingValidatorTest {
     void shouldIncludeTankPortAndRoleInRoleError() {
         IllegalArgumentException exception = assertThrows(
             IllegalArgumentException.class,
-            () -> FluidPortRoutingValidator.validate(
+            () -> validateWithDerivedRules(
                 Map.of(
                     LEFT,
                     input("product")
@@ -603,7 +604,7 @@ class FluidPortRoutingValidatorTest {
     void shouldIncludeDuplicateTankIdInError() {
         IllegalArgumentException exception = assertThrows(
             IllegalArgumentException.class,
-            () -> FluidPortRoutingValidator.validate(
+            () -> validateWithDerivedRules(
                 Map.of(),
                 List.of(
                     tank(
@@ -636,7 +637,7 @@ class FluidPortRoutingValidatorTest {
         Map<FluidPortId, FluidPortRoute> routesBefore = new HashMap<>(routes);
         List<FluidTankDefinition> definitionsBefore = new ArrayList<>(definitions);
 
-        FluidPortRoutingValidator.validate(
+        validateWithDerivedRules(
             routes,
             definitions
         );
