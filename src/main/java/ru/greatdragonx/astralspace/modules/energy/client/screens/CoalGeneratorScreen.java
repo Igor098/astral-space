@@ -51,7 +51,7 @@ public class CoalGeneratorScreen extends AbstractContainerScreen<CoalGeneratorMe
     private static final int ENERGY_RIGHT_X = 160;
 
     private static final int COMBUSTION_FRAME_COUNT = 16;
-    private static final int COMBUSTION_FRAME_TICKS = 4;
+    private static final int COMBUSTION_FRAME_TICKS = 1;
 
     private static final int STATUS_ICON_SIZE = 6;
     private static final int STATUS_ICON_GAP = 2;
