@@ -49,6 +49,10 @@ LavaGeneratorMenu восстанавливает FE как (high << 16) | low, �
 
 getUpdateTag возвращает saveWithoutMetadata(registries), getUpdatePacket — ClientboundBlockEntityDataPacket.create(this). onDataPacket сравнивает набор VisualPort и состояние фронта до/после super; при различии вызывает requestModelDataUpdate и на клиенте sendBlockUpdated с Block.UPDATE_CLIENTS. handleUpdateTag после super всегда запрашивает обновление ModelData. [Общая визуальная система](../core/visual-system.md) определяет контракт модели.
 
+ModelData содержит VISUAL_VARIANTS и VISUAL_PORTS. Область `front`: OFF → `off`, RUNNING → `running`, LOW_LAVA → `low_lava`. Порты Energy/Fluid отображаются независимо, ID получают префиксы energy. и fluid.; DISABLED не отображается. Ресурсное определение `blockstates/lava_generator.json` использует `astralspace:machine_dynamic`, корпус `block/lava_generator/body`, front с default off, общие модели Energy/Fluid-портов для BACK, LEFT, RIGHT, TOP, BOTTOM. NORTH/EAST/SOUTH/WEST соответствуют rotation_y 0/90/180/270.
+
+LavaGeneratorGuiStatus определяет собственные состояния, подписи и цвета. RUNNING использует ENERGY_GENERATION, BUFFER_FULL — ENERGY_BUFFER_FULL, REDSTONE_DISABLED — одноимённую иконку, LOW_LAVA/NO_LAVA — LIQUID_FUEL_LOW/LIQUID_FUEL_EMPTY. Размер иконок 6×6, отрисовка через общий GuiStatusIconRenderer. Ключ подсказки запаса жидкости `gui.astralspace.tooltip.lava` относится к конкретному топливу, не к универсальному резервуару. Превью — обычная вращаемая модель с подсветкой стороны, без ModelData.
+
 ## Границы
 
-Спецификация фиксирует действующие форматы и сетевой контур, не заменяет проектирование дальнейшей серверной миграции. Её статус и проверки определяются [планом](../implementation-plan.md) и [матрицей тестирования](../test-matrix.md).
+Спецификация фиксирует действующие форматы, сетевой и визуальный контуры, не заменяет проектирование дальнейшей серверной миграции. Её статус и проверки определяются [планом](../implementation-plan.md) и [матрицей тестирования](../test-matrix.md).
