@@ -1,6 +1,6 @@
 # Astral Space — архитектура машин и ресурсных систем
 
-> **Статус:** Machine Core, самостоятельные Energy и Item-контуры и общая генераторная база реализованы. Серверная регрессия — 181/181 GameTest, clean build пройден. Миграция конкретных Coal/Lava, Fluid-runtime и клиентская интеграция впереди. Матрица сохраняет 789 ID требований; фактическое покрытие и ограничения фиксируются отдельно.
+> **Статус:** Machine Core, централизованная публикация ресурсных изменений, самостоятельные Energy и Item-контуры, общая генераторная база и общая динамическая модель реализованы. Coal Generator Mk I интегрирован. Серверная регрессия — 253/253 GameTest; unit-тесты и Javadoc пройдены. Серверная миграция Lava и Fluid-runtime остаются отдельными задачами. Матрица сохраняет 789 ID требований; фактическое покрытие и ограничения фиксируются отдельно.
 > **Базовая платформа:** Minecraft 1.21.11 / NeoForge 21.11.45 / Java 21.  
 > **Первоначальная фиксация:** 2026-11-01. Актуализация: 2026-12-05.  
 > **Язык:** русский.
@@ -16,10 +16,11 @@
 | Область | Состояние | Каноническое описание |
 |---|---|---|
 | Общая FE-инфраструктура | Хранилище, политики, топология, независимые INPUT/OUTPUT-контроллеры, диспетчер, фабрика, Push реализованы | [resources/energy/energy-system.md](resources/energy/energy-system.md), [resources/energy/energy-port-system.md](resources/energy/energy-port-system.md), [resources/energy/energy-output-system.md](resources/energy/energy-output-system.md) |
-| Общий lifecycle и целевая иерархия | Machine Core, FE-участник, общий контекст, WorldPortPoint и FE-база реализованы; серверная интеграция проверена | [AS-MACHINE-029](decisions/AS-MACHINE-029.md), [целевая иерархия](core/machine-architecture.md#целевая-иерархия), [core/machine-lifecycle.md](core/machine-lifecycle.md) |
+| Общий lifecycle и целевая иерархия | Machine Core, ресурсные участники, общий контекст, WorldPortPoint, MachineResourceChanges и FE-база реализованы; серверная интеграция проверена | [AS-MACHINE-029](decisions/AS-MACHINE-029.md), [целевая иерархия](core/machine-architecture.md#целевая-иерархия), [core/machine-lifecycle.md](core/machine-lifecycle.md) |
 | Базовый генератор | Этап 9 завершён (20/20); генератор адаптирован к общему lifecycle/FE. Стратегия и алгоритмы сохранены; порядок проверки процесса при NBT исправлен | [generators/generator-system.md](generators/generator-system.md), [core/redstone-system.md](core/redstone-system.md) |
-| Конкретные Coal/Lava | Работают на прежнем FE-контуре; целевой контракт Coal согласован, миграция предстоит | [generators/coal-generator-mk1.md](generators/coal-generator-mk1.md), [resources/energy/energy-system.md](resources/energy/energy-system.md), [core/persistence-and-networking.md](core/persistence-and-networking.md) |
-| Fluid и визуализация Lava | Базовое хранилище, режимы, маршруты, handlers и динамическая модель реализованы | [resources/fluid-system.md](resources/fluid-system.md), [core/visual-system.md](core/visual-system.md) |
+| Конкретные генераторы | Coal интегрирован в общую архитектуру; Lava использует действующий собственный серверный контур | [Coal](generators/coal-generator-mk1.md), [Lava](generators/lava-generator-mk1.md) |
+| Fluid | Базовое хранилище, режимы, маршруты и handlers реализованы; самостоятельный Fluid-runtime остаётся целевым | [resources/fluid-system.md](resources/fluid-system.md) |
+| Визуализация | Общая динамическая модель, именованные области, размещение портов и атлас статусов реализованы | [core/visual-system.md](core/visual-system.md) |
 | Item | Хранилище, правила, политики, маршруты, обработчики, топология, runtime и NBT реализованы; композиция с FE проверена на тестовой BE | [resources/item/item-system.md](resources/item/item-system.md), [resources/item/item-port-system.md](resources/item/item-port-system.md), [resources/item/item-storage-system.md](resources/item/item-storage-system.md) |
 | Gas, Consumer/Storage, производство, многокамерность, мультиблоки, транспорт | Согласованные принципы; конкретная общая реализация предстоит либо частична | [содержание](#содержание), [план](implementation-plan.md) |
 
@@ -82,18 +83,18 @@
 | [resources/energy/energy-port-system.md](resources/energy/energy-port-system.md) | FE-идентичность, правила, политики, конфигурация, топология, физическая привязка и инвалидация |
 | [resources/energy/energy-output-system.md](resources/energy/energy-output-system.md) | OUTPUT-контроллер, бюджет, распределение, фабрика, Push/Pull |
 | [generators/generator-system.md](generators/generator-system.md) | Сборка, lifecycle, Strategy, топливный цикл, производственный тик, статистика и активный Push |
-| [generators/coal-generator-mk1.md](generators/coal-generator-mk1.md) | Целевая техническая спецификация Coal: топология, топливо, миграция серверной логики и границы интеграции |
-| [generators/lava-generator-mk1.md](generators/lava-generator-mk1.md) | Действующие сохранение, меню, сеть и визуальная проекция Lava |
+| [generators/coal-generator-mk1.md](generators/coal-generator-mk1.md) | Техническая спецификация Coal: топология, топливо, серверная и клиентская интеграция |
+| [generators/lava-generator-mk1.md](generators/lava-generator-mk1.md) | Действующие ресурсный и производственный контуры, сохранение, меню, сеть и визуальная проекция Lava |
 | [core/redstone-system.md](core/redstone-system.md) | Опциональный редстоун, API, интеграция, сериализация |
 | [resources/item/item-system.md](resources/item/item-system.md) | Предметные слоты, маршруты, загрузка, сервисное извлечение, топливо и целевая архитектура |
 | [resources/item/item-port-system.md](resources/item/item-port-system.md) | Точные контракты: ID, режимы, правила, policy, конфигурация и фабрика |
 | [resources/item/item-storage-system.md](resources/item/item-storage-system.md) | Технические контракты ItemSlotId, ItemSlotRole, ItemSlotDefinition и MachineItemStorage |
-| [resources/fluid-system.md](resources/fluid-system.md) | Баки, роли, реализованные Fluid-хранилища/маршруты/handlers и Lava |
+| [resources/fluid-system.md](resources/fluid-system.md) | Баки, роли, реализованные Fluid-хранилища/маршруты/handlers и целевой runtime |
 | [resources/gas-system.md](resources/gas-system.md) | Самостоятельная газовая подсистема, целевые правила и границы |
 | [processing/recipes-and-processing.md](processing/recipes-and-processing.md) | Рецепты, атомарные операции, состояния и камеры |
 | [processing/automation-and-scheduling.md](processing/automation-and-scheduling.md) | АвтоВход/АвтоВыход, Round Robin, бюджеты и резервирование |
 | [core/multiblock-system.md](core/multiblock-system.md) | Целевые структура, идентичность, переходы, хэтчи и безопасная активация |
-| [core/visual-system.md](core/visual-system.md) | Реализованная динамическая модель Lava, VisualPort, PortLayout, ModelData и DynamicBlockStateModel |
+| [core/visual-system.md](core/visual-system.md) | Общая динамическая модель, визуальные области, порты, ModelData, превью и атлас статусов |
 | [connections/conduit-system.md](connections/conduit-system.md) | Целевые составные коммуникации, геометрия, стыки, направления и сети |
 | [core/persistence-and-networking.md](core/persistence-and-networking.md) | NBT, lifecycle сохранения, действующий сетевой контур и клиентские проекции |
 | [machine-examples.md](machine-examples.md) | Иллюстративные сценарии машин, не новые обязательные характеристики |
@@ -134,7 +135,7 @@
 | [AS-MACHINE-018](decisions/AS-MACHINE-018.md) | Роли INPUT, OUTPUT, BIDIRECTIONAL для резервуаров | **Утверждено** |
 | [AS-MACHINE-019](decisions/AS-MACHINE-019.md) | Возврат несовместимых ресурсов и полное принудительное опустошение | **Утверждено** |
 | [AS-MACHINE-020](decisions/AS-MACHINE-020.md) | SERVICE как отдельный маршрут доступа к входным ресурсам | **Утверждено** |
-| [AS-MACHINE-021](decisions/AS-MACHINE-021.md) | Независимые визуальные разъёмы и необязательная 3D-анимация | **Утверждено; динамическая модель реализована в Lava** |
+| [AS-MACHINE-021](decisions/AS-MACHINE-021.md) | Независимые визуальные разъёмы и необязательная 3D-анимация | **Утверждено; общая динамическая модель реализована** |
 | [AS-MACHINE-022](decisions/AS-MACHINE-022.md) | Составные коммуникации, автоматическая обёртка, стандартная совместимость | **Утверждены требования; транспорт ещё не реализован** |
 | [AS-MACHINE-023](decisions/AS-MACHINE-023.md) | Общая FE-база и генераторный производственный контур | **Этап 9 реализован и проверен; FE-база адаптирована** |
 | [AS-MACHINE-024](decisions/AS-MACHINE-024.md) | FE-конфигурация, топология и runtime-политика | **Утверждено**; [реализованные и целевые контракты](resources/energy/energy-port-system.md) |
@@ -142,8 +143,8 @@
 | [AS-MACHINE-026](decisions/AS-MACHINE-026.md) | Мультиблочные хэтчи, `assemblyId`, lifecycle и инвалидация | **Утверждено**; [целевая спецификация](core/multiblock-system.md), реализация впереди |
 | [AS-MACHINE-027](decisions/AS-MACHINE-027.md) | FE Consumer и Energy Storage: входящий/исходящий контуры и один буфер | **Утверждено**; [целевые схемы](resources/energy/energy-system.md#fe-потребители-и-энергохранилища), API будущих баз открыты |
 | [AS-MACHINE-028](decisions/AS-MACHINE-028.md) | Необязательное управление редстоуном через композицию | **Утверждено**; [реализованные контракты](core/redstone-system.md) |
-| [AS-MACHINE-029](decisions/AS-MACHINE-029.md) | Общий lifecycle и перераспределение ответственности FE-базы | **Утверждено; Machine Core/FE реализованы**; [иерархия](core/machine-architecture.md#целевая-иерархия) |
-| [AS-MACHINE-030](decisions/AS-MACHINE-030.md) | Самостоятельная Item-подсистема и внешние Item-порты | **Утверждено**; [предметная подсистема](resources/item/item-system.md) реализована, миграция Coal впереди |
+| [AS-MACHINE-029](decisions/AS-MACHINE-029.md) | Общий lifecycle и перераспределение ответственности FE-базы | **Утверждено; Machine Core/FE/Item и ресурсная публикация реализованы**; [иерархия](core/machine-architecture.md#целевая-иерархия) |
+| [AS-MACHINE-030](decisions/AS-MACHINE-030.md) | Самостоятельная Item-подсистема и внешние Item-порты | **Утверждено**; [предметная подсистема](resources/item/item-system.md) реализована; интеграция Coal проверена |
 
 ### Статусы
 - **Утверждено** — правило явно согласовано и подлежит соблюдению при реализации.
@@ -213,6 +214,6 @@ docs/architecture/machines/
 
 ## Как продолжать работу
 
-Актуальный порядок внедрения — [implementation-plan.md](implementation-plan.md). Действующие решения 021–030 применяются при миграции конкретных генераторов. Целевой контракт Coal — [спецификация](generators/coal-generator-mk1.md). Реализованные [общий lifecycle](core/machine-lifecycle.md), [предметная подсистема](resources/item/item-system.md), [порты и runtime](resources/item/item-port-system.md), [хранилище](resources/item/item-storage-system.md) и [NBT](core/persistence-and-networking.md#сохранение-предметного-контура) используются без повторного проектирования. [Целевой Fluid-runtime](resources/fluid-system.md#целевой-fluid-runtime-при-миграции-lava) относится к миграции Lava. Требования и фактические результаты — [матрица](test-matrix.md); границы продолжения — [открытые вопросы](open-questions.md).
+Актуальный порядок внедрения — [implementation-plan.md](implementation-plan.md). Действующие решения 021–030 определяют общие контракты. Реализация конкретных генераторов описана в [спецификации Coal](generators/coal-generator-mk1.md) и [спецификации Lava](generators/lava-generator-mk1.md). Реализованные [общий lifecycle](core/machine-lifecycle.md), [предметная подсистема](resources/item/item-system.md), [порты и runtime](resources/item/item-port-system.md), [хранилище](resources/item/item-storage-system.md) и [NBT](core/persistence-and-networking.md#сохранение-предметного-контура) используются без повторного проектирования. [Целевой Fluid-runtime](resources/fluid-system.md#целевой-fluid-runtime-при-миграции-lava) относится к миграции Lava. Требования и фактические результаты — [матрица](test-matrix.md); границы продолжения — [открытые вопросы](open-questions.md).
 
-Горячее внешнее изменение NBT работающей серверной BE не поддерживается. Физическая выгрузка/загрузка, перезапуск, реальные хэтчи, клиентская интеграция и нагрузка остаются отдельными проверками. Не трактовать текущий код Lava или старый Coal как универсальный контракт будущих машин.
+Горячее внешнее изменение NBT работающей серверной BE не поддерживается. Границы физической выгрузки/загрузки, перезапуска, клиентских сетевых сценариев, реальных хэтчей и нагрузки фиксируются в матрице. Не трактовать реализацию отдельного механизма как универсальный контракт.

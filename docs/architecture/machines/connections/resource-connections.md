@@ -13,7 +13,7 @@
     └── GAS       INPUT | OUTPUT | DISABLED | SERVICE*
 ```
 
-Это альтернативные, **взаимоисключающие** режимы каждого типа на грани, не одновременно действующие маршруты. `SERVICE*` существует лишь для ITEM/FLUID/GAS у поддерживающих его механизмов. Для FE уже утверждён и реализован `EnergyPortMode` с тремя режимами (`INPUT`, `OUTPUT`, `DISABLED`); SERVICE/BOTH отсутствуют. В Fluid-подсистеме реализован FluidPortMode с четырьмя режимами INPUT/OUTPUT/DISABLED/SERVICE; допустимые режимы задаёт конкретный механизм (например, Lava не разрешает OUTPUT). ItemPortMode с INPUT/OUTPUT/DISABLED/SERVICE и самостоятельный Item-контур реализованы; для Gas точный API остаётся открытым. [FE-порты](../resources/energy/energy-port-system.md), [жидкости](../resources/fluid-system.md), [предметы](../resources/item/item-system.md), [газы](../resources/gas-system.md).
+Это альтернативные, **взаимоисключающие** режимы каждого типа на грани, не одновременно действующие маршруты. `SERVICE*` существует лишь для ITEM/FLUID/GAS у поддерживающих его механизмов. Для FE уже утверждён и реализован `EnergyPortMode` с тремя режимами (`INPUT`, `OUTPUT`, `DISABLED`); SERVICE/BOTH отсутствуют. В Fluid-подсистеме реализован FluidPortMode с четырьмя режимами INPUT/OUTPUT/DISABLED/SERVICE; допустимые режимы задаёт конкретный механизм. ItemPortMode с INPUT/OUTPUT/DISABLED/SERVICE и самостоятельный Item-контур реализованы; для Gas точный API остаётся открытым. [FE-порты](../resources/energy/energy-port-system.md), [жидкости](../resources/fluid-system.md), [предметы](../resources/item/item-system.md), [газы](../resources/gas-system.md).
 
 ## 2. Три слоя прав доступа
 
