@@ -113,8 +113,8 @@ public final class MachinePortDataCodec {
      * <ul>
      *     <li>{@code -1} — отсутствие значения;</li>
      *     <li>{@code 0} — DISABLED;</li>
-     *     <li>{@code 1} — OUTPUT;</li>
-     *     <li>{@code 2} — INPUT.</li>
+     *     <li>{@code 1} — INPUT;</li>
+     *     <li>{@code 2} — OUTPUT.</li>
      * </ul>
      *
      * <p>Кодирование не зависит от порядкового
