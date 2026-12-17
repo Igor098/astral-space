@@ -283,7 +283,7 @@ public class LavaGeneratorBlockEntity extends BlockEntity implements MenuProvide
 
         this.fluidPortConfiguration = new FluidPortConfiguration(
             initialFluidModes,
-            this::onPortConfigurationChanged
+            portId -> this.onPortConfigurationChanged()
         );
 
         this.fluidPortPolicy = new ConfigurableFluidPortPolicy(
@@ -324,7 +324,10 @@ public class LavaGeneratorBlockEntity extends BlockEntity implements MenuProvide
         return ModelData.builder().with(
             MachineModelProperties.VISUAL_VARIANTS,
             this.createVisualVariantsSnapshot()
-        ).with(MachineModelProperties.VISUAL_PORTS, this.createVisualPortsSnapshot()).build();
+        ).with(
+            MachineModelProperties.VISUAL_PORTS,
+            this.createVisualPortsSnapshot()
+        ).build();
     }
 
     @Override

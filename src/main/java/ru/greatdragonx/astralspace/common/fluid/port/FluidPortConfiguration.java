@@ -7,6 +7,7 @@ import org.jspecify.annotations.NonNull;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.Consumer;
 
 /**
  * Хранит текущие настройки режимов жидкостных портов
@@ -21,7 +22,9 @@ import java.util.Objects;
  *
  * <p>Изменение режимов допускается только после проверки
  * через {@link FluidPortPolicy}. При фактическом изменении
- * вызывается переданный обработчик уведомления.</p>
+ * режима вызывается переданный обработчик уведомления,
+ * получающий идентификатор изменённого порта.
+ * Уведомление выполняется после сохранения нового режима.</p>
  *
  * <p>Компонент не выполняет передачу жидкости,
  * не управляет жидкостными резервуарами и не отвечает
@@ -30,7 +33,7 @@ import java.util.Objects;
  */
 public final class FluidPortConfiguration {
     private final Map<FluidPortId, FluidPortMode> currentModes;
-    private final Runnable onConfigurationChanged;
+    private final Consumer<FluidPortId> onConfigurationChanged;
 
     /**
      * Создаёт хранилище настроек жидкостных портов.
@@ -39,10 +42,14 @@ public final class FluidPortConfiguration {
      * карту, недоступную вызывающему коду.</p>
      *
      * <p>Обработчик изменений сохраняется, но не вызывается
-     * при создании конфигурации.</p>
+     * при создании конфигурации. При последующем фактическом
+     * изменении режима обработчику передаётся идентификатор
+     * изменённого жидкостного порта.</p>
      *
      * @param initialModes           начальные режимы жидкостных портов
-     * @param onConfigurationChanged обработчик изменения настроек
+     * @param onConfigurationChanged обработчик изменения настроек,
+     *                               принимающий идентификатор
+     *                               изменённого порта
      * @throws NullPointerException если любой аргумент равен
      *                              {@code null} либо начальная
      *                              конфигурация содержит
@@ -50,7 +57,7 @@ public final class FluidPortConfiguration {
      */
     public FluidPortConfiguration(
         Map<FluidPortId, FluidPortMode> initialModes,
-        Runnable onConfigurationChanged
+        Consumer<FluidPortId> onConfigurationChanged
     )
     {
         this.currentModes = new HashMap<>(Map.copyOf(Objects.requireNonNull(
@@ -84,7 +91,7 @@ public final class FluidPortConfiguration {
      * @throws NullPointerException если {@code portId}
      *                              равен {@code null}
      */
-    public FluidPortMode getMode(FluidPortId portId) {
+    public @NonNull FluidPortMode getMode(@NonNull FluidPortId portId) {
         Objects.requireNonNull(portId, "portId cannot be null");
         return this.currentModes.getOrDefault(portId, FluidPortMode.DISABLED);
     }
@@ -122,16 +129,22 @@ public final class FluidPortConfiguration {
      * если запрошенная настройка разрешена политикой.
      *
      * <p>Перед изменением проверяется допустимость нового
-     * режима через {@link FluidPortPolicy#canChangeMode(
-     *FluidPortId, FluidPortMode)}.</p>
+     * режима через
+     * {@link FluidPortPolicy#canChangeMode(FluidPortId, FluidPortMode)}.</p>
      *
      * <p>Если изменение запрещено либо запрошенный режим
      * уже установлен, состояние остаётся прежним,
      * а обработчик изменений не вызывается.</p>
      *
      * <p>При успешном изменении новый режим сохраняется,
-     * после чего однократно вызывается обработчик
-     * изменения конфигурации.</p>
+     * после чего однократно вызывается обработчик изменения
+     * конфигурации с идентификатором изменённого порта.
+     * На момент вызова обработчика новый режим уже доступен
+     * для чтения.</p>
+     *
+     * <p>Если обработчик изменения конфигурации выбрасывает
+     * исключение, оно передаётся вызывающему коду.
+     * Сохранённый режим автоматически не восстанавливается.</p>
      *
      * <p>Метод не выполняет сериализацию настроек
      * и не управляет напрямую Minecraft capabilities.</p>
@@ -168,7 +181,7 @@ public final class FluidPortConfiguration {
         }
 
         this.currentModes.put(portId, newMode);
-        this.onConfigurationChanged.run();
+        this.onConfigurationChanged.accept(portId);
 
         return true;
     }
