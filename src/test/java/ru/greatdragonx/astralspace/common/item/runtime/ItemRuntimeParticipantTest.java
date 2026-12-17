@@ -16,6 +16,7 @@ import ru.greatdragonx.astralspace.common.item.storage.ItemSlotDefinition;
 import ru.greatdragonx.astralspace.common.item.storage.ItemSlotId;
 import ru.greatdragonx.astralspace.common.item.storage.ItemSlotRole;
 import ru.greatdragonx.astralspace.common.machine.WorldPortPoint;
+import ru.greatdragonx.astralspace.common.machine.lifecycle.MachineResourceChanges;
 import ru.greatdragonx.astralspace.common.machine.lifecycle.MachineRuntimeContext;
 
 import java.util.*;
@@ -350,11 +351,15 @@ class ItemRuntimeParticipantTest {
     void shouldPrepareSnapshotBeforeOpeningExternalGate() {
         Fixture f = new Fixture();
         assertNull(f.participant.getHandlerAt(BACK_POS, SOUTH));
-        f.participant.open(pos -> {
-            f.lifecyclePositions.add(pos);
+        f.duringAvailabilityCheck = () -> {
             assertNull(f.participant.getHandlerAt(BACK_POS, SOUTH));
             assertFalse(f.participant.changePortMode(BACK, SERVICE));
-        });
+        };
+        MachineResourceChanges changes = new MachineResourceChanges();
+        f.participant.open(changes);
+        f.recordLifecycleChanges(changes);
+        f.duringAvailabilityCheck = () -> {
+        };
         assertEquals(List.of(BACK_POS, ORIGIN), f.lifecyclePositions);
         assertTrue(f.invalidations.isEmpty());
         assertTrue(f.events.isEmpty());
@@ -416,6 +421,8 @@ class ItemRuntimeParticipantTest {
         assertFalse(f.participant.changePortMode(BACK, OUTPUT));
         assertFalse(f.participant.changePortMode(BACK, INPUT));
         assertTrue(f.events.isEmpty());
+        assertTrue(f.invalidations.isEmpty());
+        assertTrue(f.neighborChanges.isEmpty());
         f.runtimeOpen = false;
         assertFalse(f.participant.changePortMode(BACK, SERVICE));
         assertEquals(INPUT, f.participant.getPortMode(BACK));
@@ -432,6 +439,8 @@ class ItemRuntimeParticipantTest {
         assertEquals(SERVICE, f.participant.getPortMode(BACK));
         assertNull(f.handler(BACK));
         assertEquals(List.of("dirty", "configuration:" + BACK.value()), f.events);
+        assertTrue(f.invalidations.isEmpty());
+        assertTrue(f.neighborChanges.isEmpty());
     }
 
     // IRP-08, IRP-09, IRP-10
@@ -535,6 +544,7 @@ class ItemRuntimeParticipantTest {
         assertTrue(f.participant.changePortMode(BACK, INPUT));
         assertSame(back, f.handler(BACK));
         assertEquals(List.of(Set.of(BACK_POS), Set.of(BACK_POS)), f.invalidations);
+        assertEquals(f.invalidations, f.neighborChanges);
     }
 
     // IRP-14, IRP-24
@@ -547,7 +557,8 @@ class ItemRuntimeParticipantTest {
         assertTrue(f.participant.changePortMode(BACK, SERVICE));
         assertSame(back, f.handler(BACK));
         assertTrue(f.invalidations.isEmpty());
-        assertEquals(List.of("dirty", "configuration:" + BACK.value()), f.events);
+        assertEquals(List.of(Set.of(BACK_POS)), f.neighborChanges);
+        assertEquals(List.of("dirty", "neighbors", "configuration:" + BACK.value()), f.events);
         try (Transaction tx = Transaction.openRoot()) {
             assertEquals(0, back.insert(0, coal(), 1, tx));
             assertEquals(2, back.extract(0, coal(), 2, tx));
@@ -562,6 +573,7 @@ class ItemRuntimeParticipantTest {
             tx.commit();
         }
         assertEquals(3L, back.getAmountAsLong(0));
+        assertEquals(List.of(Set.of(BACK_POS), Set.of(BACK_POS)), f.neighborChanges);
     }
 
     // IRP-15, IRP-25
@@ -583,7 +595,8 @@ class ItemRuntimeParticipantTest {
         assertSame(back, f.handler(BACK));
         assertEquals(INPUT, f.participant.getPortMode(BACK));
         assertEquals(List.of(Set.of(BACK_POS), Set.of(BACK_POS)), f.invalidations);
-        assertEquals(List.of("invalidate", "invalidate"), f.events);
+        assertEquals(f.invalidations, f.neighborChanges);
+        assertEquals(List.of("invalidate", "neighbors", "invalidate", "neighbors"), f.events);
     }
 
     // IRP-15, IRP-25
@@ -596,7 +609,8 @@ class ItemRuntimeParticipantTest {
         f.structureReady = true;
         f.participant.onPortAvailabilityChanged();
         assertEquals(List.of(ALL_POSITIONS, ALL_POSITIONS), f.invalidations);
-        assertEquals(List.of("invalidate", "invalidate"), f.events);
+        assertEquals(f.invalidations, f.neighborChanges);
+        assertEquals(List.of("invalidate", "neighbors", "invalidate", "neighbors"), f.events);
     }
 
     // IRP-16
@@ -609,6 +623,7 @@ class ItemRuntimeParticipantTest {
         f.participant.onPortEndpointChanged(BACK);
         assertInvalid(back);
         assertEquals(List.of(Set.of(BACK_POS)), f.invalidations);
+        assertTrue(f.neighborChanges.isEmpty());
         assertEquals(List.of("invalidate"), f.events);
         var replacement = f.handler(BACK);
         assertNotNull(replacement);
@@ -640,6 +655,7 @@ class ItemRuntimeParticipantTest {
         f.clearEvents();
         f.participant.onPortEndpointChanged(BACK);
         assertEquals(List.of(Set.of(BACK_POS)), f.invalidations);
+        assertTrue(f.neighborChanges.isEmpty());
         assertNotNull(f.handler(BACK));
     }
 
@@ -715,13 +731,19 @@ class ItemRuntimeParticipantTest {
         var top = f.handler(TOP);
         f.runtimeOpen = false;
         f.facing = EAST;
-        f.participant.onFacingChanged(
-            NORTH, EAST, pos -> {
-                assertNull(f.participant.getHandlerAt(ROTATED_BACK_POS, WEST));
-                assertInvalid(top);
-                assertFalse(f.participant.changePortMode(BACK, SERVICE));
-            }
-        );
+        int previousReads = f.physicalReads;
+        f.duringAvailabilityCheck = () -> {
+            assertNull(f.participant.getHandlerAt(ROTATED_BACK_POS, WEST));
+            assertInvalid(top);
+            assertFalse(f.participant.changePortMode(BACK, SERVICE));
+        };
+        MachineResourceChanges changes = new MachineResourceChanges();
+        f.participant.onFacingChanged(NORTH, EAST, changes);
+        assertTrue(f.physicalReads > previousReads);
+        assertEquals(List.of(BACK_POS, ROTATED_BACK_POS), List.copyOf(changes.getCapabilityChanges()));
+        assertEquals(List.of(BACK_POS, ROTATED_BACK_POS), List.copyOf(changes.getNeighborChanges()));
+        f.duringAvailabilityCheck = () -> {
+        };
         f.runtimeOpen = true;
         assertSame(top, f.handler(TOP));
         assertNotNull(f.handler(BACK));
@@ -762,34 +784,31 @@ class ItemRuntimeParticipantTest {
 
     // IRP-19, IRP-20
     @Test
-    void shouldCompleteCloseAfterCollectorFailuresAndPreservePrimaryAndSuppressedExceptions() {
+    void shouldCollectAllCloseChangesAndRevokeEveryBinding() {
         Fixture f = opened();
         var back = f.handler(BACK);
         var top = f.handler(TOP);
         var bottom = f.handler(BOTTOM);
-        var primary = new IllegalStateException("first failure");
-        var secondary = new AssertionError("second failure");
-        List<BlockPos> calls = new ArrayList<>();
+        f.clearEvents();
         f.runtimeOpen = false;
-        assertSame(
-            primary, assertThrows(
-                IllegalStateException.class, () -> f.participant.close(pos -> {
-                    calls.add(pos);
-                    if (calls.size() == 2) throw secondary;
-                    throw primary;
-                })
-            )
-        );
-        assertEquals(ALL_POSITIONS, new HashSet<>(calls));
-        assertArrayEquals(new Throwable[]{secondary}, primary.getSuppressed());
+        MachineResourceChanges changes = new MachineResourceChanges();
+
+        f.participant.close(changes);
+
+        assertEquals(List.of(BACK_POS, ORIGIN), List.copyOf(changes.getCapabilityChanges()));
+        assertEquals(List.of(BACK_POS, ORIGIN), List.copyOf(changes.getNeighborChanges()));
         assertInvalid(back);
         assertInvalid(top);
         assertInvalid(bottom);
-        f.clearEvents();
+        assertTrue(f.events.isEmpty());
+        assertTrue(f.invalidations.isEmpty());
+        assertTrue(f.neighborChanges.isEmpty());
         f.close();
         assertTrue(f.lifecyclePositions.isEmpty());
         f.open();
         assertNotSame(back, f.handler(BACK));
+        assertNotSame(top, f.handler(TOP));
+        assertNotSame(bottom, f.handler(BOTTOM));
         assertInvalid(back);
         assertInvalid(top);
         assertInvalid(bottom);
@@ -808,15 +827,13 @@ class ItemRuntimeParticipantTest {
         assertThrows(
             NullPointerException.class,
             () -> f.participant.onFacingChanged(
-                null, EAST, p -> {
-                }
+                null, EAST, new MachineResourceChanges()
             )
         );
         assertThrows(
             NullPointerException.class,
             () -> f.participant.onFacingChanged(
-                NORTH, null, p -> {
-                }
+                NORTH, null, new MachineResourceChanges()
             )
         );
         assertThrows(
@@ -876,11 +893,12 @@ class ItemRuntimeParticipantTest {
         f.clearEvents();
         f.beforePublish = () -> {
             assertEquals(DISABLED, f.participant.getPortMode(BACK));
-            assertEquals(List.of("dirty", "invalidate"), f.events);
+            assertEquals(List.of("dirty", "invalidate", "neighbors"), f.events);
         };
         assertTrue(f.participant.changePortMode(BACK, DISABLED));
-        assertEquals(List.of("dirty", "invalidate", "configuration:" + BACK.value()), f.events);
+        assertEquals(List.of("dirty", "invalidate", "neighbors", "configuration:" + BACK.value()), f.events);
         assertEquals(List.of(Set.of(BACK_POS)), f.invalidations);
+        assertEquals(f.invalidations, f.neighborChanges);
         f.beforePublish = () -> {
         };
         f.clearEvents();
@@ -911,7 +929,8 @@ class ItemRuntimeParticipantTest {
         f.calculationFailure = null;
         f.participant.onPortAvailabilityChanged();
         assertEquals(List.of(Set.of(BACK_POS)), f.invalidations);
-        assertEquals(List.of("dirty", "invalidate"), f.events);
+        assertEquals(f.invalidations, f.neighborChanges);
+        assertEquals(List.of("dirty", "invalidate", "neighbors"), f.events);
         assertEquals(1, back.size());
         assertNull(f.handler(BACK));
     }
@@ -931,15 +950,18 @@ class ItemRuntimeParticipantTest {
             )
         );
         assertEquals(DISABLED, f.participant.getPortMode(BACK));
-        assertEquals(List.of("dirty", "invalidate"), f.events);
+        assertEquals(List.of("dirty", "invalidate", "neighbors"), f.events);
         assertEquals(List.of(Set.of(BACK_POS)), f.invalidations);
+        assertEquals(f.invalidations, f.neighborChanges);
         f.publicationFailure = null;
         f.participant.onPortAvailabilityChanged();
         assertEquals(List.of(Set.of(BACK_POS)), f.invalidations);
+        assertEquals(f.invalidations, f.neighborChanges);
         assertFalse(f.participant.changePortMode(BACK, DISABLED));
-        assertEquals(List.of("dirty", "invalidate"), f.events);
+        assertEquals(List.of("dirty", "invalidate", "neighbors"), f.events);
         assertTrue(f.participant.changePortMode(BACK, INPUT));
         assertEquals(List.of(Set.of(BACK_POS), Set.of(BACK_POS)), f.invalidations);
+        assertEquals(f.invalidations, f.neighborChanges);
     }
 
     // IRP-24, IRP-26: configuration is already stored when markDirty fails.
@@ -979,11 +1001,13 @@ class ItemRuntimeParticipantTest {
             )
         );
         assertEquals(DISABLED, f.participant.getPortMode(BACK));
-        assertEquals(List.of("dirty", "invalidate", "configuration:" + BACK.value()), f.events);
+        assertEquals(List.of("dirty", "invalidate", "neighbors", "configuration:" + BACK.value()), f.events);
         assertEquals(List.of(Set.of(BACK_POS)), f.invalidations);
+        assertEquals(f.invalidations, f.neighborChanges);
         f.configurationFailure = null;
         f.participant.onPortAvailabilityChanged();
         assertEquals(List.of(Set.of(BACK_POS)), f.invalidations);
+        assertEquals(f.invalidations, f.neighborChanges);
     }
 
     private static ItemResource coal() {
@@ -1018,6 +1042,7 @@ class ItemRuntimeParticipantTest {
         final List<String> events = new ArrayList<>();
         final List<BlockPos> lifecyclePositions = new ArrayList<>();
         final List<Set<BlockPos>> invalidations = new ArrayList<>();
+        final List<Set<BlockPos>> neighborChanges = new ArrayList<>();
         final Set<ItemPortId> unavailable = new HashSet<>();
         final Set<ItemPortId> absent = new HashSet<>();
         boolean serverContext = true;
@@ -1035,6 +1060,8 @@ class ItemRuntimeParticipantTest {
         RuntimeException dirtyFailure;
         RuntimeException configurationFailure;
         Runnable beforePublish = () -> {
+        };
+        Runnable duringAvailabilityCheck = () -> {
         };
 
         final MachineRuntimeContext context = new MachineRuntimeContext(
@@ -1056,11 +1083,16 @@ class ItemRuntimeParticipantTest {
         }, () -> {
             events.add("dirty");
             if (dirtyFailure != null) throw dirtyFailure;
-        }, positions -> {
-            // Match the common machine invalidator: an empty set is a no-op.
-            if (positions.isEmpty()) return;
-            invalidations.add(Set.copyOf(positions));
-            events.add("invalidate");
+        }, changes -> {
+            assertFalse(changes.isEmpty());
+            if (!changes.getCapabilityChanges().isEmpty()) {
+                invalidations.add(Set.copyOf(changes.getCapabilityChanges()));
+                events.add("invalidate");
+            }
+            if (!changes.getNeighborChanges().isEmpty()) {
+                neighborChanges.add(Set.copyOf(changes.getNeighborChanges()));
+                events.add("neighbors");
+            }
             beforePublish.run();
             if (publicationFailure != null) throw publicationFailure;
         }
@@ -1101,6 +1133,7 @@ class ItemRuntimeParticipantTest {
         boolean available(ItemPortPoint point) {
             reads++;
             physicalReads++;
+            duringAvailabilityCheck.run();
             return !unavailable.contains(point.portId());
         }
 
@@ -1137,21 +1170,33 @@ class ItemRuntimeParticipantTest {
 
         void open() {
             runtimeOpen = false;
-            participant.open(lifecyclePositions::add);
+            MachineResourceChanges changes = new MachineResourceChanges();
+            participant.open(changes);
+            recordLifecycleChanges(changes);
             runtimeOpen = true;
         }
 
         void close() {
             runtimeOpen = false;
-            participant.close(lifecyclePositions::add);
+            MachineResourceChanges changes = new MachineResourceChanges();
+            participant.close(changes);
+            recordLifecycleChanges(changes);
         }
 
         void rotate(Direction newFacing) {
             Direction previousFacing = facing;
             runtimeOpen = false;
             facing = newFacing;
-            participant.onFacingChanged(previousFacing, newFacing, lifecyclePositions::add);
+            MachineResourceChanges changes = new MachineResourceChanges();
+            participant.onFacingChanged(previousFacing, newFacing, changes);
+            recordLifecycleChanges(changes);
             runtimeOpen = true;
+        }
+
+        void recordLifecycleChanges(MachineResourceChanges changes) {
+            List<BlockPos> positions = List.copyOf(changes.getCapabilityChanges());
+            assertEquals(positions, List.copyOf(changes.getNeighborChanges()));
+            lifecyclePositions.addAll(positions);
         }
 
         ResourceHandler<ItemResource> handler(ItemPortId id) {
@@ -1163,6 +1208,7 @@ class ItemRuntimeParticipantTest {
             events.clear();
             lifecyclePositions.clear();
             invalidations.clear();
+            neighborChanges.clear();
         }
     }
 }

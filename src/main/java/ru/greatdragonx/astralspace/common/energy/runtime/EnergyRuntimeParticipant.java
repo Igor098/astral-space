@@ -15,6 +15,7 @@ import org.jspecify.annotations.Nullable;
 import ru.greatdragonx.astralspace.common.energy.component.EnergyComponent;
 import ru.greatdragonx.astralspace.common.energy.port.*;
 import ru.greatdragonx.astralspace.common.machine.WorldPortPoint;
+import ru.greatdragonx.astralspace.common.machine.lifecycle.MachineResourceChanges;
 import ru.greatdragonx.astralspace.common.machine.lifecycle.MachineRuntimeContext;
 import ru.greatdragonx.astralspace.common.machine.lifecycle.MachineRuntimeParticipant;
 import ru.greatdragonx.astralspace.common.serialization.StrictNbtReader;
@@ -45,6 +46,13 @@ import java.util.function.Predicate;
  * capabilities, отзыв физических привязок и согласование
  * специализированных контроллеров передачи энергии.</p>
  *
+ * <p>Регистрирует изменения предоставления
+ * энергетических портов и условий внешнего
+ * подключения. В рамках lifecycle-операций
+ * передаёт изменения общему координатору,
+ * а при обычных ресурсных событиях публикует
+ * их посредством контекста жизненного цикла.</p>
+ *
  * <p>Сохраняет и восстанавливает энергетический запас
  * и настройки портов независимо от состояния runtime.</p>
  *
@@ -57,6 +65,7 @@ import java.util.function.Predicate;
  * @see MachineRuntimeContext
  * @see EnergyComponent
  * @see EnergyPortPolicy
+ * @see MachineResourceChanges
  */
 public final class EnergyRuntimeParticipant implements MachineRuntimeParticipant {
     private static final String ENERGY_KEY = "energy";
@@ -255,9 +264,11 @@ public final class EnergyRuntimeParticipant implements MachineRuntimeParticipant
      * передачи и формирует актуальный снимок
      * предоставляемых энергетических портов.</p>
      *
-     * <p>Передаёт затронутые мировые позиции общему
-     * сборщику изменений capabilities, не выполняя
-     * самостоятельную публикацию инвалидаций.</p>
+     * <p>Регистрирует инвалидацию capabilities
+     * и уведомление соседних блоков для появившихся
+     * точек подключения в переданном накопителе
+     * ресурсных изменений, не выполняя
+     * самостоятельную публикацию.</p>
      *
      * <p>Не выполняет передачу энергии и не разрешает
      * внешний доступ до открытия общего runtime.</p>
@@ -268,15 +279,15 @@ public final class EnergyRuntimeParticipant implements MachineRuntimeParticipant
      */
     @Override
     public void open(
-        @NonNull Consumer<BlockPos> capabilityChanges
+        @NonNull MachineResourceChanges changes
     )
     {
-        Objects.requireNonNull(capabilityChanges, "capabilityChanges cannot be null");
+        Objects.requireNonNull(changes, "changes cannot be null");
 
         this.runtimePrepared = true;
 
         this.synchronizeTransferPorts.run();
-        this.synchronizeExposedEnergyPorts(Collections.emptySet(), capabilityChanges);
+        this.synchronizeExposedEnergyPorts(Collections.emptySet(), changes);
     }
 
     /**
@@ -298,22 +309,23 @@ public final class EnergyRuntimeParticipant implements MachineRuntimeParticipant
      *
      * <p>Не изменяет энергетический запас, настройки
      * портов и признак внутренней готовности.
-     * Не публикует инвалидации самостоятельно.</p>
+     * Не публикует накопленные ресурсные
+     * изменения самостоятельно.</p>
      */
     @Override
     public void onFacingChanged(
         @NonNull Direction previousFacing,
         @NonNull Direction currentFacing,
-        @NonNull Consumer<BlockPos> capabilityChanges
+        @NonNull MachineResourceChanges changes
     )
     {
         Objects.requireNonNull(previousFacing, "previousFacing cannot be null");
         Objects.requireNonNull(currentFacing, "currentFacing cannot be null");
-        Objects.requireNonNull(capabilityChanges, "capabilityChanges cannot be null");
+        Objects.requireNonNull(changes, "changes cannot be null");
 
         this.revokeMovedEnergyEndpointBindings();
         this.synchronizeTransferPorts.run();
-        this.synchronizeExposedEnergyPorts(Collections.emptySet(), capabilityChanges);
+        this.synchronizeExposedEnergyPorts(Collections.emptySet(), changes);
     }
 
     /**
@@ -323,8 +335,10 @@ public final class EnergyRuntimeParticipant implements MachineRuntimeParticipant
      * и освобождает её временное runtime-состояние.</p>
      *
      * <p>Сбрасывает признак внутренней готовности,
-     * передаёт сборщику ранее предоставляемые мировые
-     * позиции, отзывает все физические привязки
+     * регистрирует инвалидацию capabilities
+     * и уведомление соседних блоков для ранее
+     * предоставляемых мировых точек подключения,
+     * отзывает все физические привязки
      * и очищает снимок энергетических портов.</p>
      *
      * <p>После очистки согласовывает специализированные
@@ -346,10 +360,10 @@ public final class EnergyRuntimeParticipant implements MachineRuntimeParticipant
      */
     @Override
     public void close(
-        @NonNull Consumer<BlockPos> capabilityChanges
+        @NonNull MachineResourceChanges changes
     )
     {
-        Objects.requireNonNull(capabilityChanges, "capabilityChanges cannot be null");
+        Objects.requireNonNull(changes, "changes cannot be null");
 
         this.runtimePrepared = false;
 
@@ -360,7 +374,8 @@ public final class EnergyRuntimeParticipant implements MachineRuntimeParticipant
 
             try {
                 if (point != null) {
-                    capabilityChanges.accept(point.worldPos());
+                    changes.addCapabilityChange(point.worldPos());
+                    changes.addNeighborChange(point.worldPos());
                 }
             } catch (RuntimeException | Error exception) {
                 failure = accumulateFailure(failure, exception);
@@ -1068,65 +1083,6 @@ public final class EnergyRuntimeParticipant implements MachineRuntimeParticipant
     }
 
     /**
-     * Определяет мировые позиции, затронутые изменением
-     * предоставляемых энергетических портов.
-     *
-     * <p>Сравнивает предыдущий и текущий снимки
-     * по логическим идентификаторам объявленных портов.</p>
-     *
-     * <p>В результат включаются предыдущие позиции
-     * исчезнувших портов, текущие позиции появившихся
-     * портов, а также предыдущие и текущие позиции
-     * перемещённых точек подключения.</p>
-     *
-     * <p>Изменением мировой точки считается изменение
-     * мировой позиции или внешней стороны порта.</p>
-     *
-     * <p>Обход выполняется в порядке объявления портов.
-     * Предыдущая позиция добавляется раньше текущей.
-     * Повторяющиеся позиции включаются только один раз.</p>
-     *
-     * <p>Не изменяет переданные снимки и не выполняет
-     * инвалидацию capabilities.</p>
-     *
-     * @param previous предыдущий снимок портов
-     * @param current  текущий снимок портов
-     * @return неизменяемое множество затронутых позиций
-     * с сохранением порядка обхода
-     * @throws NullPointerException если любой аргумент
-     *                              равен null
-     */
-    private @NonNull @Unmodifiable Set<BlockPos> collectChangedEnergyPortPositions(
-        @NonNull Map<EnergyPortId, WorldPortPoint> previous,
-        @NonNull Map<EnergyPortId, WorldPortPoint> current
-    )
-    {
-        Objects.requireNonNull(previous, "previous cannot be null");
-        Objects.requireNonNull(current, "current cannot be null");
-
-        Set<BlockPos> changedPositions = new LinkedHashSet<>();
-
-        for (EnergyPortId portId : this.portRules.portIds()) {
-            WorldPortPoint previousPoint = previous.get(portId);
-            WorldPortPoint currentPoint = current.get(portId);
-
-            if (Objects.equals(previousPoint, currentPoint)) {
-                continue;
-            }
-
-            if (previousPoint != null) {
-                changedPositions.add(previousPoint.worldPos());
-            }
-
-            if (currentPoint != null) {
-                changedPositions.add(currentPoint.worldPos());
-            }
-        }
-
-        return Collections.unmodifiableSet(changedPositions);
-    }
-
-    /**
      * Возвращает существующий или создаёт новый физический
      * обработчик указанной точки подключения.
      *
@@ -1185,20 +1141,85 @@ public final class EnergyRuntimeParticipant implements MachineRuntimeParticipant
     }
 
     /**
+     * Регистрирует изменения предоставляемых
+     * энергетических портов.
+     *
+     * <p>Сравнивает предыдущий и текущий снимки
+     * по логическим идентификаторам объявленных портов.</p>
+     *
+     * <p>Регистрирует инвалидацию capabilities
+     * и уведомление соседних блоков для предыдущих
+     * позиций исчезнувших портов, текущих позиций
+     * появившихся портов, а также предыдущих
+     * и текущих позиций перемещённых точек подключения.</p>
+     *
+     * <p>Изменением мировой точки считается изменение
+     * мировой позиции или внешней стороны порта.</p>
+     *
+     * <p>Обход выполняется в порядке объявления портов.
+     * Предыдущая позиция регистрируется раньше текущей.</p>
+     *
+     * <p>Не изменяет переданные снимки и не публикует
+     * накопленные ресурсные изменения самостоятельно.</p>
+     *
+     * @param previous предыдущий снимок портов
+     * @param current  текущий снимок портов
+     * @param changes  накопитель изменений
+     *                 ресурсной инфраструктуры
+     * @throws NullPointerException если хотя бы один
+     *                              аргумент равен null
+     */
+    private void collectEnergyPortChanges(
+        @NonNull Map<EnergyPortId, WorldPortPoint> previous,
+        @NonNull Map<EnergyPortId, WorldPortPoint> current,
+        @NonNull MachineResourceChanges changes
+    )
+    {
+        Objects.requireNonNull(previous, "previous cannot be null");
+        Objects.requireNonNull(current, "current cannot be null");
+        Objects.requireNonNull(changes, "changes cannot be null");
+
+        for (EnergyPortId portId : this.portRules.portIds()) {
+            WorldPortPoint previousPoint = previous.get(portId);
+            WorldPortPoint currentPoint = current.get(portId);
+
+            if (Objects.equals(previousPoint, currentPoint)) {
+                continue;
+            }
+
+            if (previousPoint != null) {
+                changes.addCapabilityChange(previousPoint.worldPos());
+                changes.addNeighborChange(previousPoint.worldPos());
+            }
+
+            if (currentPoint != null) {
+                changes.addCapabilityChange(currentPoint.worldPos());
+                changes.addNeighborChange(currentPoint.worldPos());
+            }
+        }
+    }
+
+    /**
      * Координирует обязательные и дополнительные реакции
      * на фактическое изменение режима энергетического порта.
      *
      * <p>Последовательно маркирует сохраняемое состояние
      * механизма изменённым, согласовывает специализированные
      * контроллеры передачи и предоставляемые порты,
+     * публикует накопленные ресурсные изменения,
      * после чего уведомляет владельца об изменении
      * конфигурации.</p>
      *
      * <p>Не отзывает физическую привязку порта только
      * по причине изменения его логического режима.</p>
      *
-     * <p>Инвалидация определяется фактическим изменением
-     * предоставления энергетической capability.</p>
+     * <p>Инвалидация capabilities определяется фактическим
+     * изменением предоставления энергетических портов.</p>
+     *
+     * <p>Дополнительно регистрирует уведомление соседних
+     * блоков для актуальной предоставляемой точки
+     * изменённого порта, даже если его мировая
+     * позиция и внешняя сторона не изменились.</p>
      *
      * <p>Используется в качестве callback изменяемой
      * конфигурации энергетических портов.</p>
@@ -1214,7 +1235,20 @@ public final class EnergyRuntimeParticipant implements MachineRuntimeParticipant
 
         this.context.markDirty().run();
         this.synchronizeTransferPorts.run();
-        this.synchronizeExposedEnergyPorts(Collections.emptySet());
+
+        MachineResourceChanges changes = new MachineResourceChanges();
+
+        this.synchronizeExposedEnergyPorts(Collections.emptySet(), changes);
+
+        WorldPortPoint currentPoint = this.exposedPorts.get(portId);
+        if (currentPoint != null) {
+            changes.addNeighborChange(currentPoint.worldPos());
+        }
+
+        if (!changes.isEmpty()) {
+            this.context.resourceChangesPublisher().accept(changes);
+        }
+
         this.onConfigurationChanged.accept(portId);
     }
 
@@ -1268,44 +1302,54 @@ public final class EnergyRuntimeParticipant implements MachineRuntimeParticipant
     }
 
     /**
-     * Согласовывает снимок предоставляемых энергетических
-     * портов с актуальным состоянием подсистемы.
+     * Согласовывает снимок предоставляемых
+     * энергетических портов.
      *
      * <p>При подготовленной энергетической подсистеме
-     * формирует новый снимок, определяет изменившиеся
-     * мировые позиции и объединяет их с дополнительными
-     * позициями, переданными вызывающей стороной.</p>
+     * формирует актуальный снимок предоставляемых портов
+     * и регистрирует ресурсные изменения относительно
+     * предыдущего снимка.</p>
      *
-     * <p>Передаёт затронутые позиции сборщику изменений
-     * capabilities, после чего сохраняет новый снимок.</p>
+     * <p>Дополнительно регистрирует мировые позиции,
+     * требующие инвалидации capabilities независимо
+     * от изменения снимка предоставляемых портов.
+     * Эти позиции сами по себе не требуют уведомления
+     * соседних блоков.</p>
      *
-     * <p>Не выполняет непосредственную публикацию
-     * инвалидаций и не требует открытого общего runtime.</p>
+     * <p>После успешной регистрации изменений сохраняет
+     * актуальный снимок предоставляемых портов.</p>
      *
-     * @param additionalPositions дополнительные мировые
-     *                            позиции для инвалидации
-     * @param capabilityChanges   сборщик затронутых позиций
-     * @throws NullPointerException если любой аргумент
-     *                              равен null
+     * <p>Не требует открытого общего runtime
+     * и не публикует накопленные ресурсные
+     * изменения самостоятельно.</p>
+     *
+     * @param additionalCapabilityPositions дополнительные
+     *                                      мировые позиции
+     *                                      для инвалидации
+     *                                      capabilities
+     * @param changes                       накопитель изменений
+     *                                      ресурсной инфраструктуры
+     * @throws NullPointerException если хотя бы один
+     *                              аргумент равен null
      */
     private void synchronizeExposedEnergyPorts(
-        @NonNull Set<BlockPos> additionalPositions,
-        @NonNull Consumer<BlockPos> capabilityChanges
+        @NonNull Set<BlockPos> additionalCapabilityPositions,
+        @NonNull MachineResourceChanges changes
     )
     {
-        Objects.requireNonNull(additionalPositions, "additionalPositions cannot be null");
-        Objects.requireNonNull(capabilityChanges, "capabilityChanges cannot be null");
+        Objects.requireNonNull(
+            additionalCapabilityPositions,
+            "additionalCapabilityPositions cannot be null"
+        );
+        Objects.requireNonNull(changes, "changes cannot be null");
 
         if (!isRuntimePrepared()) {
             return;
         }
 
         Map<EnergyPortId, WorldPortPoint> current = this.collectExposedEnergyPorts();
-        Set<BlockPos> positions =
-            new LinkedHashSet<>(this.collectChangedEnergyPortPositions(this.exposedPorts, current));
-
-        positions.addAll(additionalPositions);
-        positions.forEach(capabilityChanges);
+        this.collectEnergyPortChanges(this.exposedPorts, current, changes);
+        additionalCapabilityPositions.forEach(changes::addCapabilityChange);
 
         this.exposedPorts = current;
     }
@@ -1314,34 +1358,46 @@ public final class EnergyRuntimeParticipant implements MachineRuntimeParticipant
      * Согласовывает предоставляемые энергетические порты
      * при обычном ресурсном событии.
      *
-     * <p>Собирает затронутые мировые позиции посредством
-     * общего алгоритма согласования снимков.</p>
+     * <p>Создаёт локальный накопитель изменений
+     * ресурсной инфраструктуры и выполняет согласование
+     * посредством общего алгоритма сравнения снимков.</p>
      *
-     * <p>После успешного согласования передаёт собранные
-     * позиции механизму инвалидации capabilities,
-     * предоставленному контекстом жизненного цикла.</p>
+     * <p>После успешного согласования публикует
+     * непустой набор накопленных изменений через
+     * контекст жизненного цикла механизма.</p>
+     *
+     * <p>Актуальный снимок предоставляемых портов
+     * сохраняется до публикации ресурсных изменений.
+     * При ошибке публикации снимок не откатывается.</p>
      *
      * <p>Предназначен для обычных ресурсных событий
      * вне операций жизненного цикла механизма.</p>
      *
-     * @param additionalPositions дополнительные мировые
-     *                            позиции для инвалидации
-     * @throws NullPointerException если additionalPositions
+     * @param additionalCapabilityPositions дополнительные
+     *                                      мировые позиции
+     *                                      для инвалидации
+     *                                      capabilities
+     * @throws NullPointerException если
+     *                              additionalCapabilityPositions
      *                              равен null
      */
     private void synchronizeExposedEnergyPorts(
-        @NonNull Set<BlockPos> additionalPositions
+        @NonNull Set<BlockPos> additionalCapabilityPositions
     )
     {
-        Objects.requireNonNull(additionalPositions, "additionalPositions cannot be null");
-        Set<BlockPos> positions = new LinkedHashSet<>();
-
-        this.synchronizeExposedEnergyPorts(
-            additionalPositions,
-            pos -> positions.add(pos.immutable())
+        Objects.requireNonNull(
+            additionalCapabilityPositions,
+            "additionalCapabilityPositions cannot be null"
         );
+        MachineResourceChanges changes = new MachineResourceChanges();
 
-        this.context.capabilityInvalidator().accept(positions);
+        this.synchronizeExposedEnergyPorts(additionalCapabilityPositions, changes);
+
+        if (changes.isEmpty()) {
+            return;
+        }
+
+        this.context.resourceChangesPublisher().accept(changes);
     }
 
     /**

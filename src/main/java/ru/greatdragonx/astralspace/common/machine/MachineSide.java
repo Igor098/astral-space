@@ -1,5 +1,9 @@
 package ru.greatdragonx.astralspace.common.machine;
 
+import com.mojang.serialization.Codec;
+import com.mojang.serialization.DataResult;
+import org.jspecify.annotations.NonNull;
+
 /**
  * Логическая сторона механизма относительно
  * его собственной ориентации.
@@ -30,14 +34,14 @@ public enum MachineSide {
      *
      * <p>Соответствует направлению его ориентации.</p>
      */
-    FRONT,
+    FRONT("front"),
     /**
      * Задняя сторона механизма.
      *
      * <p>Соответствует направлению, противоположному
      * направлению ориентации механизма.</p>
      */
-    BACK,
+    BACK("back"),
     /**
      * Левая сторона механизма.
      *
@@ -45,7 +49,7 @@ public enum MachineSide {
      * поворотом направления ориентации механизма
      * на 90 градусов по часовой стрелке.</p>
      */
-    LEFT,
+    LEFT("left"),
     /**
      * Правая сторона механизма.
      *
@@ -53,19 +57,54 @@ public enum MachineSide {
      * поворотом направления ориентации механизма
      * на 90 градусов против часовой стрелки.</p>
      */
-    RIGHT,
+    RIGHT("right"),
     /**
      * Верхняя сторона механизма.
      *
      * <p>Соответствует мировому направлению UP
      * независимо от горизонтальной ориентации.</p>
      */
-    TOP,
+    TOP("top"),
     /**
      * Нижняя сторона механизма.
      *
      * <p>Соответствует мировому направлению DOWN
      * независимо от горизонтальной ориентации.</p>
      */
-    BOTTOM
+    BOTTOM("bottom");
+
+    private final String serializedName;
+
+    /**
+     * Кодек строкового представления
+     * логической стороны механизма.
+     *
+     * <p>Использует явно определённые строковые
+     * идентификаторы сторон.</p>
+     *
+     * <p>Регистр символов имеет значение.
+     * Неизвестные идентификаторы возвращаются
+     * в виде ошибки декодирования.</p>
+     */
+    public static final Codec<MachineSide> CODEC = Codec.STRING.comapFlatMap(
+        MachineSide::decode,
+        side -> side.serializedName
+    );
+
+    MachineSide(String serializedName) {
+        this.serializedName = serializedName;
+    }
+
+    private static @NonNull DataResult<MachineSide> decode(
+        @NonNull String value
+    )
+    {
+        for (MachineSide side : MachineSide.values()) {
+            if (side.serializedName.equals(value)) {
+                return DataResult.success(side);
+            }
+        }
+
+        return DataResult.error(() -> "Unknown machine side: " + value);
+    }
 }

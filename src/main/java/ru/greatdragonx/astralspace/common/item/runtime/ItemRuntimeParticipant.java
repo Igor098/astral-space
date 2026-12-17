@@ -18,6 +18,7 @@ import ru.greatdragonx.astralspace.common.item.port.*;
 import ru.greatdragonx.astralspace.common.item.storage.ItemSlotDefinition;
 import ru.greatdragonx.astralspace.common.item.storage.MachineItemStorage;
 import ru.greatdragonx.astralspace.common.machine.WorldPortPoint;
+import ru.greatdragonx.astralspace.common.machine.lifecycle.MachineResourceChanges;
 import ru.greatdragonx.astralspace.common.machine.lifecycle.MachineRuntimeContext;
 import ru.greatdragonx.astralspace.common.machine.lifecycle.MachineRuntimeParticipant;
 
@@ -46,9 +47,12 @@ import java.util.function.Predicate;
  * механизма.</p>
  *
  * <p>Формирует снимок предоставляемых портов
- * и определяет мировые позиции, требующие
- * инвалидации capabilities при изменении
- * состояния предметной подсистемы.</p>
+ * и регистрирует изменения их предоставления
+ * и условий внешнего подключения.
+ * В рамках lifecycle-операций передаёт изменения
+ * общему координатору, а при обычных ресурсных
+ * событиях публикует их посредством контекста
+ * жизненного цикла.</p>
  *
  * <p>Сохраняет и восстанавливает сериализуемое
  * состояние предметной подсистемы, включая
@@ -56,7 +60,8 @@ import java.util.function.Predicate;
  * и конфигурацию предметных портов.</p>
  *
  * <p>Не управляет общим жизненным циклом механизма,
- * не публикует lifecycle-инвалидации самостоятельно
+ * не публикует накопленные ресурсные изменения
+ * самостоятельно в рамках lifecycle-операций
  * и не зависит от других ресурсных подсистем.</p>
  *
  * @see MachineRuntimeParticipant
@@ -64,6 +69,7 @@ import java.util.function.Predicate;
  * @see MachineItemStorage
  * @see ItemPortHandler
  * @see ItemEndpointHandler
+ * @see MachineResourceChanges
  */
 public final class ItemRuntimeParticipant implements MachineRuntimeParticipant {
     private static final String ITEM_STORAGE_KEY = "item_storage";
@@ -275,30 +281,31 @@ public final class ItemRuntimeParticipant implements MachineRuntimeParticipant {
      * и формирует актуальный снимок
      * предоставляемых предметных портов.</p>
      *
-     * <p>Передаёт позиции появившихся или изменившихся
-     * предоставляемых портов общему сборщику
-     * инвалидаций capabilities.</p>
+     * <p>Регистрирует инвалидацию capabilities
+     * и уведомление соседних блоков для появившихся
+     * точек подключения в переданном накопителе
+     * ресурсных изменений.</p>
      *
      * <p>Не разрешает внешний доступ самостоятельно.
      * Внешняя готовность определяется общим
      * состоянием жизненного цикла механизма.</p>
      *
      * <p>Не создаёт физические привязки
-     * и не публикует инвалидации непосредственно
-     * в мир.</p>
+     * и не публикует накопленные ресурсные
+     * изменения самостоятельно.</p>
      *
-     * @throws NullPointerException если сборщик
-     *                              позиций равен {@code null}
+     * @throws NullPointerException если changes
+     *                              равен {@code null}
      */
     @Override
     public void open(
-        @NonNull Consumer<BlockPos> capabilityChanges
+        @NonNull MachineResourceChanges changes
     )
     {
-        Objects.requireNonNull(capabilityChanges, "capabilityChanges cannot be null");
+        Objects.requireNonNull(changes, "changes cannot be null");
 
         this.runtimePrepared = true;
-        this.synchronizeExposedItemPorts(Collections.emptySet(), capabilityChanges);
+        this.synchronizeExposedItemPorts(Collections.emptySet(), changes);
     }
 
     /**
@@ -314,8 +321,8 @@ public final class ItemRuntimeParticipant implements MachineRuntimeParticipant {
      *
      * <p>После отзыва изменившихся привязок
      * согласует снимок предоставляемых портов
-     * и передаёт затронутые мировые позиции
-     * общему сборщику инвалидаций.</p>
+     * и регистрирует затронутые мировые позиции
+     * в переданном накопителе ресурсных изменений.</p>
      *
      * <p>Актуальная ориентация получается
      * через общий контекст механизма.
@@ -324,7 +331,9 @@ public final class ItemRuntimeParticipant implements MachineRuntimeParticipant {
      *
      * <p>Не изменяет содержимое хранилища,
      * конфигурацию портов, логические обработчики
-     * и состояние внутренней подготовки участника.</p>
+     * и состояние внутренней подготовки участника.
+     * Не публикует накопленные ресурсные
+     * изменения самостоятельно.</p>
      *
      * @throws NullPointerException если любой обязательный
      *                              аргумент равен {@code null}
@@ -333,15 +342,15 @@ public final class ItemRuntimeParticipant implements MachineRuntimeParticipant {
     public void onFacingChanged(
         @NonNull Direction previousFacing,
         @NonNull Direction currentFacing,
-        @NonNull Consumer<BlockPos> capabilityChanges
+        @NonNull MachineResourceChanges changes
     )
     {
         Objects.requireNonNull(previousFacing, "previousFacing cannot be null");
         Objects.requireNonNull(currentFacing, "currentFacing cannot be null");
-        Objects.requireNonNull(capabilityChanges, "capabilityChanges cannot be null");
+        Objects.requireNonNull(changes, "changes cannot be null");
 
         this.revokeMovedItemEndpointBindings();
-        this.synchronizeExposedItemPorts(Collections.emptySet(), capabilityChanges);
+        this.synchronizeExposedItemPorts(Collections.emptySet(), changes);
     }
 
     /**
@@ -351,12 +360,13 @@ public final class ItemRuntimeParticipant implements MachineRuntimeParticipant {
      * предметной подсистемы до начала очистки
      * её временной инфраструктуры.</p>
      *
-     * <p>Передаёт общему сборщику позиции ранее
-     * предоставляемых предметных портов,
+     * <p>Регистрирует инвалидацию capabilities
+     * и уведомление соседних блоков для ранее
+     * предоставляемых мировых точек подключения,
      * отзывает все зарегистрированные физические
      * привязки и очищает снимок предоставления.</p>
      *
-     * <p>Ошибки при передаче отдельных позиций
+     * <p>Ошибки при регистрации отдельных позиций
      * не препятствуют обработке остальных
      * предоставляемых портов и завершению
      * очистки участника.</p>
@@ -374,15 +384,18 @@ public final class ItemRuntimeParticipant implements MachineRuntimeParticipant {
      * не восстанавливают действительность
      * после повторного открытия участника.</p>
      *
-     * @throws NullPointerException если сборщик
-     *                              позиций равен {@code null}
+     * <p>Не публикует накопленные ресурсные
+     * изменения самостоятельно.</p>
+     *
+     * @throws NullPointerException если changes
+     *                              равен {@code null}
      */
     @Override
     public void close(
-        @NonNull Consumer<BlockPos> capabilityChanges
+        @NonNull MachineResourceChanges changes
     )
     {
-        Objects.requireNonNull(capabilityChanges, "capabilityChanges cannot be null");
+        Objects.requireNonNull(changes, "changes cannot be null");
 
         this.runtimePrepared = false;
 
@@ -393,7 +406,8 @@ public final class ItemRuntimeParticipant implements MachineRuntimeParticipant {
 
             try {
                 if (point != null) {
-                    capabilityChanges.accept(point.worldPos());
+                    changes.addCapabilityChange(point.worldPos());
+                    changes.addNeighborChange(point.worldPos());
                 }
             } catch (RuntimeException | Error exception) {
                 failure = accumulateFailure(failure, exception);
@@ -602,10 +616,10 @@ public final class ItemRuntimeParticipant implements MachineRuntimeParticipant {
      * механизма или физической доступности
      * его предметных портов.
      *
-     * <p>При готовом runtime согласует актуальный
-     * снимок предоставляемых портов и передаёт
-     * затронутые мировые позиции общему
-     * механизму инвалидации capabilities.</p>
+     * <p>Согласует актуальный снимок предоставляемых
+     * предметных портов и публикует накопленные
+     * ресурсные изменения посредством контекста
+     * жизненного цикла механизма.</p>
      *
      * <p>При отсутствии готовности runtime
      * не выполняет дополнительных действий.</p>
@@ -643,6 +657,11 @@ public final class ItemRuntimeParticipant implements MachineRuntimeParticipant {
      * <p>Для неизвестного порта или при отсутствии
      * готовности runtime не выполняет
      * дополнительных действий.</p>
+     *
+     * <p>Явная замена физической привязки сама по себе
+     * не требует уведомления соседних блоков.
+     * Необходимость такого уведомления определяется
+     * изменением снимка предоставляемых портов.</p>
      *
      * @param portId идентификатор заменённого порта
      * @throws NullPointerException если идентификатор
@@ -1041,46 +1060,43 @@ public final class ItemRuntimeParticipant implements MachineRuntimeParticipant {
     }
 
     /**
-     * Определяет мировые позиции предметных портов,
-     * затронутые изменением снимка предоставления.
+     * Регистрирует изменения предоставляемых
+     * предметных портов.
      *
-     * <p>Сравнивает предыдущие и текущие мировые
-     * точки каждого объявленного предметного порта
-     * по их значениям.</p>
+     * <p>Сравнивает предыдущий и текущий снимки
+     * по логическим идентификаторам объявленных портов.</p>
      *
-     * <p>Учитывает появление, исчезновение,
-     * перемещение порта и изменение направления
-     * его внешней грани.</p>
+     * <p>Регистрирует инвалидацию capabilities
+     * и уведомление соседних блоков для предыдущих
+     * позиций исчезнувших портов, текущих позиций
+     * появившихся портов, а также предыдущих
+     * и текущих позиций перемещённых точек подключения.</p>
      *
-     * <p>При изменении мировой точки добавляет
-     * предыдущую и текущую позиции, если
-     * соответствующие точки присутствуют.</p>
+     * <p>Изменением мировой точки считается изменение
+     * мировой позиции или внешней стороны порта.</p>
      *
-     * <p>Повторяющиеся мировые позиции исключаются.
-     * Изменение грани на том же блоке приводит
-     * к добавлению одной позиции.</p>
+     * <p>Обход выполняется в порядке объявления портов.
+     * Предыдущая позиция регистрируется раньше текущей.</p>
      *
-     * <p>Не изменяет переданные снимки
-     * и не выполняет инвалидацию самостоятельно.</p>
+     * <p>Не изменяет переданные снимки и не публикует
+     * накопленные ресурсные изменения самостоятельно.</p>
      *
-     * @param previous предыдущий снимок
-     *                 предоставляемых портов
-     * @param current  актуальный снимок
-     *                 предоставляемых портов
-     * @return неизменяемое множество затронутых
-     * мировых позиций
-     * @throws NullPointerException если любой аргумент
-     *                              равен {@code null}
+     * @param previous предыдущий снимок портов
+     * @param current  текущий снимок портов
+     * @param changes  накопитель изменений
+     *                 ресурсной инфраструктуры
+     * @throws NullPointerException если хотя бы один
+     *                              аргумент равен null
      */
-    private @NonNull @Unmodifiable Set<BlockPos> collectChangedItemPortPositions(
+    private void collectItemPortChanges(
         @NonNull Map<ItemPortId, WorldPortPoint> previous,
-        @NonNull Map<ItemPortId, WorldPortPoint> current
+        @NonNull Map<ItemPortId, WorldPortPoint> current,
+        @NonNull MachineResourceChanges changes
     )
     {
         Objects.requireNonNull(previous, "previous cannot be null");
         Objects.requireNonNull(current, "current cannot be null");
-
-        Set<BlockPos> changedPositions = new LinkedHashSet<>();
+        Objects.requireNonNull(changes, "changes cannot be null");
 
         for (ItemPortId portId : this.portRules.portIds()) {
             WorldPortPoint previousPoint = previous.get(portId);
@@ -1091,15 +1107,15 @@ public final class ItemRuntimeParticipant implements MachineRuntimeParticipant {
             }
 
             if (previousPoint != null) {
-                changedPositions.add(previousPoint.worldPos());
+                changes.addCapabilityChange(previousPoint.worldPos());
+                changes.addNeighborChange(previousPoint.worldPos());
             }
 
             if (currentPoint != null) {
-                changedPositions.add(currentPoint.worldPos());
+                changes.addCapabilityChange(currentPoint.worldPos());
+                changes.addNeighborChange(currentPoint.worldPos());
             }
         }
-
-        return Collections.unmodifiableSet(changedPositions);
     }
 
     /**
@@ -1157,98 +1173,106 @@ public final class ItemRuntimeParticipant implements MachineRuntimeParticipant {
     }
 
     /**
-     * Согласует сохранённый снимок предоставляемых
-     * предметных портов с актуальным состоянием
-     * предметной подсистемы.
+     * Согласовывает снимок предоставляемых
+     * предметных портов.
      *
-     * <p>При отсутствии внутренней готовности
-     * участника не выполняет согласование.</p>
+     * <p>При подготовленной предметной подсистеме
+     * формирует актуальный снимок предоставляемых портов
+     * и регистрирует ресурсные изменения относительно
+     * предыдущего снимка.</p>
      *
-     * <p>Формирует новый снимок предоставления,
-     * определяет изменившиеся мировые позиции
-     * и объединяет их с дополнительными позициями,
-     * требующими инвалидации.</p>
+     * <p>Дополнительно регистрирует мировые позиции,
+     * требующие инвалидации capabilities независимо
+     * от изменения снимка предоставляемых портов.
+     * Эти позиции сами по себе не требуют уведомления
+     * соседних блоков.</p>
      *
-     * <p>Передаёт каждую затронутую позицию
-     * указанному сборщику и после успешного
-     * сбора сохраняет новый снимок.</p>
+     * <p>После успешной регистрации изменений сохраняет
+     * актуальный снимок предоставляемых портов.</p>
      *
-     * <p>При ошибке вычисления снимка или сбора
-     * позиций ранее сохранённый снимок
-     * не заменяется.</p>
+     * <p>Не требует открытого общего runtime
+     * и не публикует накопленные ресурсные
+     * изменения самостоятельно.</p>
      *
-     * <p>Не публикует инвалидации непосредственно
-     * в мир и не отзывает физические привязки.</p>
-     *
-     * @param additionalPositions дополнительные мировые
-     *                            позиции для инвалидации
-     * @param capabilityChanges   сборщик затронутых
-     *                            мировых позиций
-     * @throws NullPointerException если любой обязательный
-     *                              аргумент равен {@code null}
+     * @param additionalCapabilityPositions дополнительные
+     *                                      мировые позиции
+     *                                      для инвалидации
+     *                                      capabilities
+     * @param changes                       накопитель изменений
+     *                                      ресурсной инфраструктуры
+     * @throws NullPointerException если хотя бы один
+     *                              аргумент равен null
      */
     private void synchronizeExposedItemPorts(
-        @NonNull Set<BlockPos> additionalPositions,
-        @NonNull Consumer<BlockPos> capabilityChanges
+        @NonNull Set<BlockPos> additionalCapabilityPositions,
+        @NonNull MachineResourceChanges changes
     )
     {
-        Objects.requireNonNull(additionalPositions, "additionalPositions cannot be null");
-        Objects.requireNonNull(capabilityChanges, "capabilityChanges cannot be null");
+        Objects.requireNonNull(
+            additionalCapabilityPositions,
+            "additionalCapabilityPositions cannot be null"
+        );
+        Objects.requireNonNull(changes, "changes cannot be null");
 
         if (!isRuntimePrepared()) {
             return;
         }
 
         Map<ItemPortId, WorldPortPoint> current = this.collectExposedItemPorts();
-        Set<BlockPos> positions =
-            new LinkedHashSet<>(this.collectChangedItemPortPositions(this.exposedPorts, current));
-
-        positions.addAll(additionalPositions);
-        positions.forEach(capabilityChanges);
+        this.collectItemPortChanges(this.exposedPorts, current, changes);
+        additionalCapabilityPositions.forEach(changes::addCapabilityChange);
 
         this.exposedPorts = current;
     }
 
     /**
-     * Согласует предоставляемые предметные порты
-     * при обработке обычного события
-     * предметной подсистемы.
+     * Согласовывает предоставляемые предметные порты
+     * при обычном ресурсном событии.
      *
-     * <p>Использует локальный сборщик мировых
-     * позиций и сохраняет их в неизменяемом
-     * представлении с исключением повторений.</p>
+     * <p>Создаёт локальный накопитель изменений
+     * ресурсной инфраструктуры и выполняет согласование
+     * посредством общего алгоритма сравнения снимков.</p>
      *
-     * <p>После успешного согласования передаёт
-     * собранные позиции общему механизму
-     * инвалидации capabilities через контекст
-     * жизненного цикла механизма.</p>
+     * <p>После успешного согласования публикует
+     * непустой набор накопленных изменений через
+     * контекст жизненного цикла механизма.</p>
      *
-     * <p>Новый снимок предоставления сохраняется
-     * до публикации инвалидаций. При ошибке
-     * публикации успешно вычисленный снимок
-     * не откатывается.</p>
+     * <p>Актуальный снимок предоставляемых портов
+     * сохраняется до публикации ресурсных изменений.
+     * При ошибке публикации снимок не откатывается.</p>
      *
      * <p>Не выполняет автоматических повторных
      * попыток согласования или публикации.</p>
      *
-     * @param additionalPositions дополнительные мировые
-     *                            позиции для инвалидации
-     * @throws NullPointerException если множество
-     *                              позиций равно {@code null}
+     * <p>Предназначен для обычных ресурсных событий
+     * вне операций жизненного цикла механизма.</p>
+     *
+     * @param additionalCapabilityPositions дополнительные
+     *                                      мировые позиции
+     *                                      для инвалидации
+     *                                      capabilities
+     * @throws NullPointerException если
+     *                              additionalCapabilityPositions
+     *                              равен null
      */
     private void synchronizeExposedItemPorts(
-        @NonNull Set<BlockPos> additionalPositions
+        @NonNull Set<BlockPos> additionalCapabilityPositions
     )
     {
-        Objects.requireNonNull(additionalPositions, "additionalPositions cannot be null");
-        Set<BlockPos> positions = new LinkedHashSet<>();
-
-        this.synchronizeExposedItemPorts(
-            additionalPositions,
-            pos -> positions.add(pos.immutable())
+        Objects.requireNonNull(
+            additionalCapabilityPositions,
+            "additionalCapabilityPositions cannot be null"
         );
 
-        this.context.capabilityInvalidator().accept(positions);
+        MachineResourceChanges changes = new MachineResourceChanges();
+
+        this.synchronizeExposedItemPorts(additionalCapabilityPositions, changes);
+
+        if (changes.isEmpty()) {
+            return;
+        }
+
+        this.context.resourceChangesPublisher().accept(changes);
     }
 
     /**
@@ -1317,10 +1341,18 @@ public final class ItemRuntimeParticipant implements MachineRuntimeParticipant {
      * <p>Сначала отмечает постоянное состояние
      * механизма изменённым, затем согласует
      * предоставляемые предметные порты
-     * и публикует необходимые инвалидации.</p>
+     * и публикует накопленные ресурсные изменения.</p>
      *
-     * <p>После успешного согласования вызывает
-     * адресный callback владельца, передавая
+     * <p>Инвалидация capabilities определяется фактическим
+     * изменением предоставления предметных портов.</p>
+     *
+     * <p>Дополнительно регистрирует уведомление соседних
+     * блоков для актуальной предоставляемой точки
+     * изменённого порта, даже если его мировая
+     * позиция и внешняя сторона не изменились.</p>
+     *
+     * <p>После успешного согласования и публикации
+     * вызывает адресный callback владельца, передавая
      * идентификатор изменившегося порта.</p>
      *
      * <p>Обычное изменение режима не приводит
@@ -1347,7 +1379,19 @@ public final class ItemRuntimeParticipant implements MachineRuntimeParticipant {
         Objects.requireNonNull(portId, "portId cannot be null");
 
         this.context.markDirty().run();
-        this.synchronizeExposedItemPorts(Collections.emptySet());
+
+        MachineResourceChanges changes = new MachineResourceChanges();
+        this.synchronizeExposedItemPorts(Collections.emptySet(), changes);
+
+        WorldPortPoint currentPoint = this.exposedPorts.get(portId);
+        if (currentPoint != null) {
+            changes.addNeighborChange(currentPoint.worldPos());
+        }
+
+        if (!changes.isEmpty()) {
+            this.context.resourceChangesPublisher().accept(changes);
+        }
+
         this.onConfigurationChanged.accept(portId);
     }
 

@@ -1,6 +1,6 @@
 {
   "model": {
     "type": "minecraft:model",
-    "model": "astralspace:block/coal_generator/base"
+    "model": "astralspace:block/coal_generator/off"
   }
 }

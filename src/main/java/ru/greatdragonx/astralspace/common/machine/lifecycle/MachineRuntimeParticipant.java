@@ -1,10 +1,7 @@
 package ru.greatdragonx.astralspace.common.machine.lifecycle;
 
-import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import org.jspecify.annotations.NonNull;
-
-import java.util.function.Consumer;
 
 /**
  * Участник общего жизненного цикла механизма.
@@ -18,8 +15,9 @@ import java.util.function.Consumer;
  * определяются владельцем механизма.</p>
  *
  * <p>В рамках lifecycle-операций участник не публикует
- * инвалидации capabilities самостоятельно, а сообщает
- * затронутые мировые позиции через переданный сборщик.
+ * изменения ресурсной инфраструктуры самостоятельно,
+ * а регистрирует затронутые мировые позиции
+ * в переданном {@link MachineResourceChanges}.
  * Публикация выполняется общим координатором.</p>
  *
  * <p>Участники не должны инициировать вложенные
@@ -34,13 +32,13 @@ public interface MachineRuntimeParticipant {
      * подготовки всех зарегистрированных участников.</p>
      *
      * <p>При возникновении исключения участник должен
-     * допускать последующий вызов {@link #close(Consumer)}
+     * допускать последующий вызов {@link #close(MachineResourceChanges)}
      * для очистки частично подготовленной инфраструктуры.</p>
      *
-     * @param capabilityChanges сборщик мировых позиций,
-     *                          требующих инвалидации capabilities
+     * @param changes накопитель изменений
+     *                ресурсной инфраструктуры
      */
-    void open(@NonNull Consumer<BlockPos> capabilityChanges);
+    void open(@NonNull MachineResourceChanges changes);
 
     /**
      * Закрывает runtime-инфраструктуру участника
@@ -58,10 +56,10 @@ public interface MachineRuntimeParticipant {
      * не должны восстанавливать свою действительность
      * при последующем открытии runtime.</p>
      *
-     * @param capabilityChanges сборщик мировых позиций,
-     *                          требующих инвалидации capabilities
+     * @param changes накопитель изменений
+     *                ресурсной инфраструктуры
      */
-    void close(@NonNull Consumer<BlockPos> capabilityChanges);
+    void close(@NonNull MachineResourceChanges changes);
 
     /**
      * Согласовывает runtime-инфраструктуру участника
@@ -79,14 +77,14 @@ public interface MachineRuntimeParticipant {
      * идентификаторы портов, их конфигурацию
      * или содержимое ресурсных хранилищ.</p>
      *
-     * @param previousFacing    предыдущая ориентация механизма
-     * @param currentFacing     текущая ориентация механизма
-     * @param capabilityChanges сборщик мировых позиций,
-     *                          требующих инвалидации capabilities
+     * @param previousFacing предыдущая ориентация механизма
+     * @param currentFacing  текущая ориентация механизма
+     * @param changes        накопитель изменений
+     *                       ресурсной инфраструктуры
      */
     void onFacingChanged(
         @NonNull Direction previousFacing,
         @NonNull Direction currentFacing,
-        @NonNull Consumer<BlockPos> capabilityChanges
+        @NonNull MachineResourceChanges changes
     );
 }

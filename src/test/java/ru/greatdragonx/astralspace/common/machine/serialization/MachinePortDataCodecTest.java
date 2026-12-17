@@ -7,6 +7,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import ru.greatdragonx.astralspace.common.energy.port.EnergyPortMode;
 import ru.greatdragonx.astralspace.common.fluid.port.FluidPortMode;
+import ru.greatdragonx.astralspace.common.item.port.ItemPortMode;
 import ru.greatdragonx.astralspace.common.machine.MachineSide;
 
 import java.util.stream.Stream;
@@ -29,8 +30,8 @@ class MachinePortDataCodecTest {
         return Stream.of(
             Arguments.of(null, -1),
             Arguments.of(EnergyPortMode.DISABLED, 0),
-            Arguments.of(EnergyPortMode.OUTPUT, 1),
-            Arguments.of(EnergyPortMode.INPUT, 2)
+            Arguments.of(EnergyPortMode.INPUT, 1),
+            Arguments.of(EnergyPortMode.OUTPUT, 2)
         );
     }
 
@@ -44,22 +45,26 @@ class MachinePortDataCodecTest {
         );
     }
 
+    private static Stream<Arguments> itemCases() {
+        return Stream.of(
+            Arguments.of(null, -1),
+            Arguments.of(ItemPortMode.DISABLED, 0),
+            Arguments.of(ItemPortMode.INPUT, 1),
+            Arguments.of(ItemPortMode.OUTPUT, 2),
+            Arguments.of(ItemPortMode.SERVICE, 3)
+        );
+    }
+
     @ParameterizedTest(name = "encodeSide({0}) = {1}")
     @MethodSource("sideCases")
-    void shouldEncodeSideUsingStableCodes(
-        MachineSide side,
-        int expectedCode
-    )
+    void shouldEncodeSideUsingStableCodes(MachineSide side, int expectedCode)
     {
         assertEquals(expectedCode, MachinePortDataCodec.encodeSide(side));
     }
 
     @ParameterizedTest(name = "decodeSide({1}) = {0}")
     @MethodSource("sideCases")
-    void shouldDecodeSideUsingStableCodes(
-        MachineSide expectedSide,
-        int code
-    )
+    void shouldDecodeSideUsingStableCodes(MachineSide expectedSide, int code)
     {
         assertEquals(expectedSide, MachinePortDataCodec.decodeSide(code));
     }
@@ -88,20 +93,14 @@ class MachinePortDataCodecTest {
 
     @ParameterizedTest(name = "encodeEnergy({0}) = {1}")
     @MethodSource("energyCases")
-    void shouldEncodeEnergyUsingStableCodes(
-        EnergyPortMode mode,
-        int expectedCode
-    )
+    void shouldEncodeEnergyUsingStableCodes(EnergyPortMode mode, int expectedCode)
     {
         assertEquals(expectedCode, MachinePortDataCodec.encodeEnergy(mode));
     }
 
     @ParameterizedTest(name = "decodeEnergy({1}) = {0}")
     @MethodSource("energyCases")
-    void shouldDecodeEnergyUsingStableCodes(
-        EnergyPortMode expectedMode,
-        int code
-    )
+    void shouldDecodeEnergyUsingStableCodes(EnergyPortMode expectedMode, int code)
     {
         assertEquals(expectedMode, MachinePortDataCodec.decodeEnergy(code));
     }
@@ -126,20 +125,14 @@ class MachinePortDataCodecTest {
 
     @ParameterizedTest(name = "encodeFluid({0}) = {1}")
     @MethodSource("fluidCases")
-    void shouldEncodeFluidUsingStableCodes(
-        FluidPortMode mode,
-        int expectedCode
-    )
+    void shouldEncodeFluidUsingStableCodes(FluidPortMode mode, int expectedCode)
     {
         assertEquals(expectedCode, MachinePortDataCodec.encodeFluid(mode));
     }
 
     @ParameterizedTest(name = "decodeFluid({1}) = {0}")
     @MethodSource("fluidCases")
-    void shouldDecodeFluidUsingStableCodes(
-        FluidPortMode expectedMode,
-        int code
-    )
+    void shouldDecodeFluidUsingStableCodes(FluidPortMode expectedMode, int code)
     {
         assertEquals(expectedMode, MachinePortDataCodec.decodeFluid(code));
     }
@@ -158,6 +151,38 @@ class MachinePortDataCodecTest {
                 mode,
                 MachinePortDataCodec.decodeFluid(MachinePortDataCodec.encodeFluid(mode)),
                 "Round-trip failed for fluid mode: " + mode
+            );
+        }
+    }
+
+    @ParameterizedTest(name = "encodeItem({0}) = {1}")
+    @MethodSource("itemCases")
+    void shouldEncodeItemUsingStableCodes(ItemPortMode mode, int expectedCode)
+    {
+        assertEquals(expectedCode, MachinePortDataCodec.encodeItem(mode));
+    }
+
+    @ParameterizedTest(name = "decodeItem({1}) = {0}")
+    @MethodSource("itemCases")
+    void shouldDecodeItemUsingStableCodes(ItemPortMode expectedMode, int code)
+    {
+        assertEquals(expectedMode, MachinePortDataCodec.decodeItem(code));
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {Integer.MIN_VALUE, -2, 4, 5, Integer.MAX_VALUE})
+    void shouldRejectUnknownItemCodes(int code) {
+        assertThrows(IllegalArgumentException.class, () -> MachinePortDataCodec.decodeItem(code));
+    }
+
+    @Test
+    void shouldRoundTripAllItemModesAndAbsentPort() {
+        assertNull(MachinePortDataCodec.decodeItem(MachinePortDataCodec.encodeItem(null)));
+        for (ItemPortMode mode : ItemPortMode.values()) {
+            assertEquals(
+                mode,
+                MachinePortDataCodec.decodeItem(MachinePortDataCodec.encodeItem(mode)),
+                "Round-trip failed for item mode: " + mode
             );
         }
     }

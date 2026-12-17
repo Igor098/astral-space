@@ -25,5 +25,11 @@ public class EnergyCapabilitiesRegistration {
             EnergyBlockEntities.LAVA_GENERATOR_BLOCK_ENTITY.get(),
             LavaGeneratorBlockEntity::getFluidPortHandlerForWorldSide
         );
+
+        event.registerBlockEntity(
+            Capabilities.Item.BLOCK,
+            EnergyBlockEntities.COAL_GENERATOR_BLOCK_ENTITY.get(),
+            CoalGeneratorBlockEntity::getItemHandlerForSide
+        );
     }
 }

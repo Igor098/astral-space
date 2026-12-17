@@ -19,7 +19,6 @@ import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
-import net.minecraft.world.level.block.state.properties.BooleanProperty;
 import net.minecraft.world.level.block.state.properties.EnumProperty;
 import net.minecraft.world.phys.BlockHitResult;
 import org.jspecify.annotations.NonNull;
@@ -27,63 +26,35 @@ import org.jspecify.annotations.Nullable;
 import ru.greatdragonx.astralspace.modules.energy.EnergyBlockEntities;
 import ru.greatdragonx.astralspace.modules.energy.EnergyBlockTypes;
 import ru.greatdragonx.astralspace.modules.energy.blockentities.CoalGeneratorBlockEntity;
-import ru.greatdragonx.astralspace.modules.energy.blocks.state.CoalGeneratorFrontState;
 
+/**
+ * Блок угольного генератора Mk I.
+ *
+ * <p>Определяет горизонтальную ориентацию блока,
+ * создание блок-сущности, открытие меню
+ * и подключение серверного тикера.</p>
+ *
+ * <p>Конфигурация ресурсных портов и рабочее
+ * состояние принадлежат блок-сущности
+ * и не представлены в BlockState.</p>
+ *
+ * @see CoalGeneratorBlockEntity
+ */
 public class CoalGeneratorBlock extends BaseEntityBlock {
     public static final EnumProperty<Direction> FACING = BlockStateProperties.HORIZONTAL_FACING;
-    public static final EnumProperty<CoalGeneratorFrontState> FRONT_STATE = EnumProperty.create(
-        "front_state",
-        CoalGeneratorFrontState.class
-    );
-    public static final BooleanProperty OUTPUT_BACK = BooleanProperty.create("output_back");
-    public static final BooleanProperty OUTPUT_LEFT = BooleanProperty.create("output_left");
-    public static final BooleanProperty OUTPUT_RIGHT = BooleanProperty.create("output_right");
-    public static final BooleanProperty OUTPUT_TOP = BooleanProperty.create("output_top");
-    public static final BooleanProperty OUTPUT_BOTTOM = BooleanProperty.create("output_bottom");
 
     public CoalGeneratorBlock(BlockBehaviour.Properties properties) {
         super(properties);
-        this.registerDefaultState(this.stateDefinition.any()
-            .setValue(
-                FACING,
-                Direction.NORTH
-            )
-            .setValue(
-                FRONT_STATE,
-                CoalGeneratorFrontState.OFF
-            )
-            .setValue(
-                OUTPUT_BACK,
-                true
-            )
-            .setValue(
-                OUTPUT_BOTTOM,
-                false
-            )
-            .setValue(
-                OUTPUT_LEFT,
-                false
-            )
-            .setValue(
-                OUTPUT_RIGHT,
-                false
-            )
-            .setValue(
-                OUTPUT_TOP,
-                false
-            ));
+        this.registerDefaultState(this.stateDefinition.any().setValue(FACING, Direction.NORTH));
     }
 
     @Override
-    public @Nullable BlockEntity newBlockEntity(
+    public @NonNull CoalGeneratorBlockEntity newBlockEntity(
         @NonNull BlockPos pos,
         @NonNull BlockState state
     )
     {
-        return new CoalGeneratorBlockEntity(
-            pos,
-            state
-        );
+        return new CoalGeneratorBlockEntity(pos, state);
     }
 
     @Override
@@ -104,11 +75,12 @@ public class CoalGeneratorBlock extends BaseEntityBlock {
             return InteractionResult.SUCCESS;
         }
 
-        if (player instanceof ServerPlayer serverPlayer) {
-            serverPlayer.openMenu(state.getMenuProvider(
-                level,
-                pos
-            ));
+        BlockEntity blockEntity = level.getBlockEntity(pos);
+        if (blockEntity instanceof CoalGeneratorBlockEntity entity) {
+            if (player instanceof ServerPlayer serverPlayer) {
+                serverPlayer.openMenu(entity);
+                return InteractionResult.SUCCESS;
+            }
             return InteractionResult.SUCCESS;
         }
 
@@ -117,49 +89,27 @@ public class CoalGeneratorBlock extends BaseEntityBlock {
 
     @Override
     protected void createBlockStateDefinition(StateDefinition.@NonNull Builder<Block, BlockState> builder) {
-        builder.add(
-            FACING,
-            FRONT_STATE,
-            OUTPUT_BACK,
-            OUTPUT_BOTTOM,
-            OUTPUT_LEFT,
-            OUTPUT_RIGHT,
-            OUTPUT_TOP
-        );
+        builder.add(FACING);
     }
 
     @Override
     public BlockState getStateForPlacement(@NonNull BlockPlaceContext context) {
-        return this.defaultBlockState()
-            .setValue(
-                FACING,
-                context.getHorizontalDirection()
-                    .getOpposite()
-            );
-    }
-
-    @Override
-    protected @NonNull BlockState rotate(
-        @NonNull BlockState state,
-        @NonNull Rotation rotation
-    )
-    {
-        return state.setValue(
+        return this.defaultBlockState().setValue(
             FACING,
-            rotation.rotate(state.getValue(FACING))
+            context.getHorizontalDirection().getOpposite()
         );
     }
 
     @Override
-    protected @NonNull BlockState mirror(
-        @NonNull BlockState state,
-        @NonNull Mirror mirror
-    )
+    protected @NonNull BlockState rotate(@NonNull BlockState state, @NonNull Rotation rotation)
     {
-        return this.rotate(
-            state,
-            mirror.getRotation(state.getValue(FACING))
-        );
+        return state.setValue(FACING, rotation.rotate(state.getValue(FACING)));
+    }
+
+    @Override
+    protected @NonNull BlockState mirror(@NonNull BlockState state, @NonNull Mirror mirror)
+    {
+        return this.rotate(state, mirror.getRotation(state.getValue(FACING)));
     }
 
     @Override

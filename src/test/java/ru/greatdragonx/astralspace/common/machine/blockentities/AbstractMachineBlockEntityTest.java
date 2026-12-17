@@ -8,13 +8,13 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import org.jspecify.annotations.NonNull;
 import org.junit.jupiter.api.Test;
+import ru.greatdragonx.astralspace.common.machine.lifecycle.MachineResourceChanges;
 import ru.greatdragonx.astralspace.common.machine.lifecycle.MachineRuntimeContext;
 import ru.greatdragonx.astralspace.common.machine.lifecycle.MachineRuntimeParticipant;
 import ru.greatdragonx.astralspace.common.machine.lifecycle.MachineRuntimeState;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Set;
 import java.util.function.Consumer;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -58,12 +58,12 @@ class AbstractMachineBlockEntityTest {
         private final List<String> events = new ArrayList<>();
 
         @Override
-        public void open(@NonNull Consumer<BlockPos> capabilityChanges) {
+        public void open(@NonNull MachineResourceChanges changes) {
             events.add("open");
         }
 
         @Override
-        public void close(@NonNull Consumer<BlockPos> capabilityChanges) {
+        public void close(@NonNull MachineResourceChanges changes) {
             events.add("close");
         }
 
@@ -71,7 +71,7 @@ class AbstractMachineBlockEntityTest {
         public void onFacingChanged(
             @NonNull Direction previousFacing,
             @NonNull Direction currentFacing,
-            @NonNull Consumer<BlockPos> capabilityChanges
+            @NonNull MachineResourceChanges changes
         )
         {
             events.add("facing");
@@ -390,9 +390,15 @@ class AbstractMachineBlockEntityTest {
     @Test
     void mC01_mC10_invalidationWithoutWorldIsQuiet() {
         TestMachine machine = new TestMachine();
-        Consumer<Set<BlockPos>> invalidator = machine.getRuntimeContext().capabilityInvalidator();
-        assertDoesNotThrow(() -> invalidator.accept(Set.of()));
-        assertDoesNotThrow(() -> invalidator.accept(Set.of(POSITION, POSITION.east())));
+        Consumer<MachineResourceChanges> publisher = machine.getRuntimeContext().resourceChangesPublisher();
+        assertDoesNotThrow(() -> publisher.accept(new MachineResourceChanges()));
+
+        MachineResourceChanges changes = new MachineResourceChanges();
+        changes.addCapabilityChange(POSITION);
+        changes.addCapabilityChange(POSITION.east());
+        changes.addNeighborChange(POSITION);
+        changes.addNeighborChange(POSITION.east());
+        assertDoesNotThrow(() -> publisher.accept(changes));
         assertEquals(0, machine.dirtyCalls);
         assertClosed(machine);
     }

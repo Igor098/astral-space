@@ -17,6 +17,7 @@ import org.jspecify.annotations.Nullable;
 import org.lwjgl.glfw.GLFW;
 import ru.greatdragonx.astralspace.AstralSpace;
 import ru.greatdragonx.astralspace.client.gui.components.*;
+import ru.greatdragonx.astralspace.client.gui.render.GuiStatusIconRenderer;
 import ru.greatdragonx.astralspace.client.gui.render.GuiTextRenderer;
 import ru.greatdragonx.astralspace.client.gui.render.preview.MachinePreviewRenderState;
 import ru.greatdragonx.astralspace.client.gui.tabs.*;
@@ -25,12 +26,12 @@ import ru.greatdragonx.astralspace.common.fluid.port.FluidPortMode;
 import ru.greatdragonx.astralspace.common.machine.MachineSide;
 import ru.greatdragonx.astralspace.common.machine.redstone.RedstoneControlMode;
 import ru.greatdragonx.astralspace.common.machine.visual.VisualPortType;
+import ru.greatdragonx.astralspace.common.network.SetMachinePortModePayload;
 import ru.greatdragonx.astralspace.common.network.SetMachineRedstoneModePayload;
 import ru.greatdragonx.astralspace.modules.energy.EnergyBlocks;
 import ru.greatdragonx.astralspace.modules.energy.blockentities.LavaGeneratorBlockEntity;
 import ru.greatdragonx.astralspace.modules.energy.blocks.LavaGeneratorBlock;
 import ru.greatdragonx.astralspace.modules.energy.menus.LavaGeneratorMenu;
-import ru.greatdragonx.astralspace.modules.energy.network.SetLavaGeneratorPortModePayload;
 
 import java.util.*;
 
@@ -53,9 +54,11 @@ public class LavaGeneratorScreen extends AbstractContainerScreen<LavaGeneratorMe
     private static final int COMBUSTION_LEFT_X = 55;
     private static final int COMBUSTION_RIGHT_X = 120;
 
+    private static final int STATUS_ICON_Y = 79;
+    private static final float STATUS_TEXT_Y = 80.0f;
     private static final int STATUS_ICON_SIZE = 6;
-    private static final int STATUS_ICON_SOURCE_SIZE = 32;
     private static final int STATUS_ICON_GAP = 2;
+
     private static final float STATUS_PANEL_WIDTH = 62.0f;
 
     private static final int LAVA_FRAME_TICKS = 4;
@@ -81,12 +84,6 @@ public class LavaGeneratorScreen extends AbstractContainerScreen<LavaGeneratorMe
             Component.translatable("gui.astralspace.port_mode.service")
         )
     );
-
-    private static final Identifier STATUS_ICONS =
-        Identifier.fromNamespaceAndPath(
-            AstralSpace.MOD_ID,
-            "textures/gui/lava_generator/status_icons.png"
-        );
 
     private static final Identifier BACKGROUND = Identifier.fromNamespaceAndPath(
         AstralSpace.MOD_ID,
@@ -178,7 +175,7 @@ public class LavaGeneratorScreen extends AbstractContainerScreen<LavaGeneratorMe
 
         this.sideConfigTab = new GuiSideConfigTab(
             this.font, SIDE_CONFIG_ICON, (side, portType, modeId) -> {
-            ClientPacketDistributor.sendToServer(new SetLavaGeneratorPortModePayload(
+            ClientPacketDistributor.sendToServer(new SetMachinePortModePayload(
                 side,
                 portType,
                 modeId
@@ -707,34 +704,15 @@ public class LavaGeneratorScreen extends AbstractContainerScreen<LavaGeneratorMe
         float totalWidth = STATUS_ICON_SIZE + STATUS_ICON_GAP + textWidth;
 
         float startX = this.leftPos + (MENU_WIDTH - totalWidth) / 2.0f;
-
         int iconX = Math.round(startX);
-        int iconY = this.topPos + 79;
+        int iconY = this.topPos + STATUS_ICON_Y;
 
-        graphics.blit(
-            RenderPipelines.GUI_TEXTURED,
-            STATUS_ICONS,
-            iconX,
-            iconY,
-            status.getIconU(),
-            status.getIconV(),
-            STATUS_ICON_SIZE,
-            STATUS_ICON_SIZE,
-            STATUS_ICON_SOURCE_SIZE,
-            STATUS_ICON_SOURCE_SIZE,
-            160,
-            32
-        );
+        float textX = startX + STATUS_ICON_SIZE + STATUS_ICON_GAP;
+        float textY = this.topPos + STATUS_TEXT_Y;
+        int color = status.getColor();
 
-        GuiTextRenderer.drawScaledText(
-            graphics,
-            this.font,
-            label,
-            startX + STATUS_ICON_SIZE + STATUS_ICON_GAP,
-            this.topPos + 80f,
-            scale,
-            status.getColor()
-        );
+        GuiStatusIconRenderer.draw(graphics, status.getIcon(), iconX, iconY, STATUS_ICON_SIZE);
+        GuiTextRenderer.drawScaledText(graphics, this.font, label, textX, textY, scale, color);
     }
 
     private boolean isLavaTankHovered(int mouseX, int mouseY)
@@ -790,7 +768,7 @@ public class LavaGeneratorScreen extends AbstractContainerScreen<LavaGeneratorMe
         }
 
         Component tooltip = Component.translatable(
-            "gui.astralspace.lava_generator.lava.tooltip",
+            "gui.astralspace.tooltip.lava",
             this.menu.getLavaStored(),
             LavaGeneratorBlockEntity.LAVA_CAPACITY
         );
@@ -805,7 +783,7 @@ public class LavaGeneratorScreen extends AbstractContainerScreen<LavaGeneratorMe
         }
 
         Component tooltip = Component.translatable(
-            "gui.astralspace.lava_generator.energy.tooltip",
+            "gui.astralspace.tooltip.energy",
             this.menu.getEnergyStored(),
             this.menu.getEnergyCapacity()
         );
