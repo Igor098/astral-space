@@ -98,13 +98,14 @@ public record FluidPortRoute(
 ) {}
 public FluidPortRouting(
     @NonNull Map<FluidPortId, FluidPortRoute> routes,
-    @NonNull List<FluidTankDefinition> tankDefinitions
+    @NonNull List<FluidTankDefinition> tankDefinitions,
+    @NonNull FluidPortRules rules
 );
 public @NonNull Optional<FluidPortRoute> findRoute(@NonNull FluidPortId portId);
 public boolean hasRoute(@NonNull FluidPortId portId);
 ```
 
-Route делает защитные List.copyOf, сохраняет порядок и допускает пустые списки. Routing копирует карту, вызывает FluidPortRoutingValidator.validate и сохраняет неизменяемый снимок. Валидатор отклоняет повтор ID определения бака, неизвестный ID в маршруте и несовместимую роль (IAE).
+Route делает защитные List.copyOf, сохраняет порядок и допускает пустые списки. Routing копирует карту, вызывает FluidPortRoutingValidator.validate(routes, tankDefinitions, rules) и сохраняет только неизменяемый снимок маршрутов. Валидатор отклоняет повтор ID определения бака, неизвестный ID в маршруте, несовместимую роль и повтор ID внутри отдельного списка (IAE). Наборы ID правил и маршрутов должны совпадать. Для каждого разрешённого активного режима INPUT/OUTPUT/SERVICE соответствующий список непустой, для запрещённого — пустой. DISABLED собственного списка не имеет; текущий режим и физическая доступность не учитываются. Пустая карта допустима при пустых правилах и корректных определениях резервуаров. Null обязательного аргумента, ключа/значения маршрута или определения резервуара отклоняется (NPE).
 
 | Маршрут | Допустимые роли FluidTankRole |
 |---|---|
@@ -112,7 +113,7 @@ Route делает защитные List.copyOf, сохраняет порядо
 | outputTanks | OUTPUT, BIDIRECTIONAL |
 | serviceTanks | INPUT |
 
-SERVICE не является разрешением читать BIDIRECTIONAL через сервисный маршрут в существующем валидаторе. Повторы ID в списке маршрута сейчас не отклоняются самим record/валидатором; одна и та же входная ёмкость может присутствовать в INPUT и SERVICE. Это наблюдение о текущем коде, не универсальное правило будущего Item API. Отсутствующий маршрут возвращает Optional.empty()/false; создание handler без маршрута запрещено.
+SERVICE не разрешает доступ к BIDIRECTIONAL через сервисный маршрут. Повторы ID внутри одного списка отклоняются валидатором, но не самим record. Один резервуар может присутствовать в разных списках при совместимых ролях: INPUT в inputTanks/serviceTanks, BIDIRECTIONAL в inputTanks/outputTanks. Отсутствующий маршрут возвращает Optional.empty()/false; создание handler без маршрута запрещено.
 
 ### FluidPortHandler
 
@@ -172,7 +173,7 @@ public final class FluidRuntimeParticipant implements MachineRuntimeParticipant 
 | Адаптация | Цель |
 |---|---|
 | Сборка runtime | Проверить обязательность DISABLED при CONFIGURABLE; использовать реализованные правила, конфигурацию и фабрику |
-| FluidPortRouting/Validator | Согласованность rules/routes/topology, разрешённых режимов и уникальность ID внутри списков, сохранить роли баков |
+| Согласование топологии | В runtime проверить соответствие ID топологии уже проверенным правилам и маршрутам; согласованность rules/routes, режимов, ролей и уникальность внутри списков реализованы |
 | FluidPortHandler | Существующая логическая семантика, стабильные индексы, живые policy и транзакции |
 | MachineFluidStorage | Фиксированный размер при тихом восстановлении, без отдельного резервного NBT |
 | FluidEndpointHandler/Topology | Физический допуск и идентичность, отдельные от передачи |
