@@ -7,7 +7,7 @@
 
 ## Назначение и границы
 
-Каноническая техническая спецификация [предметной подсистемы](item-system.md#целевая-архитектура-предметной-подсистемы). Переиспользуются принципы [FE-портов](../energy/energy-port-system.md), но Item-контракты самостоятельны. Сигнатуры описывают API, порядок жизненного цикла — [machine-lifecycle.md](../../core/machine-lifecycle.md), хранилище — [item-storage-system.md](item-storage-system.md). Не выводить из аналогии с FE новые методы или гарантии.
+Каноническая техническая спецификация [предметной подсистемы](item-system.md#целевая-архитектура-предметной-подсистемы). Сигнатуры описывают API, порядок жизненного цикла — [machine-lifecycle.md](../../core/machine-lifecycle.md), хранилище — [item-storage-system.md](item-storage-system.md).
 
 <a id="a41-itemportid-и-itemportmode"></a>
 
@@ -23,7 +23,7 @@ public enum ItemPortMode {
 }
 ```
 
-ID по аналогии с EnergyPortId/FluidPortId: null → NPE; isBlank или неравенство strip → IAE. Не нормализовать: регистр и внутренние пробелы сохраняются; равенство/hashCode по строке внутри собственного типа. Уникальность — ответственность rules/routing/topology; не мировая позиция, грань или режим. `machine_name.port_name` — соглашение, не валидация. Строки Energy и Item могут совпадать, типы и NBT-секции независимы.
+Контракт ID: null → NPE; isBlank или неравенство strip → IAE. Не нормализовать: регистр и внутренние пробелы сохраняются; равенство/hashCode по строке внутри собственного типа. Уникальность — ответственность rules/routing/topology; не мировая позиция, грань или режим. `machine_name.port_name` — соглашение, не валидация. Типы идентификаторов и секции NBT разных ресурсов независимы.
 
 | Режим | allowsInsert | allowsExtract | Маршрут |
 |---|---|---|---|
@@ -32,7 +32,7 @@ ID по аналогии с EnergyPortId/FluidPortId: null → NPE; isBlank ил
 | DISABLED | false | false | Нет |
 | SERVICE | false | true | Явно разрешённые входные слоты |
 
-Ровно один режим на порт. Нет BOTH/ABSENT; конструктивное отсутствие не DISABLED. SERVICE пассивный, не обычный OUTPUT и не извлечение уже оплаченного ресурса. Дополнительные enum-методы не нужны. NBT — точное name()/valueOf(), GUI — явный MachinePortDataCodec, ordinal не формат. Целевые Item-коды: null=-1, DISABLED=0, INPUT=1, OUTPUT=2, SERVICE=3; encodeItem/decodeItem в MachinePortDataCodec, неизвестный код IAE. Energy унифицируется с Fluid/Item.
+Ровно один режим на порт. Нет BOTH/ABSENT; конструктивное отсутствие не DISABLED. SERVICE пассивный, не обычный OUTPUT и не извлечение уже оплаченного ресурса. Дополнительные enum-методы не нужны. NBT — точное name()/valueOf(), GUI — явный MachinePortDataCodec, ordinal не формат. Item-коды: null=-1, DISABLED=0, INPUT=1, OUTPUT=2, SERVICE=3; encodeItem/decodeItem в MachinePortDataCodec, неизвестный код IAE.
 
 <a id="a42-itemportrule-и-itemportrules"></a>
 
@@ -62,7 +62,7 @@ ItemPortRule: null аргументы/элементы → NPE; пустой all
 
 ItemPortRules: List.copyOf, уникальные ID по equals (дубликат IAE), порядок rules/portIds сохраняется, все включая DISABLED, карты без гарантии порядка. Результаты неизменяемые, вложенные sets тоже. Равенство record учитывает значения и порядок списка. FIXED ровно один режим у каждого порта; CONFIGURABLE минимум два. Пустые правила обоих типов допустимы. Смешанный тип на уровне одного контура пока не поддерживается. Не проверять физическую топологию, маршруты и хранилище.
 
-**Важное уточнение:** DISABLED у каждого CONFIGURABLE-порта обязателен на уровне владельца при сборке предметного контура, НЕ ItemPortRule, ItemPortRules, политики или фабрики. Rules без DISABLED сами по себе допустимы, полноценная машина — нет. Симметрично FE.
+**Важное уточнение:** DISABLED у каждого CONFIGURABLE-порта обязателен на уровне владельца при сборке предметного контура, НЕ ItemPortRule, ItemPortRules, политики или фабрики. Rules без DISABLED сами по себе допустимы, полноценная машина — нет.
 
 <a id="a43-itemportpolicy"></a>
 
@@ -187,7 +187,7 @@ public final class ItemPortPolicyFactory {
 
 ## ItemPortRoute
 
-Неизменяемое описание связей одного логического Item-порта с внутренними слотами. Пакет `ru.greatdragonx.astralspace.common.item.port`; основа — [FluidPortRoute](https://github.com/Igor098/astral-space/blob/2e6fc0a0ff1951fcbe1f4c6be73e5cd4deba8d21/src/main/java/ru/greatdragonx/astralspace/common/fluid/port/FluidPortRoute.java).
+Неизменяемое описание связей одного логического Item-порта с внутренними слотами. Пакет `ru.greatdragonx.astralspace.common.item.port`.
 
 ```java
 public record ItemPortRoute(
@@ -205,7 +205,7 @@ public record ItemPortRoute(
 
 ## ItemPortRouting
 
-Неизменяемая проверенная конфигурация маршрутов логических Item-портов механизма. Пакет `ru.greatdragonx.astralspace.common.item.port`; основа — [FluidPortRouting](https://github.com/Igor098/astral-space/blob/2e6fc0a0ff1951fcbe1f4c6be73e5cd4deba8d21/src/main/java/ru/greatdragonx/astralspace/common/fluid/port/FluidPortRouting.java). В отличие от Fluid, обязательная валидация учитывает ItemPortRules.
+Неизменяемая проверенная конфигурация маршрутов логических Item-портов механизма. Пакет `ru.greatdragonx.astralspace.common.item.port`. Обязательная валидация учитывает ItemPortRules.
 
 ```java
 public final class ItemPortRouting {
@@ -234,7 +234,7 @@ public final class ItemPortRouting {
 
 ## ItemPortRoutingValidator
 
-Статическая семантическая проверка конфигурации; пакет `ru.greatdragonx.astralspace.common.item.port`. Основа — [FluidPortRoutingValidator](https://github.com/Igor098/astral-space/blob/2e6fc0a0ff1951fcbe1f4c6be73e5cd4deba8d21/src/main/java/ru/greatdragonx/astralspace/common/fluid/port/FluidPortRoutingValidator.java); Item добавляет проверку повторов внутри каждого списка и согласованности с правилами портов.
+Статическая семантическая проверка конфигурации; пакет `ru.greatdragonx.astralspace.common.item.port`. Проверяются в том числе повторы внутри каждого списка и согласованность с правилами портов.
 
 ```java
 public final class ItemPortRoutingValidator {
@@ -278,7 +278,7 @@ Null обязательного аргумента, ключа/значения 
 
 ## ItemPortHandler
 
-Логический предметный обработчик одного порта. Пакет `ru.greatdragonx.astralspace.common.item.port`. Основа — [FluidPortHandler](https://github.com/Igor098/astral-space/blob/d4dd363f17efd130c4faab2f258a61b0b04a990f/src/main/java/ru/greatdragonx/astralspace/common/fluid/port/FluidPortHandler.java); платформенный контракт — [ResourceHandler](https://github.com/neoforged/NeoForge/blob/bef35d56255d4cb4a3aa58e1f4c27b41c61d3000/src/main/java/net/neoforged/neoforge/transfer/ResourceHandler.java). Стабильное сопоставление внешних индексов с внутренними слотами, прямые чтения и динамические ограничения передачи сохраняются по аналогии с Fluid. Не смешивать логическую маршрутизацию с физической привязкой.
+Логический предметный обработчик одного порта. Пакет `ru.greatdragonx.astralspace.common.item.port`. Платформенный контракт — [ResourceHandler](https://github.com/neoforged/NeoForge/blob/bef35d56255d4cb4a3aa58e1f4c27b41c61d3000/src/main/java/net/neoforged/neoforge/transfer/ResourceHandler.java). Стабильное сопоставление внешних индексов с внутренними слотами, прямые чтения и динамические ограничения передачи определяются логическим обработчиком. Не смешивать логическую маршрутизацию с физической привязкой.
 
 ```java
 public final class ItemPortHandler implements ResourceHandler<ItemResource> {
@@ -335,7 +335,7 @@ public final class ItemPortHandler implements ResourceHandler<ItemResource> {
 
 ## ItemEndpointHandler
 
-Физическая обёртка одного логического предметного обработчика. Пакет `ru.greatdragonx.astralspace.common.item.port`. Основа — [EnergyEndpointHandler](https://github.com/Igor098/astral-space/blob/d4dd363f17efd130c4faab2f258a61b0b04a990f/src/main/java/ru/greatdragonx/astralspace/common/energy/port/EnergyEndpointHandler.java) и [целевой FE-runtime](../energy/energy-port-system.md#целевой-runtime-и-физические-привязки), с учётом индексного интерфейса ResourceHandler<ItemResource>.
+Физическая обёртка одного логического предметного обработчика. Пакет `ru.greatdragonx.astralspace.common.item.port`. Реализует индексный интерфейс ResourceHandler<ItemResource>.
 
 ```java
 public final class ItemEndpointHandler implements ResourceHandler<ItemResource> {
@@ -363,7 +363,7 @@ public final class ItemEndpointHandler implements ResourceHandler<ItemResource> 
 }
 ```
 
-Оба аргумента конструктора обязательны, null → NullPointerException. Не проверять validity в конструкторе и не кешировать её результат. Владелец передаёт логический ItemPortHandler; тип поля и аргумента — ResourceHandler<ItemResource>, как EnergyHandler в FE-аналоге. Не передавать raw storage вместо логического обработчика. Обёртка не знает о мире, позиции, стороне, владельце, маршрутах или политике; дополнительные публичные методы не нужны.
+Оба аргумента конструктора обязательны, null → NullPointerException. Не проверять validity в конструкторе и не кешировать её результат. Владелец передаёт логический ItemPortHandler; тип поля и аргумента — ResourceHandler<ItemResource>. Не передавать raw storage вместо логического обработчика. Обёртка не знает о мире, позиции, стороне, владельце, маршрутах или политике; дополнительные публичные методы не нужны.
 
 **Делегирование и отсутствие допуска.** При действительной привязке передавать вызовы delegate без изменения индексов, ресурса, количества и TransactionContext. Проверять validity при каждом чтении и индексной передаче положительного количества. При false не обращаться к delegate:
 
@@ -383,7 +383,7 @@ Int-методы и агрегатные insert/extract наследовать �
 
 ### Физическая действительность и предоставление capability
 
-Разделять действительность привязки и доступность передачи. По аналогу FE validity, формируемая владельцем, проверяет готовность Item-runtime и общий внешний допуск, идентичность конкретной записи binding в карте (==), действительный серверный контекст, наличие загруженного чанка владельца, идентичность BE и равенство исходной мировой точки текущей по позиции и outwardFace. Не загружать чанки принудительно, не мутировать карты при проверке. Для удалённых точек специализированный владелец подтверждает принадлежность физического endpoint. Точные типы топологии, API владельца, условия prepared/ready и сборка участника определены ниже.
+Разделять действительность привязки и доступность передачи. Validity, формируемая владельцем, проверяет готовность Item-runtime и общий внешний допуск, идентичность конкретной записи binding в карте (==), действительный серверный контекст, наличие загруженного чанка владельца, идентичность BE и равенство исходной мировой точки текущей по позиции и outwardFace. Не загружать чанки принудительно, не мутировать карты при проверке. Для удалённых точек специализированный владелец подтверждает принадлежность физического endpoint. Точные типы топологии, API владельца, условия prepared/ready и сборка участника определены ниже.
 
 DISABLED сам по себе не отзывает binding и не делает физически действительную ссылку недействительной. Удерживаемая ссылка с true validity сохраняет логические индексы и прямые чтения даже при DISABLED или временной недоступности передачи, пока сохранён физический допуск; живая policy блокирует передачу. Если отсутствует сам физический допуск, действуют нейтральные результаты выше. Новая выдача capability требует ready, конкретной стороны, соответствующей физической точки и разрешения передачи по живой policy (allowsInsert или allowsExtract); иначе null. Выдавать только физический endpoint, не raw storage и не логический handler напрямую.
 
@@ -434,7 +434,7 @@ public record ItemPortTopology(@NonNull List<ItemPortPoint> points) {
 - ItemPortPoint проверяет все аргументы на null (NPE), сохраняет localOffset.immutable(); локальная ориентация NORTH, любые целочисленные смещения и все шесть граней допустимы.
 - ItemPortTopology использует List.copyOf, допускает пустой список; null списка/элемента — NPE. Дубликат ID по equals или пары offset/face — IAE. Порядок объявления сохраняется, portIds() возвращает неизменяемый список. Уникальность проверяется только внутри Item; совпадение с точкой другого ресурса допустимо.
 - resolvePort и findPort валидируют все обязательные аргументы до поиска, даже при пустой топологии; null — NPE, вертикальный facing — IAE. Неизвестный ID или отсутствие точного совпадения позиции и грани — Optional.empty(). Мировая позиция относится к блоку порта, не соседу. Никакого кеша преобразования, доступа к миру или проверки policy.
-- Поворот относительно NORTH: NORTH (x,y,z), EAST (-z,y,x), SOUTH (-x,y,-z), WEST (z,y,-x); прибавить origin. Горизонтальные грани соответственно без изменения, clockwise, opposite, counterclockwise; UP/DOWN неизменны. Алгоритмы аналогичны FE; generic-топологию не вводить.
+- Поворот относительно NORTH: NORTH (x,y,z), EAST (-z,y,x), SOUTH (-x,y,-z), WEST (z,y,-x); прибавить origin. Горизонтальные грани соответственно без изменения, clockwise, opposite, counterclockwise; UP/DOWN неизменны. Generic-топологию не вводить.
 
 ## Сборка владельца и Item-runtime
 
