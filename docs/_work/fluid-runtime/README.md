@@ -2,7 +2,7 @@
 
 **Ветка:** `feature/fluid-runtime`.  
 **База:** [a9013ac](https://github.com/Igor098/astral-space/commit/a9013acec43d9f217a75e9341b5c53d1d19442b0), миграция Coal слита в main.  
-**Статус:** F.1–F.3 реализованы, проверены и приняты; следующий блок — F.4, физические точки, топология и endpoint.
+**Статус:** F.1–F.4 реализованы, проверены и приняты; следующий блок — F.5, FluidRuntimeParticipant.
 
 ## Цель и границы
 

@@ -1,12 +1,12 @@
 # Жидкостная подсистема
 
-**Статус:** общие хранилища и портовая маршрутизация реализованы; самостоятельный Fluid-runtime, динамическая многобаковая загрузка, сети, производственные операции и физические хэтчи остаются целевыми. Реализованные контракты хранения и портов ниже.
+**Статус:** хранилища, логическая маршрутизация, физическая топология и декоратор внешнего обработчика реализованы; самостоятельный Fluid-runtime, динамическая многобаковая загрузка, сети, производственные операции и физические хэтчи остаются целевыми. Реализованные контракты хранения и портов ниже.
 
 ADR: [003](../decisions/AS-MACHINE-003.md), [005](../decisions/AS-MACHINE-005.md), [013](../decisions/AS-MACHINE-013.md), [017](../decisions/AS-MACHINE-017.md), [018](../decisions/AS-MACHINE-018.md), [019](../decisions/AS-MACHINE-019.md), [020](../decisions/AS-MACHINE-020.md).
 
 ## Состояние реализации
 
-Реализованы FluidTankId, FluidTankRole, FluidTankDefinition, MachineFluidStorage, жидкостные политики и конфигурация, FluidPortRule, FluidPortRules, FluidPortPolicyFactory, FluidPortRoute, FluidPortRouting, FluidPortRoutingValidator и FluidPortHandler. Собственные жидкостные сети, автоматическая выдача производственных результатов и интеграция рецептов/мультиблоков остаются целевыми задачами.
+Реализованы FluidTankId, FluidTankRole, FluidTankDefinition, MachineFluidStorage, жидкостные политики и конфигурация, FluidPortRule, FluidPortRules, FluidPortPolicyFactory, FluidPortRoute, FluidPortRouting, FluidPortRoutingValidator, FluidPortHandler, FluidPortPoint, FluidPortTopology и FluidEndpointHandler. Собственные жидкостные сети, автоматическая выдача производственных результатов и интеграция рецептов/мультиблоков остаются целевыми задачами.
 
 ## Целевые правила хранилищ
 
@@ -49,7 +49,7 @@ ADR: [003](../decisions/AS-MACHINE-003.md), [005](../decisions/AS-MACHINE-005.md
 
 ## Реализованные контракты хранения и портов
 
-Пакет common/fluid содержит 17 Java-типов storage/port. Описывается существующая реализация, не новый универсальный ресурсный API и не утверждение о полном покрытии всех целевых правил.
+Пакет common/fluid содержит 20 Java-типов storage/port. Описывается существующая реализация, не новый универсальный ресурсный API и не утверждение о полном покрытии всех целевых правил.
 
 ### Определения и хранилище
 
@@ -138,15 +138,65 @@ public final class FluidPortHandler implements ResourceHandler<FluidResource> {
 
 getResource, getAmountAsLong, getCapacityAsLong и isValid делегируют соответствующему индексу хранилища без проверки режима. isValid не равно разрешению внешней вставки. insert/extract проверяют неотрицательность amount, ненулевые resource и transaction, затем индекс; нулевой запрос возвращает 0 без проверки политики. Вставка требует policy.allowsInsert и принадлежность inputTanks. Извлечение требует policy.allowsExtract и затем текущий OUTPUT с outputTanks либо SERVICE с serviceTanks. Запрет возвращает 0 без изменения запаса; разрешённая операция делегируется хранилищу в том же TransactionContext, включая частичную передачу. Handler не создаёт корневую транзакцию, не подтверждает её и не имеет собственного запаса. Проверка физической идентичности/владельца, отдельный бюджет Fluid/t и планировщик автоматизации этим классом не реализованы.
 
+### Физические точки и топология
+
+```java
+public record FluidPortPoint(
+    @NonNull FluidPortId portId,
+    @NonNull BlockPos localOffset,
+    @NonNull Direction localOutwardFace
+) {}
+
+public record FluidPortTopology(@NonNull List<FluidPortPoint> points) {
+    public @NonNull @Unmodifiable List<FluidPortId> portIds();
+    public @NonNull Optional<WorldPortPoint> resolvePort(
+        @NonNull FluidPortId portId, @NonNull BlockPos origin, @NonNull Direction facing
+    );
+    public @NonNull Optional<FluidPortId> findPort(
+        @NonNull BlockPos worldPos, @NonNull Direction outwardFace,
+        @NonNull BlockPos origin, @NonNull Direction facing
+    );
+}
+```
+
+FluidPortPoint задаёт локальное смещение блока порта относительно опорной позиции и локальное направление его внешней грани для исходной ориентации NORTH. Все компоненты обязательны (NPE), mutable BlockPos приводится к immutable(); допускаются любые целочисленные смещения и шесть направлений внешней грани. Режим, доступность и мировой контекст не входят в точку.
+
+FluidPortTopology защитно копирует список с сохранением порядка (List.copyOf); пустой список допустим, null списка или элементов запрещён (NPE). Повтор ID или пары localOffset/localOutwardFace — IAE. Разные грани на одном блоке и одинаковые геометрические точки разных ресурсных подсистем допустимы. portIds() — неизменяемый список в порядке объявления. Оба метода поиска проверяют обязательные аргументы до поиска, даже для пустой топологии; вертикальный facing запрещён (IAE), внешние грани UP/DOWN допустимы.
+
+Преобразование смещения из NORTH вокруг Y: NORTH (x,y,z), EAST (-z,y,x), SOUTH (-x,y,-z), WEST (z,y,-x). Вертикальная координата сохраняется. Горизонтальные грани поворачиваются соответственно, UP/DOWN неизменны. Мировая позиция равна origin плюс повёрнутое смещение; это блок порта, а не соседний блок. resolvePort возвращает WorldPortPoint или пустой Optional для неизвестного ID; findPort возвращает ID только при точном совпадении мировой позиции и внешней грани, иначе пустой Optional. Общий WorldPortPoint не хранит ID, владельца или состояние. Топология не читает мир и не проверяет правила/маршруты: согласование наборов ID выполняется при сборке runtime.
+
+### FluidEndpointHandler
+
+```java
+public final class FluidEndpointHandler implements ResourceHandler<FluidResource> {
+    public FluidEndpointHandler(
+        @NonNull ResourceHandler<FluidResource> delegate,
+        @NonNull BooleanSupplier validity
+    );
+}
+```
+
+Декоратор проверяет переданный живой BooleanSupplier физической действительности перед делегированием; конструктор отклоняет null зависимостей, но не обращается к ним. Результат проверки не кешируется. При действительности индексные методы возвращают результат делегата без изменений, включая исключения; при недействительности не проверяют индекс и не обращаются к делегату.
+
+| Метод | Нейтральный результат при недействительной привязке |
+|---|---|
+| size() | 0 |
+| getResource(index) | FluidResource.EMPTY |
+| getAmountAsLong(index), getCapacityAsLong(index, resource) | 0L |
+| isValid(index, resource) | false |
+| insert/extract(index, resource, amount, transaction) | 0 |
+
+getCapacityAsLong и isValid проверяют resource на null до обращения к validity. Индексные insert/extract сначала проверяют ненулевые resource и transaction (NPE), непустой ресурс и неотрицательный amount (IAE), затем для amount == 0 возвращают 0 без проверки validity, индекса или делегирования. При положительном запросе проверяют validity и при действительности передают исходный индекс, ресурс, количество и TransactionContext. Проверка индекса, разрешение режима, фильтрация ресурса и фактическая передача остаются у делегата. Унаследованные агрегатные методы проходят через индексные операции и повторно проверяют актуальность; при пустом endpoint корректный агрегатный запрос может завершиться без обращения к транзакции, проверка null transaction выполняется при достижении индексной операции. Endpoint не открывает транзакции, не хранит собственное содержимое и не управляет жизненным циклом. Физически действительная ссылка сохраняет чтения при DISABLED; запрет передачи обеспечивается логической policy. Необратимый отзыв конкретной привязки должен обеспечить её владелец, а не сам декоратор.
+
 <a id="интеграция-lava-generator-mk-i"></a>
 
 <a id="целевой-fluid-runtime-при-миграции-lava"></a>
 
 ## Целевой Fluid-runtime
 
-Согласованное направление, не реализованный API. Существующие 17 типов и их реализованная семантика выше описывают текущий код. Целевой Fluid-runtime следует принципам Item, сохраняя собственную семантику, включая BIDIRECTIONAL, ёмкости mB и маршруты. Точные контракты новых/изменяемых классов и регрессии уточняются перед реализацией.
+Согласованное направление, не реализованный API участника. Существующие 20 типов и их реализованная семантика выше описывают текущий код. Fluid-runtime сохраняет собственную семантику, включая BIDIRECTIONAL, ёмкости mB и маршруты. Точные контракты участника и регрессии уточняются перед реализацией.
 
-Четыре оставшихся типа: FluidPortPoint, FluidPortTopology, FluidEndpointHandler (common.fluid.port), FluidRuntimeParticipant (common.fluid.runtime). Итого 21 ресурсный тип; общие WorldPortPoint и MachineRuntimeContext отдельно. Не вводить generic runtime или топологию. FluidPortPoint/Topology используют общую мировую точку и те же геометрические принципы; FluidEndpointHandler — физическая обёртка ResourceHandler<FluidResource>.
+Оставшийся тип — FluidRuntimeParticipant (common.fluid.runtime). Итого после его реализации 21 ресурсный тип; общие WorldPortPoint и MachineRuntimeContext отдельно. Не вводить generic runtime или топологию.
 
 ```java
 public final class FluidRuntimeParticipant implements MachineRuntimeParticipant {
@@ -182,9 +232,9 @@ public final class FluidRuntimeParticipant implements MachineRuntimeParticipant 
 | Согласование топологии | В runtime проверить соответствие ID топологии уже проверенным правилам и маршрутам; согласованность rules/routes, режимов, ролей и уникальность внутри списков реализованы |
 | FluidPortHandler | Существующая логическая семантика, стабильные индексы, живые policy и транзакции |
 | MachineFluidStorage | Реализованы фиксированный размер, защитные снимки и строгое тихое восстановление; внешняя NBT-секция остаётся у владельца |
-| FluidEndpointHandler/Topology | Физический допуск и идентичность, отдельные от передачи |
+| FluidEndpointHandler/Topology | Реализованы геометрия, динамическая физическая проверка и нейтральные результаты; идентичность, создание и отзыв bindings обеспечиваются runtime |
 
-Целевой внешний доступ — по Item: DISABLED скрывает новую выдачу, но не отзывает физически действительную удерживаемую ссылку; живая policy блокирует передачу, чтения сохраняются при физическом допуске. Перенос, замена и закрытие окончательно отзывают binding; временная недоступность может восстановиться; INPUT↔SERVICE не инвалидирует при неизменном предоставлении. Это целевое изменение существующего способа предоставления и требует регрессии. Публикация через общий MachineResourceChanges: изменение предоставления — обе категории; смена активного режима при неизменной экспозиции — только neighbor change. Точный контракт — [Machine Core](../core/machine-lifecycle.md#machineresourcechanges). Сохранять независимость FE/Fluid. Не добавлять Fluid-сети/автовыход заранее.
+Целевой внешний доступ: DISABLED скрывает новую выдачу, но не отзывает физически действительную удерживаемую ссылку; живая policy блокирует передачу, чтения сохраняются при физическом допуске. Перенос, замена и закрытие окончательно отзывают binding; временная недоступность может восстановиться; INPUT↔SERVICE не инвалидирует при неизменном предоставлении. Это целевое изменение существующего способа предоставления и требует регрессии. Публикация через общий MachineResourceChanges: изменение предоставления — обе категории; смена активного режима при неизменной экспозиции — только neighbor change. Точный контракт — [Machine Core](../core/machine-lifecycle.md#machineresourcechanges). Сохранять независимость FE/Fluid. Не добавлять Fluid-сети/автовыход заранее.
 
 NBT: сохранить fluid_ports и fluid_storage.stacks; режимы привести к строгому восстановлению (defaults, повреждение/запрет → DISABLED). Контракт содержимого stacks реализован выше; участник сериализует режимы, а выбор ключа и обработка внешней секции хранилища остаются за владельцем. Точный контракт сохранения режимов, интеграции и регрессий согласуется отдельно.
 
