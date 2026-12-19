@@ -13,7 +13,7 @@
 ## Канонические источники
 
 - [Fluid-система и runtime](../../architecture/machines/resources/fluid-system.md#fluidruntimeparticipant).
-- [Фактическое покрытие и ограничения](../../architecture/machines/test-matrix.md#фактическое-покрытие-fluid--f5-2026-12-18).
+- [Фактическое покрытие и ограничения](../../architecture/machines/test-matrix.md#фактическое-покрытие-жидкостной-подсистемы).
 - [Machine Core](../../architecture/machines/core/machine-lifecycle.md), [публикация ресурсных изменений](../../architecture/machines/core/machine-lifecycle.md#machineresourcechanges).
 - [План внедрения](../../architecture/machines/implementation-plan.md), [открытые вопросы](../../architecture/machines/open-questions.md#fluid-runtime-и-серверная-миграция-lava), [матрица](../../architecture/machines/test-matrix.md).
 - [Lava Generator Mk I](../../architecture/machines/generators/lava-generator-mk1.md), [генераторная база](../../architecture/machines/generators/generator-system.md).
