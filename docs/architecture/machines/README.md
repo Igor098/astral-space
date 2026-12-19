@@ -92,7 +92,7 @@
 | [resources/item/item-system.md](resources/item/item-system.md) | Предметные слоты, маршруты, загрузка, сервисное извлечение, топливо и целевая архитектура |
 | [resources/item/item-port-system.md](resources/item/item-port-system.md) | Точные контракты: ID, режимы, правила, policy, конфигурация и фабрика |
 | [resources/item/item-storage-system.md](resources/item/item-storage-system.md) | Технические контракты ItemSlotId, ItemSlotRole, ItemSlotDefinition и MachineItemStorage |
-| [resources/fluid-system.md](resources/fluid-system.md) | Баки, роли, реализованные Fluid-хранилища/маршруты/handlers и целевой runtime |
+| [resources/fluid-system.md](resources/fluid-system.md) | Баки, роли, хранилище, маршруты, физические обработчики, самостоятельный runtime и NBT |
 | [resources/gas-system.md](resources/gas-system.md) | Самостоятельная газовая подсистема, целевые правила и границы |
 | [processing/recipes-and-processing.md](processing/recipes-and-processing.md) | Рецепты, атомарные операции, состояния и камеры |
 | [processing/automation-and-scheduling.md](processing/automation-and-scheduling.md) | АвтоВход/АвтоВыход, Round Robin, бюджеты и резервирование |
