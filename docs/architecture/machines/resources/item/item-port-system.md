@@ -7,23 +7,23 @@
 
 ## Назначение и границы
 
-Каноническая техническая спецификация [предметной подсистемы](item-system.md#целевая-архитектура-предметной-подсистемы). Сигнатуры описывают действующий API; целевые [общие компоненты портов](../../core/resource-port-system.md) сохраняют предметную семантику. Порядок жизненного цикла — [machine-lifecycle.md](../../core/machine-lifecycle.md), хранилище — [item-storage-system.md](item-storage-system.md).
+Каноническая техническая спецификация [предметной подсистемы](item-system.md#целевая-архитектура-предметной-подсистемы). Сигнатуры описывают действующий API; базовые [общие контракты портов](../../core/resource-port-system.md) уже используются, остальные общие компоненты остаются целевыми; предметная семантика сохраняется. Порядок жизненного цикла — [machine-lifecycle.md](../../core/machine-lifecycle.md), хранилище — [item-storage-system.md](item-storage-system.md).
 
 <a id="a41-itemportid-и-itemportmode"></a>
 
 ## ItemPortId и ItemPortMode
 
 ```java
-public record ItemPortId(String value) {}
+public record ItemPortId(String value) implements PortId<ItemPortMode> {}
 
-public enum ItemPortMode {
+public enum ItemPortMode implements PortMode {
     INPUT, OUTPUT, DISABLED, SERVICE;
     public boolean allowsInsert();
     public boolean allowsExtract();
 }
 ```
 
-Контракт ID: null → NPE; isBlank или неравенство strip → IAE. Не нормализовать: регистр и внутренние пробелы сохраняются; равенство/hashCode по строке внутри собственного типа. Уникальность — ответственность rules/routing/topology; не мировая позиция, грань или режим. `machine_name.port_name` — соглашение, не валидация. Типы идентификаторов и секции NBT разных ресурсов независимы.
+Контракт ID (валидация через `PortIdValidator.validate`): null → NPE; isBlank или неравенство strip → IAE. Не нормализовать: регистр и внутренние пробелы сохраняются; равенство/hashCode по строке внутри собственного типа. Уникальность — ответственность rules/routing/topology; не мировая позиция, грань или режим. `machine_name.port_name` — соглашение, не валидация. Типы идентификаторов и секции NBT разных ресурсов независимы.
 
 | Режим | allowsInsert | allowsExtract | Маршрут |
 |---|---|---|---|
