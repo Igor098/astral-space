@@ -24,7 +24,7 @@
 | Item | Хранилище, правила, политики, маршруты, обработчики, топология, runtime и NBT реализованы; композиция с FE проверена на тестовой BE | [resources/item/item-system.md](resources/item/item-system.md), [resources/item/item-port-system.md](resources/item/item-port-system.md), [resources/item/item-storage-system.md](resources/item/item-storage-system.md) |
 | Gas, Consumer/Storage, производство, многокамерность, мультиблоки, транспорт | Согласованные принципы; конкретная общая реализация предстоит либо частична | [содержание](#содержание), [план](implementation-plan.md) |
 
-Актуальная регрессия: 265/265 GameTests; test и javadoc пройдены. [Фактическое покрытие](test-matrix.md#фактическое-покрытие-жидкостной-подсистемы) отделено от проектных требований. Следующее направление — [серверная миграция Lava](implementation-plan.md#следующее-направление--fluid-runtime-и-lava); нерешённые контракты — [open-questions.md](open-questions.md).
+Актуальная регрессия: 265/265 GameTests; test и javadoc пройдены. [Фактическое покрытие](test-matrix.md#фактическое-покрытие-fluid-системы) отделено от проектных требований. Следующее направление — [серверная миграция Lava](implementation-plan.md#следующее-направление--fluid-runtime-и-lava); нерешённые контракты — [open-questions.md](open-questions.md).
 
 ## Правила ведения документации
 

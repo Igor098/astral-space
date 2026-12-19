@@ -12,7 +12,7 @@
 | F.4 | Физические точки, двусторонняя топология, динамическая проверка endpoint | 58 |
 | F.5 | Самостоятельный FluidRuntimeParticipant: сборка, lifecycle, bindings/snapshot, публикация, обе NBT-секции | 60 |
 
-Контракт: [FluidRuntimeParticipant](../../architecture/machines/resources/fluid-system.md#fluidruntimeparticipant). Прирост unit-тестов — 229 методов по исходникам. Добавлены 12 обязательных GameTests композиции FE/Item/Fluid (253 → 265); владелец подтвердил **265/265, 3.348 s**. [Итоговый production-коммит](https://github.com/Igor098/astral-space/commit/e17276933493f48ed8660134ebf8cbec84e22b5b); [CI](https://github.com/Igor098/astral-space/actions/runs/50319252082); [матрица](../../architecture/machines/test-matrix.md#фактическое-покрытие-жидкостной-подсистемы).
+Контракт: [FluidRuntimeParticipant](../../architecture/machines/resources/fluid-system.md#fluidruntimeparticipant). Прирост unit-тестов — 229 методов по исходникам. Добавлены 12 обязательных GameTests композиции FE/Item/Fluid (253 → 265); владелец подтвердил **265/265, 3.348 s**. [Итоговый production-коммит](https://github.com/Igor098/astral-space/commit/e17276933493f48ed8660134ebf8cbec84e22b5b); [CI](https://github.com/Igor098/astral-space/actions/runs/50319252082); [матрица](../../architecture/machines/test-matrix.md#фактическое-покрытие-fluid-системы).
 
 ## Осталось до завершения поставки
 
