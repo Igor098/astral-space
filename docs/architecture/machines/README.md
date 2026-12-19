@@ -1,6 +1,6 @@
 # Astral Space — архитектура машин и ресурсных систем
 
-> **Статус:** Machine Core, централизованная публикация ресурсных изменений, самостоятельные Energy, Item и Fluid-контуры, общая генераторная база и общая динамическая модель реализованы. Coal Generator Mk I интегрирован. Серверная регрессия — 265/265 GameTests; unit-тесты и Javadoc пройдены. Согласовано выделение общих компонентов ресурсных портов до серверной миграции Lava. Матрица содержит 967 ID требований; фактическое покрытие и ограничения фиксируются отдельно.
+> **Статус:** Machine Core, централизованная публикация ресурсных изменений, самостоятельные Energy, Item и Fluid-контуры, общая генераторная база и общая динамическая модель реализованы. Coal Generator Mk I интегрирован. Серверная регрессия — 265/265 GameTests; unit-тесты и Javadoc пройдены. Согласовано выделение общих компонентов ресурсных портов до серверной миграции Lava. Матрица содержит 975 ID требований; фактическое покрытие и ограничения фиксируются отдельно.
 > **Базовая платформа:** Minecraft 1.21.11 / NeoForge 21.11.45 / Java 21.  
 > **Первоначальная фиксация:** 2026-11-01. Актуализация: 2026-12-19.  
 > **Язык:** русский.
@@ -81,6 +81,7 @@
 |---|---|
 | [core/machine-architecture.md](core/machine-architecture.md) | Общая композиция, функциональные роли, целевая иерархия |
 | [core/machine-lifecycle.md](core/machine-lifecycle.md) | Целевые API общей BE и участников runtime, регистрация, открытие, закрытие, исключения, ориентация и инвалидация |
+| [core/resource-port-system.md](core/resource-port-system.md) | Целевые контракты общих типизированных компонентов ресурсных портов |
 | [connections/resource-connections.md](connections/resource-connections.md) | Общие грани, логические каналы, маршруты, доступ и SERVICE |
 | [resources/energy/energy-system.md](resources/energy/energy-system.md) | Обзор FE, общая FE-база, INPUT, диспетчер, целевые Consumer/Storage |
 | [resources/energy/energy-port-system.md](resources/energy/energy-port-system.md) | FE-идентичность, правила, политики, конфигурация, топология, физическая привязка и инвалидация |
@@ -189,6 +190,7 @@ docs/architecture/machines/
 ├── core/
 │   ├── machine-architecture.md
 │   ├── machine-lifecycle.md
+│   ├── resource-port-system.md
 │   ├── multiblock-system.md
 │   ├── redstone-system.md
 │   ├── persistence-and-networking.md

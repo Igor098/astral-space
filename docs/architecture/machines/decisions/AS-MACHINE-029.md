@@ -4,7 +4,7 @@
 **Область:** общая BlockEntity машин, жизненный цикл ресурсных контуров, ориентация и координация инвалидации capability.  
 **Последнее согласование:** 2026-12-19.  
 **Уточняет:** [023](AS-MACHINE-023.md), [024](AS-MACHINE-024.md) в части владельца lifecycle и FE-портов; сохраняет решения [025](AS-MACHINE-025.md), [026](AS-MACHINE-026.md), [027](AS-MACHINE-027.md), [028](AS-MACHINE-028.md).  
-**Тематические описания:** [архитектура машин](../core/machine-architecture.md#целевая-иерархия), [технический контракт общего lifecycle](../core/machine-lifecycle.md).  
+**Тематические описания:** [архитектура машин](../core/machine-architecture.md#целевая-иерархия), [технический контракт общего lifecycle](../core/machine-lifecycle.md), [общая инфраструктура ресурсных портов](../core/resource-port-system.md).  
 **Происхождение:** [сохранённое решение PR #8, 9cd0bcf](https://github.com/Igor098/astral-space/blob/9cd0bcfc6568d950b60d207339ebf0f98db9c665/docs/architecture/machines/decisions/AS-MACHINE-029.md).
 
 ## Контекст
