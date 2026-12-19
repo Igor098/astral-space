@@ -7,7 +7,7 @@
 
 ## Назначение и границы
 
-Каноническая техническая спецификация [предметной подсистемы](item-system.md#целевая-архитектура-предметной-подсистемы). Сигнатуры описывают API, порядок жизненного цикла — [machine-lifecycle.md](../../core/machine-lifecycle.md), хранилище — [item-storage-system.md](item-storage-system.md).
+Каноническая техническая спецификация [предметной подсистемы](item-system.md#целевая-архитектура-предметной-подсистемы). Сигнатуры описывают действующий API; целевые [общие компоненты портов](../../core/resource-port-system.md) сохраняют предметную семантику. Порядок жизненного цикла — [machine-lifecycle.md](../../core/machine-lifecycle.md), хранилище — [item-storage-system.md](item-storage-system.md).
 
 <a id="a41-itemportid-и-itemportmode"></a>
 
@@ -81,7 +81,7 @@ public interface ItemPortPolicy {
 - getMode не зависит от доступности; неизвестный ID → DISABLED; isAvailable/canChangeMode → false. Null всех обязательных аргументов NPE.
 - isAvailable независимо от режима (DISABLED может быть физически доступен). canChangeMode независимо от доступности: FIXED всегда false, CONFIGURABLE membership, включая текущий режим.
 - Default-методы после проверки ID используют `isAvailable && getMode().allowsInsert/allowsExtract` с коротким замыканием. Политика не мутирует настройки, не передаёт ресурсы, не выбирает маршрут, не владеет миром/runtime/инвалидацией. Проверять динамически при каждой операции, не кешировать разрешения.
-- Нет hasPort/allowsService/универсального ResourcePortPolicy. Предикат доступности использует подготовленность Item-runtime, не исключительно OPEN; внешний endpoint проверяет полный допуск по [общему lifecycle](../../core/machine-lifecycle.md). Предикат определён в [сборке владельца](#сборка-владельца-и-item-runtime).
+- Нет hasPort/allowsService; политика принадлежит отдельному ресурсному контуру и не объединяет его состояние с другими контурами. Предикат доступности использует подготовленность Item-runtime, не исключительно OPEN; внешний endpoint проверяет полный допуск по [общему lifecycle](../../core/machine-lifecycle.md). Предикат определён в [сборке владельца](#сборка-владельца-и-item-runtime).
 
 <a id="a44-itemportconfiguration"></a>
 
