@@ -23,14 +23,16 @@ import ru.greatdragonx.astralspace.common.item.storage.ItemSlotRole;
 import ru.greatdragonx.astralspace.common.item.storage.MachineItemStorage;
 import ru.greatdragonx.astralspace.common.machine.lifecycle.MachineResourceChanges;
 import ru.greatdragonx.astralspace.common.machine.lifecycle.MachineRuntimeContext;
+import ru.greatdragonx.astralspace.common.machine.port.PortRule;
+import ru.greatdragonx.astralspace.common.machine.port.PortRules;
 
 import java.util.*;
 
 import static net.minecraft.core.Direction.*;
 import static org.junit.jupiter.api.Assertions.*;
 import static ru.greatdragonx.astralspace.common.item.port.ItemPortMode.*;
-import static ru.greatdragonx.astralspace.common.item.port.ItemPortRules.ConfigurationType.CONFIGURABLE;
-import static ru.greatdragonx.astralspace.common.item.port.ItemPortRules.ConfigurationType.FIXED;
+import static ru.greatdragonx.astralspace.common.machine.port.PortRules.ConfigurationType.CONFIGURABLE;
+import static ru.greatdragonx.astralspace.common.machine.port.PortRules.ConfigurationType.FIXED;
 
 class ItemRuntimeParticipantPersistenceTest {
     private static final String STORAGE_KEY = "item_storage";
@@ -45,11 +47,11 @@ class ItemRuntimeParticipantPersistenceTest {
     private static final ItemSlotId RESULT = new ItemSlotId("result");
     private static final BlockPos ORIGIN = new BlockPos(100, 64, 200);
     private static final BlockPos BACK_POS = new BlockPos(100, 64, 201);
-    private static final ItemPortRules RULES = new ItemPortRules(
+    private static final PortRules<ItemPortId, ItemPortMode> RULES = new PortRules<>(
         CONFIGURABLE, List.of(
-        new ItemPortRule(BACK, INPUT, Set.of(INPUT, SERVICE, DISABLED)),
-        new ItemPortRule(TOP, INPUT, Set.of(INPUT, DISABLED)),
-        new ItemPortRule(BOTTOM, OUTPUT, Set.of(OUTPUT, DISABLED))
+        new PortRule<>(BACK, INPUT, Set.of(INPUT, SERVICE, DISABLED)),
+        new PortRule<>(TOP, INPUT, Set.of(INPUT, DISABLED)),
+        new PortRule<>(BOTTOM, OUTPUT, Set.of(OUTPUT, DISABLED))
     )
     );
     private static final ItemPortTopology TOPOLOGY = new ItemPortTopology(List.of(
@@ -247,9 +249,9 @@ class ItemRuntimeParticipantPersistenceTest {
     // INBT-09
     @Test
     void shouldSaveFixedStorageAndIgnoreStoredPortModes() {
-        ItemPortRules fixed = new ItemPortRules(
+        PortRules<ItemPortId, ItemPortMode> fixed = new PortRules<>(
             FIXED,
-            List.of(new ItemPortRule(BACK, INPUT, Set.of(INPUT)))
+            List.of(new PortRule<>(BACK, INPUT, Set.of(INPUT)))
         );
         ItemPortTopology topology = new ItemPortTopology(List.of(new ItemPortPoint(
             BACK,
@@ -282,8 +284,8 @@ class ItemRuntimeParticipantPersistenceTest {
     // INBT-09
     @Test
     void shouldPersistStorageWithoutAnyDeclaredPorts() {
-        for (var type : ItemPortRules.ConfigurationType.values()) {
-            ItemPortRules rules = new ItemPortRules(type, List.of());
+        for (var type : PortRules.ConfigurationType.values()) {
+            PortRules<ItemPortId, ItemPortMode> rules = new PortRules<ItemPortId, ItemPortMode>(type, List.of());
             ItemPortTopology topology = new ItemPortTopology(List.of());
             Fixture f = new Fixture(rules, topology, Map.of());
             f.storage().set(0, namedCoal(), 7);
@@ -536,7 +538,7 @@ class ItemRuntimeParticipantPersistenceTest {
         }
 
         Fixture(
-            ItemPortRules rules,
+            PortRules<ItemPortId, ItemPortMode> rules,
             ItemPortTopology topology,
             Map<ItemPortId, ItemPortRoute> routes
         )

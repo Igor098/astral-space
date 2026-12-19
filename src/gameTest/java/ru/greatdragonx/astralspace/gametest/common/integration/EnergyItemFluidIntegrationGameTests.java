@@ -65,6 +65,8 @@ import ru.greatdragonx.astralspace.common.machine.WorldPortPoint;
 import ru.greatdragonx.astralspace.common.machine.lifecycle.MachineRuntimeState;
 import ru.greatdragonx.astralspace.gametest.AstralSpaceGameTestMod;
 import ru.greatdragonx.astralspace.gametest.support.world.GameTestNeighborObserverBlock;
+import ru.greatdragonx.astralspace.common.machine.port.PortRule;
+import ru.greatdragonx.astralspace.common.machine.port.PortRules;
 
 import java.lang.ref.Reference;
 import java.util.*;
@@ -100,14 +102,14 @@ public final class EnergyItemFluidIntegrationGameTests {
     private static final ItemSlotId FUEL = new ItemSlotId("fuel");
     private static final ItemSlotId RESULT = new ItemSlotId("result");
     private static final ItemSlotId UNUSED = new ItemSlotId("unused");
-    private static final EnergyPortRules ENERGY_RULES = new EnergyPortRules(
-        EnergyPortRules.ConfigurationType.CONFIGURABLE, List.of(
-        new EnergyPortRule(
+    private static final PortRules<EnergyPortId, EnergyPortMode> ENERGY_RULES = new PortRules<>(
+        PortRules.ConfigurationType.CONFIGURABLE, List.of(
+        new PortRule<>(
             FE_FRONT,
             EnergyPortMode.INPUT,
             Set.of(EnergyPortMode.INPUT, EnergyPortMode.OUTPUT, EnergyPortMode.DISABLED)
         ),
-        new EnergyPortRule(
+        new PortRule<>(
             FE_TOP,
             EnergyPortMode.INPUT,
             Set.of(EnergyPortMode.INPUT, EnergyPortMode.DISABLED)
@@ -119,19 +121,19 @@ public final class EnergyItemFluidIntegrationGameTests {
             new EnergyPortPoint(FE_FRONT, BlockPos.ZERO, NORTH),
             new EnergyPortPoint(FE_TOP, BlockPos.ZERO, UP)
         ));
-    private static final ItemPortRules ITEM_RULES = new ItemPortRules(
-        ItemPortRules.ConfigurationType.CONFIGURABLE, List.of(
-        new ItemPortRule(
+    private static final PortRules<ItemPortId, ItemPortMode> ITEM_RULES = new PortRules<>(
+        PortRules.ConfigurationType.CONFIGURABLE, List.of(
+        new PortRule<>(
             ITEM_FRONT,
             ItemPortMode.INPUT,
             Set.of(ItemPortMode.INPUT, ItemPortMode.SERVICE, ItemPortMode.DISABLED)
         ),
-        new ItemPortRule(
+        new PortRule<>(
             ITEM_TOP,
             ItemPortMode.INPUT,
             Set.of(ItemPortMode.INPUT, ItemPortMode.DISABLED)
         ),
-        new ItemPortRule(
+        new PortRule<>(
             ITEM_BACK,
             ItemPortMode.OUTPUT,
             Set.of(ItemPortMode.OUTPUT, ItemPortMode.DISABLED)
@@ -152,24 +154,24 @@ public final class EnergyItemFluidIntegrationGameTests {
         new ItemPortRoute(List.of(), List.of(RESULT), List.of())
     );
 
-    private static final FluidPortRules FLUID_RULES = new FluidPortRules(
-        FluidPortRules.ConfigurationType.CONFIGURABLE, List.of(
-        new FluidPortRule(
+    private static final PortRules<FluidPortId, FluidPortMode> FLUID_RULES = new PortRules<>(
+        PortRules.ConfigurationType.CONFIGURABLE, List.of(
+        new PortRule<>(
             FLUID_FRONT,
             FluidPortMode.INPUT,
             Set.of(FluidPortMode.INPUT, FluidPortMode.SERVICE, FluidPortMode.DISABLED)
         ),
-        new FluidPortRule(
+        new PortRule<>(
             FLUID_TOP,
             FluidPortMode.INPUT,
             Set.of(FluidPortMode.INPUT, FluidPortMode.DISABLED)
         ),
-        new FluidPortRule(
+        new PortRule<>(
             FLUID_BACK,
             FluidPortMode.OUTPUT,
             Set.of(FluidPortMode.OUTPUT, FluidPortMode.DISABLED)
         ),
-        new FluidPortRule(
+        new PortRule<>(
             FLUID_REMOTE,
             FluidPortMode.DISABLED,
             Set.of(FluidPortMode.INPUT, FluidPortMode.DISABLED)

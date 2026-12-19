@@ -4,6 +4,8 @@ import org.jspecify.annotations.NonNull;
 import ru.greatdragonx.astralspace.common.item.storage.ItemSlotDefinition;
 import ru.greatdragonx.astralspace.common.item.storage.ItemSlotId;
 import ru.greatdragonx.astralspace.common.item.storage.ItemSlotRole;
+import ru.greatdragonx.astralspace.common.machine.port.PortRule;
+import ru.greatdragonx.astralspace.common.machine.port.PortRules;
 
 import java.util.*;
 
@@ -90,7 +92,7 @@ public final class ItemPortRoutingValidator {
     public static void validate(
         @NonNull Map<ItemPortId, ItemPortRoute> routes,
         @NonNull List<ItemSlotDefinition> slotDefinitions,
-        @NonNull ItemPortRules rules
+        @NonNull PortRules<ItemPortId, ItemPortMode> rules
     )
     {
         Objects.requireNonNull(routes, "routes cannot be null");
@@ -119,7 +121,7 @@ public final class ItemPortRoutingValidator {
                 "Item port rules and routing must contain the same port IDs");
         }
 
-        for (ItemPortRule rule : rules.rules()) {
+        for (PortRule<ItemPortId, ItemPortMode> rule : rules.rules()) {
             ItemPortId portId = rule.portId();
             ItemPortRoute route = routes.get(portId);
 
@@ -222,7 +224,7 @@ public final class ItemPortRoutingValidator {
      *                                  режима или непуст для запрещённого
      */
     private static void validateModeRoute(
-        @NonNull ItemPortRule rule,
+        @NonNull PortRule<ItemPortId, ItemPortMode> rule,
         @NonNull ItemPortMode mode,
         @NonNull List<ItemSlotId> slotIds
     )

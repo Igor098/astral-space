@@ -13,6 +13,8 @@ import ru.greatdragonx.astralspace.common.item.storage.ItemSlotDefinition;
 import ru.greatdragonx.astralspace.common.item.storage.ItemSlotId;
 import ru.greatdragonx.astralspace.common.item.storage.ItemSlotRole;
 import ru.greatdragonx.astralspace.common.item.storage.MachineItemStorage;
+import ru.greatdragonx.astralspace.common.machine.port.PortRule;
+import ru.greatdragonx.astralspace.common.machine.port.PortRules;
 
 import java.util.*;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -83,10 +85,10 @@ class ItemPortHandlerTest {
         ItemPortMode defaultMode
     )
     {
-        ItemPortRules rules = new ItemPortRules(
-            modes.size() == 1 ? ItemPortRules.ConfigurationType.FIXED :
-                ItemPortRules.ConfigurationType.CONFIGURABLE,
-            List.of(new ItemPortRule(LEFT, defaultMode, modes))
+        PortRules<ItemPortId, ItemPortMode> rules = new PortRules<>(
+            modes.size() == 1 ? PortRules.ConfigurationType.FIXED :
+                PortRules.ConfigurationType.CONFIGURABLE,
+            List.of(new PortRule<>(LEFT, defaultMode, modes))
         );
         return new ItemPortRouting(Map.of(LEFT, route), definitions, rules);
     }
@@ -909,17 +911,17 @@ class ItemPortHandlerTest {
         Set<ItemPortMode> modes = Set.of(INPUT, SERVICE, DISABLED);
         ItemPortRoute route = new ItemPortRoute(List.of(fuel), List.of(), List.of(fuel));
         Map<ItemPortId, ItemPortRoute> routes = new HashMap<>();
-        List<ItemPortRule> portRules = new ArrayList<>();
+        List<PortRule<ItemPortId, ItemPortMode>> portRules = new ArrayList<>();
         Map<ItemPortId, ItemPortMode> currentModes = new HashMap<>();
         for (String side : List.of("back", "left", "right", "top", "bottom")) {
             ItemPortId id = new ItemPortId("coal_generator." + side);
             ItemPortMode mode = side.equals("top") ? INPUT : DISABLED;
             routes.put(id, route);
-            portRules.add(new ItemPortRule(id, mode, modes));
+            portRules.add(new PortRule<>(id, mode, modes));
             currentModes.put(id, mode);
         }
-        ItemPortRules rules = new ItemPortRules(
-            ItemPortRules.ConfigurationType.CONFIGURABLE,
+        PortRules<ItemPortId, ItemPortMode> rules = new PortRules<>(
+            PortRules.ConfigurationType.CONFIGURABLE,
             portRules
         );
         ItemPortRouting routing = new ItemPortRouting(routes, definitions, rules);

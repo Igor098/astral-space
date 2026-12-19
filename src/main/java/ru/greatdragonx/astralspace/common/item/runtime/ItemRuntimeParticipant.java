@@ -21,6 +21,7 @@ import ru.greatdragonx.astralspace.common.machine.WorldPortPoint;
 import ru.greatdragonx.astralspace.common.machine.lifecycle.MachineResourceChanges;
 import ru.greatdragonx.astralspace.common.machine.lifecycle.MachineRuntimeContext;
 import ru.greatdragonx.astralspace.common.machine.lifecycle.MachineRuntimeParticipant;
+import ru.greatdragonx.astralspace.common.machine.port.PortRules;
 
 import java.util.*;
 import java.util.function.BiPredicate;
@@ -78,7 +79,7 @@ public final class ItemRuntimeParticipant implements MachineRuntimeParticipant {
     private final MachineRuntimeContext context;
 
     private final MachineItemStorage storage;
-    private final ItemPortRules portRules;
+    private final PortRules<ItemPortId, ItemPortMode> portRules;
     private final ItemPortTopology portTopology;
     private final ItemPortRouting portRouting;
     private final ItemPortPolicy portPolicy;
@@ -218,7 +219,7 @@ public final class ItemRuntimeParticipant implements MachineRuntimeParticipant {
     public ItemRuntimeParticipant(
         @NonNull MachineRuntimeContext context,
         @NonNull List<ItemSlotDefinition> slotDefinitions,
-        @NonNull ItemPortRules portRules,
+        @NonNull PortRules<ItemPortId, ItemPortMode> portRules,
         @NonNull ItemPortTopology portTopology,
         @NonNull Map<ItemPortId, ItemPortRoute> routes,
         @NonNull BooleanSupplier structureReady,
@@ -1649,7 +1650,7 @@ public final class ItemRuntimeParticipant implements MachineRuntimeParticipant {
      *                                  не совпадают
      */
     private static void validatePortIds(
-        @NonNull ItemPortRules portRules,
+        @NonNull PortRules<ItemPortId, ItemPortMode> portRules,
         @NonNull ItemPortTopology portTopology
     )
     {
@@ -1683,10 +1684,10 @@ public final class ItemRuntimeParticipant implements MachineRuntimeParticipant {
      *                                  режим DISABLED
      */
     private static void validateAllowedPortModes(
-        @NonNull ItemPortRules portRules
+        @NonNull PortRules<ItemPortId, ItemPortMode> portRules
     )
     {
-        if (portRules.configurationType() == ItemPortRules.ConfigurationType.FIXED) {
+        if (portRules.configurationType() == PortRules.ConfigurationType.FIXED) {
             return;
         }
 

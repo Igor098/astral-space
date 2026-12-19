@@ -18,6 +18,7 @@ import ru.greatdragonx.astralspace.common.machine.WorldPortPoint;
 import ru.greatdragonx.astralspace.common.machine.lifecycle.MachineResourceChanges;
 import ru.greatdragonx.astralspace.common.machine.lifecycle.MachineRuntimeContext;
 import ru.greatdragonx.astralspace.common.machine.lifecycle.MachineRuntimeParticipant;
+import ru.greatdragonx.astralspace.common.machine.port.PortRules;
 import ru.greatdragonx.astralspace.common.serialization.StrictNbtReader;
 
 import java.util.*;
@@ -75,7 +76,7 @@ public final class EnergyRuntimeParticipant implements MachineRuntimeParticipant
     private final MachineRuntimeContext context;
 
     private final EnergyComponent energy;
-    private final EnergyPortRules portRules;
+    private final PortRules<EnergyPortId, EnergyPortMode> portRules;
     private final EnergyPortTopology portTopology;
     private final EnergyPortPolicy portPolicy;
     private final @Nullable EnergyPortConfiguration portConfiguration;
@@ -199,7 +200,7 @@ public final class EnergyRuntimeParticipant implements MachineRuntimeParticipant
     public EnergyRuntimeParticipant(
         @NonNull MachineRuntimeContext context,
         long capacity,
-        @NonNull EnergyPortRules portRules,
+        @NonNull PortRules<EnergyPortId, EnergyPortMode> portRules,
         @NonNull EnergyPortTopology portTopology,
         @NonNull BooleanSupplier structureReady,
         @NonNull Predicate<EnergyPortPoint> portPhysicallyAvailable,
@@ -415,7 +416,7 @@ public final class EnergyRuntimeParticipant implements MachineRuntimeParticipant
      *
      * @return правила энергетических портов
      */
-    public @NonNull EnergyPortRules getPortRules() {
+    public @NonNull PortRules<EnergyPortId, EnergyPortMode> getPortRules() {
         return this.portRules;
     }
 
@@ -1583,7 +1584,7 @@ public final class EnergyRuntimeParticipant implements MachineRuntimeParticipant
      *                                  не совпадают
      */
     private static void validatePortIds(
-        @NonNull EnergyPortRules portRules,
+        @NonNull PortRules<EnergyPortId, EnergyPortMode> portRules,
         @NonNull EnergyPortTopology portTopology
     )
     {
@@ -1617,10 +1618,10 @@ public final class EnergyRuntimeParticipant implements MachineRuntimeParticipant
      *                                  режим DISABLED
      */
     private static void validateAllowedPortModes(
-        @NonNull EnergyPortRules portRules
+        @NonNull PortRules<EnergyPortId, EnergyPortMode> portRules
     )
     {
-        if (portRules.configurationType() == EnergyPortRules.ConfigurationType.FIXED) {
+        if (portRules.configurationType() == PortRules.ConfigurationType.FIXED) {
             return;
         }
 

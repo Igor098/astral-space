@@ -1,8 +1,8 @@
 # Astral Space — архитектура машин и ресурсных систем
 
-> **Статус:** Machine Core, централизованная публикация ресурсных изменений, самостоятельные Energy, Item и Fluid-контуры, общая генераторная база и общая динамическая модель реализованы. Coal Generator Mk I интегрирован. Серверная регрессия — 265/265 GameTests; unit-тесты и Javadoc пройдены. Серверная миграция Lava остаётся следующей задачей. Матрица содержит 967 ID требований; фактическое покрытие и ограничения фиксируются отдельно.
+> **Статус:** Machine Core, централизованная публикация ресурсных изменений, самостоятельные Energy, Item и Fluid-контуры, общая генераторная база и общая динамическая модель реализованы. Coal Generator Mk I интегрирован. Серверная регрессия — 265/265 GameTests; unit-тесты и Javadoc пройдены. Согласовано выделение общих компонентов ресурсных портов до серверной миграции Lava. Матрица содержит 995 ID требований; фактическое покрытие и ограничения фиксируются отдельно.
 > **Базовая платформа:** Minecraft 1.21.11 / NeoForge 21.11.45 / Java 21.  
-> **Первоначальная фиксация:** 2026-11-01. Актуализация: 2026-12-05.  
+> **Первоначальная фиксация:** 2026-11-01. Актуализация: 2026-12-19.  
 > **Язык:** русский.
 
 ## Назначение
@@ -24,7 +24,7 @@
 | Item | Хранилище, правила, политики, маршруты, обработчики, топология, runtime и NBT реализованы; композиция с FE проверена на тестовой BE | [resources/item/item-system.md](resources/item/item-system.md), [resources/item/item-port-system.md](resources/item/item-port-system.md), [resources/item/item-storage-system.md](resources/item/item-storage-system.md) |
 | Gas, Consumer/Storage, производство, многокамерность, мультиблоки, транспорт | Согласованные принципы; конкретная общая реализация предстоит либо частична | [содержание](#содержание), [план](implementation-plan.md) |
 
-Актуальная регрессия: 265/265 GameTests; test и javadoc пройдены. [Фактическое покрытие](test-matrix.md#фактическое-покрытие-fluid-системы) отделено от проектных требований. Следующее направление — [серверная миграция Lava](implementation-plan.md#следующее-направление--fluid-runtime-и-lava); нерешённые контракты — [open-questions.md](open-questions.md).
+Актуальная регрессия: 265/265 GameTests; test и javadoc пройдены. [Фактическое покрытие](test-matrix.md#фактическое-покрытие-fluid-системы) отделено от проектных требований. Текущее направление — [общая инфраструктура ресурсных портов](implementation-plan.md#текущее-направление--общая-инфраструктура-ресурсных-портов); затем [серверная миграция Lava](implementation-plan.md#следующее-направление--lava); нерешённые контракты — [open-questions.md](open-questions.md).
 
 ## Правила ведения документации
 
@@ -81,6 +81,7 @@
 |---|---|
 | [core/machine-architecture.md](core/machine-architecture.md) | Общая композиция, функциональные роли, целевая иерархия |
 | [core/machine-lifecycle.md](core/machine-lifecycle.md) | Целевые API общей BE и участников runtime, регистрация, открытие, закрытие, исключения, ориентация и инвалидация |
+| [core/resource-port-system.md](core/resource-port-system.md) | Целевые контракты общих типизированных компонентов ресурсных портов |
 | [connections/resource-connections.md](connections/resource-connections.md) | Общие грани, логические каналы, маршруты, доступ и SERVICE |
 | [resources/energy/energy-system.md](resources/energy/energy-system.md) | Обзор FE, общая FE-база, INPUT, диспетчер, целевые Consumer/Storage |
 | [resources/energy/energy-port-system.md](resources/energy/energy-port-system.md) | FE-идентичность, правила, политики, конфигурация, топология, физическая привязка и инвалидация |
@@ -146,7 +147,7 @@
 | [AS-MACHINE-026](decisions/AS-MACHINE-026.md) | Мультиблочные хэтчи, `assemblyId`, lifecycle и инвалидация | **Утверждено**; [целевая спецификация](core/multiblock-system.md), реализация впереди |
 | [AS-MACHINE-027](decisions/AS-MACHINE-027.md) | FE Consumer и Energy Storage: входящий/исходящий контуры и один буфер | **Утверждено**; [целевые схемы](resources/energy/energy-system.md#fe-потребители-и-энергохранилища), API будущих баз открыты |
 | [AS-MACHINE-028](decisions/AS-MACHINE-028.md) | Необязательное управление редстоуном через композицию | **Утверждено**; [реализованные контракты](core/redstone-system.md) |
-| [AS-MACHINE-029](decisions/AS-MACHINE-029.md) | Общий lifecycle и перераспределение ответственности FE-базы | **Утверждено; Machine Core/FE/Item и ресурсная публикация реализованы**; [иерархия](core/machine-architecture.md#целевая-иерархия) |
+| [AS-MACHINE-029](decisions/AS-MACHINE-029.md) | Общий lifecycle, ответственность ресурсных участников и общие компоненты портов | **Утверждено; Machine Core/FE/Item/Fluid и ресурсная публикация реализованы; выделение общих компонентов предстоит**; [иерархия](core/machine-architecture.md#целевая-иерархия) |
 | [AS-MACHINE-030](decisions/AS-MACHINE-030.md) | Самостоятельная Item-подсистема и внешние Item-порты | **Утверждено**; [предметная подсистема](resources/item/item-system.md) реализована |
 
 ### Статусы
@@ -189,6 +190,7 @@ docs/architecture/machines/
 ├── core/
 │   ├── machine-architecture.md
 │   ├── machine-lifecycle.md
+│   ├── resource-port-system.md
 │   ├── multiblock-system.md
 │   ├── redstone-system.md
 │   ├── persistence-and-networking.md

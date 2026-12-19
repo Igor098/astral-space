@@ -18,14 +18,16 @@ import ru.greatdragonx.astralspace.common.fluid.storage.FluidTankRole;
 import ru.greatdragonx.astralspace.common.machine.WorldPortPoint;
 import ru.greatdragonx.astralspace.common.machine.lifecycle.MachineResourceChanges;
 import ru.greatdragonx.astralspace.common.machine.lifecycle.MachineRuntimeContext;
+import ru.greatdragonx.astralspace.common.machine.port.PortRule;
+import ru.greatdragonx.astralspace.common.machine.port.PortRules;
 
 import java.util.*;
 
 import static net.minecraft.core.Direction.*;
 import static org.junit.jupiter.api.Assertions.*;
 import static ru.greatdragonx.astralspace.common.fluid.port.FluidPortMode.*;
-import static ru.greatdragonx.astralspace.common.fluid.port.FluidPortRules.ConfigurationType.CONFIGURABLE;
-import static ru.greatdragonx.astralspace.common.fluid.port.FluidPortRules.ConfigurationType.FIXED;
+import static ru.greatdragonx.astralspace.common.machine.port.PortRules.ConfigurationType.CONFIGURABLE;
+import static ru.greatdragonx.astralspace.common.machine.port.PortRules.ConfigurationType.FIXED;
 
 class FluidRuntimeParticipantTest {
     private static final FluidPortId BACK = new FluidPortId("test.back");
@@ -39,11 +41,11 @@ class FluidRuntimeParticipantTest {
     private static final BlockPos BACK_POS = new BlockPos(100, 64, 201);
     private static final BlockPos ROTATED_BACK_POS = new BlockPos(99, 64, 200);
     private static final Set<FluidPortMode> FUEL_MODES = Set.of(INPUT, SERVICE, DISABLED);
-    private static final FluidPortRules RULES = new FluidPortRules(
+    private static final PortRules<FluidPortId, FluidPortMode> RULES = new PortRules<>(
         CONFIGURABLE, List.of(
-        new FluidPortRule(BACK, INPUT, FUEL_MODES),
-        new FluidPortRule(TOP, INPUT, Set.of(INPUT, DISABLED)),
-        new FluidPortRule(BOTTOM, OUTPUT, Set.of(OUTPUT, DISABLED))
+        new PortRule<>(BACK, INPUT, FUEL_MODES),
+        new PortRule<>(TOP, INPUT, Set.of(INPUT, DISABLED)),
+        new PortRule<>(BOTTOM, OUTPUT, Set.of(OUTPUT, DISABLED))
     )
     );
     private static final FluidPortTopology TOPOLOGY = new FluidPortTopology(List.of(
@@ -217,11 +219,11 @@ class FluidRuntimeParticipantTest {
     @Test
     void shouldRequireDisabledModeForEveryConfigurablePort() {
         Fixture f = new Fixture();
-        var rules = new FluidPortRules(
+        var rules = new PortRules<>(
             CONFIGURABLE, List.of(
-            new FluidPortRule(BACK, INPUT, Set.of(INPUT, SERVICE)),
-            new FluidPortRule(TOP, INPUT, Set.of(INPUT, DISABLED)),
-            new FluidPortRule(BOTTOM, OUTPUT, Set.of(OUTPUT, DISABLED))
+            new PortRule<>(BACK, INPUT, Set.of(INPUT, SERVICE)),
+            new PortRule<>(TOP, INPUT, Set.of(INPUT, DISABLED)),
+            new PortRule<>(BOTTOM, OUTPUT, Set.of(OUTPUT, DISABLED))
         )
         );
         assertThrows(
@@ -286,7 +288,7 @@ class FluidRuntimeParticipantTest {
 
     @Test
     void shouldSupportFixedPortsWithoutModeChanges() {
-        var rules = new FluidPortRules(FIXED, List.of(new FluidPortRule(TOP, INPUT, Set.of(INPUT))));
+        var rules = new PortRules<>(FIXED, List.of(new PortRule<>(TOP, INPUT, Set.of(INPUT))));
         var topology = new FluidPortTopology(List.of(new FluidPortPoint(TOP, BlockPos.ZERO, UP)));
         Fixture f = new Fixture(rules, topology, Map.of(TOP, ROUTES.get(TOP)));
         f.open();
@@ -300,9 +302,9 @@ class FluidRuntimeParticipantTest {
 
     @Test
     void shouldSupportEmptyPortSetsWithNonemptyStorage() {
-        for (var type : FluidPortRules.ConfigurationType.values()) {
+        for (var type : PortRules.ConfigurationType.values()) {
             Fixture f = new Fixture(
-                new FluidPortRules(type, List.of()),
+                new PortRules<FluidPortId, FluidPortMode>(type, List.of()),
                 new FluidPortTopology(List.of()),
                 Map.of()
             );
@@ -1012,8 +1014,8 @@ class FluidRuntimeParticipantTest {
     void shouldKeepStableTankIndicesAcrossInputOutputAndServiceModes() {
         Fixture f = new Fixture();
         var buffer = new FluidTankId("buffer");
-        var rules = new FluidPortRules(CONFIGURABLE, List.of(
-            new FluidPortRule(BACK, DISABLED, Set.of(INPUT, OUTPUT, SERVICE, DISABLED))
+        var rules = new PortRules<>(CONFIGURABLE, List.of(
+            new PortRule<>(BACK, DISABLED, Set.of(INPUT, OUTPUT, SERVICE, DISABLED))
         ));
         var topology = new FluidPortTopology(List.of(
             new FluidPortPoint(BACK, new BlockPos(0, 0, 1), SOUTH)
@@ -1078,8 +1080,8 @@ class FluidRuntimeParticipantTest {
 
     @Test
     void shouldRevokeBindingWhenOnlyOutwardFaceChangesAtSamePosition() {
-        var rules = new FluidPortRules(
-            FIXED, List.of(new FluidPortRule(BACK, INPUT, Set.of(INPUT)))
+        var rules = new PortRules<>(
+            FIXED, List.of(new PortRule<>(BACK, INPUT, Set.of(INPUT)))
         );
         var topology = new FluidPortTopology(List.of(
             new FluidPortPoint(BACK, BlockPos.ZERO, SOUTH)
@@ -1203,7 +1205,7 @@ class FluidRuntimeParticipantTest {
         }
 
         Fixture(
-            FluidPortRules rules,
+            PortRules<FluidPortId, FluidPortMode> rules,
             FluidPortTopology topology,
             Map<FluidPortId, FluidPortRoute> routes
         )
@@ -1250,7 +1252,7 @@ class FluidRuntimeParticipantTest {
 
         FluidRuntimeParticipant create(
             List<FluidTankDefinition> definitions,
-            FluidPortRules rules,
+            PortRules<FluidPortId, FluidPortMode> rules,
             FluidPortTopology topology,
             Map<FluidPortId, FluidPortRoute> routes
         )

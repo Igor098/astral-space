@@ -2,6 +2,7 @@ package ru.greatdragonx.astralspace.common.item.port;
 
 import org.jspecify.annotations.NonNull;
 import ru.greatdragonx.astralspace.common.item.storage.ItemSlotDefinition;
+import ru.greatdragonx.astralspace.common.machine.port.PortRules;
 
 import java.util.List;
 import java.util.Map;
@@ -66,7 +67,7 @@ public final class ItemPortRouting {
     public ItemPortRouting(
         @NonNull Map<ItemPortId, ItemPortRoute> routes,
         @NonNull List<ItemSlotDefinition> slotDefinitions,
-        @NonNull ItemPortRules rules
+        @NonNull PortRules<ItemPortId, ItemPortMode> rules
     )
     {
         Objects.requireNonNull(routes, "routes cannot be null");

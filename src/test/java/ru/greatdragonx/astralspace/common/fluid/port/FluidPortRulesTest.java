@@ -1,13 +1,15 @@
 package ru.greatdragonx.astralspace.common.fluid.port;
 
 import org.junit.jupiter.api.Test;
+import ru.greatdragonx.astralspace.common.machine.port.PortRule;
+import ru.greatdragonx.astralspace.common.machine.port.PortRules;
 
 import java.util.*;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static ru.greatdragonx.astralspace.common.fluid.port.FluidPortMode.*;
-import static ru.greatdragonx.astralspace.common.fluid.port.FluidPortRules.ConfigurationType.CONFIGURABLE;
-import static ru.greatdragonx.astralspace.common.fluid.port.FluidPortRules.ConfigurationType.FIXED;
+import static ru.greatdragonx.astralspace.common.machine.port.PortRules.ConfigurationType.CONFIGURABLE;
+import static ru.greatdragonx.astralspace.common.machine.port.PortRules.ConfigurationType.FIXED;
 
 class FluidPortRulesTest {
     private static final FluidPortId BACK = new FluidPortId("test.back");
@@ -15,21 +17,21 @@ class FluidPortRulesTest {
     private static final FluidPortId RIGHT = new FluidPortId("test.right");
     private static final FluidPortId UNKNOWN = new FluidPortId("test.unknown");
 
-    private static FluidPortRule fixed(FluidPortId id, FluidPortMode mode) {
-        return new FluidPortRule(id, mode, Set.of(mode));
+    private static PortRule<FluidPortId, FluidPortMode> fixed(FluidPortId id, FluidPortMode mode) {
+        return new PortRule<>(id, mode, Set.of(mode));
     }
 
-    private static FluidPortRule configurable(
+    private static PortRule<FluidPortId, FluidPortMode> configurable(
         FluidPortId id,
         FluidPortMode defaultMode,
         FluidPortMode... modes
     )
     {
-        return new FluidPortRule(id, defaultMode, Set.of(modes));
+        return new PortRule<>(id, defaultMode, Set.of(modes));
     }
 
-    private static FluidPortRules configurableRules() {
-        return new FluidPortRules(
+    private static PortRules<FluidPortId, FluidPortMode> configurableRules() {
+        return new PortRules<>(
             CONFIGURABLE, List.of(
             configurable(RIGHT, DISABLED, OUTPUT, DISABLED),
             configurable(BACK, OUTPUT, OUTPUT, DISABLED),
@@ -40,8 +42,8 @@ class FluidPortRulesTest {
 
     @Test
     void shouldAcceptFixedPortWithOneAllowedMode() {
-        FluidPortRule rule = fixed(BACK, OUTPUT);
-        FluidPortRules rules = new FluidPortRules(FIXED, List.of(rule));
+        PortRule<FluidPortId, FluidPortMode> rule = fixed(BACK, OUTPUT);
+        PortRules<FluidPortId, FluidPortMode> rules = new PortRules<>(FIXED, List.of(rule));
 
         assertEquals(FIXED, rules.configurationType());
         assertEquals(List.of(rule), rules.rules());
@@ -49,12 +51,12 @@ class FluidPortRulesTest {
 
     @Test
     void shouldAcceptFixedPortsWithDifferentModes() {
-        List<FluidPortRule> source = List.of(
+        List<PortRule<FluidPortId, FluidPortMode>> source = List.of(
             fixed(BACK, OUTPUT),
             fixed(LEFT, INPUT),
             fixed(RIGHT, DISABLED)
         );
-        FluidPortRules rules = new FluidPortRules(FIXED, source);
+        PortRules<FluidPortId, FluidPortMode> rules = new PortRules<>(FIXED, source);
 
         assertEquals(source, rules.rules());
         assertEquals(Map.of(BACK, OUTPUT, LEFT, INPUT, RIGHT, DISABLED), rules.defaultModes());
@@ -62,8 +64,8 @@ class FluidPortRulesTest {
 
     @Test
     void shouldAcceptFixedPortWithServiceMode() {
-        FluidPortRule rule = fixed(BACK, SERVICE);
-        FluidPortRules rules = new FluidPortRules(FIXED, List.of(rule));
+        PortRule<FluidPortId, FluidPortMode> rule = fixed(BACK, SERVICE);
+        PortRules<FluidPortId, FluidPortMode> rules = new PortRules<>(FIXED, List.of(rule));
 
         assertAll(
             () -> assertEquals(List.of(rule), rules.rules()),
@@ -74,8 +76,8 @@ class FluidPortRulesTest {
 
     @Test
     void shouldAcceptConfigurablePortWithTwoAllowedModes() {
-        FluidPortRule rule = configurable(BACK, OUTPUT, OUTPUT, DISABLED);
-        FluidPortRules rules = new FluidPortRules(CONFIGURABLE, List.of(rule));
+        PortRule<FluidPortId, FluidPortMode> rule = configurable(BACK, OUTPUT, OUTPUT, DISABLED);
+        PortRules<FluidPortId, FluidPortMode> rules = new PortRules<>(CONFIGURABLE, List.of(rule));
 
         assertEquals(List.of(rule), rules.rules());
         assertEquals(Set.of(OUTPUT, DISABLED), rules.allowedModes().get(BACK));
@@ -83,8 +85,8 @@ class FluidPortRulesTest {
 
     @Test
     void shouldAcceptConfigurablePortWithThreeAllowedModes() {
-        FluidPortRule rule = configurable(BACK, INPUT, INPUT, SERVICE, DISABLED);
-        FluidPortRules rules = new FluidPortRules(CONFIGURABLE, List.of(rule));
+        PortRule<FluidPortId, FluidPortMode> rule = configurable(BACK, INPUT, INPUT, SERVICE, DISABLED);
+        PortRules<FluidPortId, FluidPortMode> rules = new PortRules<>(CONFIGURABLE, List.of(rule));
 
         assertEquals(List.of(rule), rules.rules());
         assertEquals(Set.of(INPUT, SERVICE, DISABLED), rules.allowedModes().get(BACK));
@@ -92,8 +94,8 @@ class FluidPortRulesTest {
 
     @Test
     void shouldAcceptConfigurablePortWithAllFourModes() {
-        FluidPortRule rule = configurable(BACK, SERVICE, INPUT, OUTPUT, DISABLED, SERVICE);
-        FluidPortRules rules = new FluidPortRules(CONFIGURABLE, List.of(rule));
+        PortRule<FluidPortId, FluidPortMode> rule = configurable(BACK, SERVICE, INPUT, OUTPUT, DISABLED, SERVICE);
+        PortRules<FluidPortId, FluidPortMode> rules = new PortRules<>(CONFIGURABLE, List.of(rule));
 
         assertEquals(List.of(rule), rules.rules());
         assertEquals(Set.of(INPUT, OUTPUT, DISABLED, SERVICE), rules.allowedModes().get(BACK));
@@ -102,7 +104,7 @@ class FluidPortRulesTest {
 
     @Test
     void shouldAcceptConfigurablePortsWithDifferentAllowedModes() {
-        FluidPortRules rules = configurableRules();
+        PortRules<FluidPortId, FluidPortMode> rules = configurableRules();
 
         assertEquals(CONFIGURABLE, rules.configurationType());
         assertEquals(3, rules.rules().size());
@@ -112,7 +114,7 @@ class FluidPortRulesTest {
 
     @Test
     void shouldAcceptEmptyFixedConfiguration() {
-        FluidPortRules rules = new FluidPortRules(FIXED, List.of());
+        PortRules<FluidPortId, FluidPortMode> rules = new PortRules<FluidPortId, FluidPortMode>(FIXED, List.of());
 
         assertAll(
             () -> assertEquals(FIXED, rules.configurationType()),
@@ -125,7 +127,7 @@ class FluidPortRulesTest {
 
     @Test
     void shouldAcceptEmptyConfigurableConfiguration() {
-        FluidPortRules rules = new FluidPortRules(CONFIGURABLE, List.of());
+        PortRules<FluidPortId, FluidPortMode> rules = new PortRules<FluidPortId, FluidPortMode>(CONFIGURABLE, List.of());
 
         assertAll(
             () -> assertEquals(CONFIGURABLE, rules.configurationType()),
@@ -138,11 +140,11 @@ class FluidPortRulesTest {
 
     @Test
     void shouldRejectFixedPortWithTwoAllowedModes() {
-        FluidPortRule rule = configurable(BACK, OUTPUT, OUTPUT, DISABLED);
+        PortRule<FluidPortId, FluidPortMode> rule = configurable(BACK, OUTPUT, OUTPUT, DISABLED);
 
         IllegalArgumentException error = assertThrows(
             IllegalArgumentException.class,
-            () -> new FluidPortRules(FIXED, List.of(rule))
+            () -> new PortRules<>(FIXED, List.of(rule))
         );
 
         assertAll(
@@ -154,17 +156,17 @@ class FluidPortRulesTest {
 
     @Test
     void shouldRejectFixedPortWithThreeOrFourAllowedModes() {
-        FluidPortRule three = configurable(BACK, OUTPUT, INPUT, OUTPUT, DISABLED);
-        FluidPortRule four = configurable(BACK, OUTPUT, INPUT, OUTPUT, DISABLED, SERVICE);
+        PortRule<FluidPortId, FluidPortMode> three = configurable(BACK, OUTPUT, INPUT, OUTPUT, DISABLED);
+        PortRule<FluidPortId, FluidPortMode> four = configurable(BACK, OUTPUT, INPUT, OUTPUT, DISABLED, SERVICE);
 
         assertAll(
             () -> assertThrows(
                 IllegalArgumentException.class,
-                () -> new FluidPortRules(FIXED, List.of(three))
+                () -> new PortRules<>(FIXED, List.of(three))
             ),
             () -> assertThrows(
                 IllegalArgumentException.class,
-                () -> new FluidPortRules(FIXED, List.of(four))
+                () -> new PortRules<>(FIXED, List.of(four))
             )
         );
     }
@@ -173,7 +175,7 @@ class FluidPortRulesTest {
     void shouldRejectConfigurablePortWithOneAllowedMode() {
         IllegalArgumentException error = assertThrows(
             IllegalArgumentException.class,
-            () -> new FluidPortRules(CONFIGURABLE, List.of(fixed(BACK, OUTPUT)))
+            () -> new PortRules<>(CONFIGURABLE, List.of(fixed(BACK, OUTPUT)))
         );
 
         assertAll(
@@ -185,14 +187,14 @@ class FluidPortRulesTest {
 
     @Test
     void shouldValidateEveryPortInFixedConfiguration() {
-        List<FluidPortRule> source = List.of(
+        List<PortRule<FluidPortId, FluidPortMode>> source = List.of(
             fixed(BACK, OUTPUT),
             configurable(LEFT, DISABLED, OUTPUT, DISABLED)
         );
 
         IllegalArgumentException error = assertThrows(
             IllegalArgumentException.class,
-            () -> new FluidPortRules(FIXED, source)
+            () -> new PortRules<>(FIXED, source)
         );
 
         assertTrue(error.getMessage().contains(LEFT.value()));
@@ -200,14 +202,14 @@ class FluidPortRulesTest {
 
     @Test
     void shouldValidateEveryPortInConfigurableConfiguration() {
-        List<FluidPortRule> source = List.of(
+        List<PortRule<FluidPortId, FluidPortMode>> source = List.of(
             configurable(BACK, OUTPUT, OUTPUT, DISABLED),
             fixed(LEFT, DISABLED)
         );
 
         IllegalArgumentException error = assertThrows(
             IllegalArgumentException.class,
-            () -> new FluidPortRules(CONFIGURABLE, source)
+            () -> new PortRules<>(CONFIGURABLE, source)
         );
 
         assertTrue(error.getMessage().contains(LEFT.value()));
@@ -215,8 +217,8 @@ class FluidPortRulesTest {
 
     @Test
     void shouldAcceptConfigurablePortsWithoutDisabledMode() {
-        FluidPortRule rule = configurable(LEFT, INPUT, INPUT, SERVICE);
-        FluidPortRules rules = new FluidPortRules(CONFIGURABLE, List.of(rule));
+        PortRule<FluidPortId, FluidPortMode> rule = configurable(LEFT, INPUT, INPUT, SERVICE);
+        PortRules<FluidPortId, FluidPortMode> rules = new PortRules<>(CONFIGURABLE, List.of(rule));
 
         assertEquals(List.of(rule), rules.rules());
         assertEquals(Map.of(LEFT, Set.of(INPUT, SERVICE)), rules.allowedModes());
@@ -224,41 +226,41 @@ class FluidPortRulesTest {
 
     @Test
     void shouldRejectNullConfigurationType() {
-        assertThrows(NullPointerException.class, () -> new FluidPortRules(null, List.of()));
+        assertThrows(NullPointerException.class, () -> new PortRules<FluidPortId, FluidPortMode>(null, List.of()));
     }
 
     @Test
     void shouldRejectNullRules() {
-        assertThrows(NullPointerException.class, () -> new FluidPortRules(FIXED, null));
+        assertThrows(NullPointerException.class, () -> new PortRules<FluidPortId, FluidPortMode>(FIXED, null));
     }
 
     @Test
     void shouldRejectNullElementInRules() {
-        List<FluidPortRule> source = Arrays.asList(fixed(BACK, OUTPUT), null);
+        List<PortRule<FluidPortId, FluidPortMode>> source = Arrays.asList(fixed(BACK, OUTPUT), null);
 
-        assertThrows(NullPointerException.class, () -> new FluidPortRules(FIXED, source));
+        assertThrows(NullPointerException.class, () -> new PortRules<>(FIXED, source));
     }
 
     @Test
     void shouldRejectRepeatedIdenticalRule() {
-        FluidPortRule rule = fixed(BACK, OUTPUT);
+        PortRule<FluidPortId, FluidPortMode> rule = fixed(BACK, OUTPUT);
 
         assertThrows(
             IllegalArgumentException.class,
-            () -> new FluidPortRules(FIXED, List.of(rule, rule))
+            () -> new PortRules<>(FIXED, List.of(rule, rule))
         );
     }
 
     @Test
     void shouldRejectDuplicatePortIdWithDifferentRules() {
         // Разные экземпляры идентификатора с одинаковым значением.
-        FluidPortRule first = fixed(BACK, OUTPUT);
-        FluidPortRule second = fixed(new FluidPortId(BACK.value()), SERVICE);
+        PortRule<FluidPortId, FluidPortMode> first = fixed(BACK, OUTPUT);
+        PortRule<FluidPortId, FluidPortMode> second = fixed(new FluidPortId(BACK.value()), SERVICE);
         assertNotEquals(first, second);
 
         IllegalArgumentException error = assertThrows(
             IllegalArgumentException.class,
-            () -> new FluidPortRules(FIXED, List.of(first, second))
+            () -> new PortRules<>(FIXED, List.of(first, second))
         );
 
         assertTrue(error.getMessage().contains(BACK.value()));
@@ -266,21 +268,21 @@ class FluidPortRulesTest {
 
     @Test
     void shouldRejectDuplicatePortIdInConfigurableConfiguration() {
-        FluidPortRule first = configurable(BACK, OUTPUT, OUTPUT, DISABLED);
-        FluidPortRule second = configurable(new FluidPortId(BACK.value()), INPUT, INPUT, SERVICE);
+        PortRule<FluidPortId, FluidPortMode> first = configurable(BACK, OUTPUT, OUTPUT, DISABLED);
+        PortRule<FluidPortId, FluidPortMode> second = configurable(new FluidPortId(BACK.value()), INPUT, INPUT, SERVICE);
 
         assertThrows(
             IllegalArgumentException.class,
-            () -> new FluidPortRules(CONFIGURABLE, List.of(first, second))
+            () -> new PortRules<>(CONFIGURABLE, List.of(first, second))
         );
     }
 
     @Test
     void shouldDefensivelyCopySourceList() {
-        FluidPortRule back = fixed(BACK, OUTPUT);
-        FluidPortRule left = fixed(LEFT, INPUT);
-        List<FluidPortRule> source = new ArrayList<>(List.of(back, left));
-        FluidPortRules rules = new FluidPortRules(FIXED, source);
+        PortRule<FluidPortId, FluidPortMode> back = fixed(BACK, OUTPUT);
+        PortRule<FluidPortId, FluidPortMode> left = fixed(LEFT, INPUT);
+        List<PortRule<FluidPortId, FluidPortMode>> source = new ArrayList<>(List.of(back, left));
+        PortRules<FluidPortId, FluidPortMode> rules = new PortRules<>(FIXED, source);
 
         source.clear();
         source.add(fixed(RIGHT, DISABLED));
@@ -298,8 +300,8 @@ class FluidPortRulesTest {
 
     @Test
     void shouldExposeUnmodifiableRulesList() {
-        FluidPortRules rules = configurableRules();
-        List<FluidPortRule> exposed = rules.rules();
+        PortRules<FluidPortId, FluidPortMode> rules = configurableRules();
+        List<PortRule<FluidPortId, FluidPortMode>> exposed = rules.rules();
 
         assertAll(
             () -> assertThrows(UnsupportedOperationException.class, exposed::clear),
@@ -314,12 +316,12 @@ class FluidPortRulesTest {
 
     @Test
     void shouldPreservePortOrderAndIncludeDisabledPorts() {
-        List<FluidPortRule> source = List.of(
+        List<PortRule<FluidPortId, FluidPortMode>> source = List.of(
             configurable(RIGHT, DISABLED, OUTPUT, DISABLED),
             configurable(BACK, OUTPUT, OUTPUT, DISABLED),
             configurable(LEFT, INPUT, INPUT, SERVICE, DISABLED)
         );
-        FluidPortRules rules = new FluidPortRules(CONFIGURABLE, source);
+        PortRules<FluidPortId, FluidPortMode> rules = new PortRules<>(CONFIGURABLE, source);
 
         assertEquals(source, rules.rules());
         assertEquals(List.of(RIGHT, BACK, LEFT), rules.portIds());
@@ -338,7 +340,7 @@ class FluidPortRulesTest {
 
     @Test
     void shouldReturnDefaultModesForEveryPort() {
-        FluidPortRules rules = configurableRules();
+        PortRules<FluidPortId, FluidPortMode> rules = configurableRules();
 
         assertEquals(Map.of(RIGHT, DISABLED, BACK, OUTPUT, LEFT, INPUT), rules.defaultModes());
     }
@@ -356,7 +358,7 @@ class FluidPortRulesTest {
 
     @Test
     void shouldReturnAllowedModesForEveryPort() {
-        FluidPortRules rules = configurableRules();
+        PortRules<FluidPortId, FluidPortMode> rules = configurableRules();
 
         assertEquals(
             Map.of(
@@ -372,7 +374,7 @@ class FluidPortRulesTest {
 
     @Test
     void shouldReturnDeeplyUnmodifiableAllowedModes() {
-        FluidPortRules rules = configurableRules();
+        PortRules<FluidPortId, FluidPortMode> rules = configurableRules();
         Map<FluidPortId, Set<FluidPortMode>> modes = rules.allowedModes();
 
         assertAll(
@@ -397,21 +399,21 @@ class FluidPortRulesTest {
 
     @Test
     void shouldCompareRulesByConfigurationTypeAndOrderedValues() {
-        FluidPortRules first = configurableRules();
-        FluidPortRules same = configurableRules();
-        List<FluidPortRule> reordered = new ArrayList<>(first.rules());
+        PortRules<FluidPortId, FluidPortMode> first = configurableRules();
+        PortRules<FluidPortId, FluidPortMode> same = configurableRules();
+        List<PortRule<FluidPortId, FluidPortMode>> reordered = new ArrayList<>(first.rules());
         Collections.swap(reordered, 0, 1);
-        List<FluidPortRule> changed = new ArrayList<>(first.rules());
+        List<PortRule<FluidPortId, FluidPortMode>> changed = new ArrayList<>(first.rules());
         changed.set(0, configurable(RIGHT, OUTPUT, OUTPUT, DISABLED));
 
         assertAll(
             () -> assertEquals(first, same),
             () -> assertEquals(first.hashCode(), same.hashCode()),
-            () -> assertNotEquals(first, new FluidPortRules(CONFIGURABLE, reordered)),
-            () -> assertNotEquals(first, new FluidPortRules(CONFIGURABLE, changed)),
+            () -> assertNotEquals(first, new PortRules<>(CONFIGURABLE, reordered)),
+            () -> assertNotEquals(first, new PortRules<>(CONFIGURABLE, changed)),
             () -> assertNotEquals(
-                new FluidPortRules(FIXED, List.of()),
-                new FluidPortRules(CONFIGURABLE, List.of())
+                new PortRules<FluidPortId, FluidPortMode>(FIXED, List.of()),
+                new PortRules<FluidPortId, FluidPortMode>(CONFIGURABLE, List.of())
             )
         );
     }

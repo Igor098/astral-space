@@ -14,6 +14,7 @@ import ru.greatdragonx.astralspace.common.energy.port.*;
 import ru.greatdragonx.astralspace.common.energy.runtime.EnergyRuntimeParticipant;
 import ru.greatdragonx.astralspace.common.machine.WorldPortPoint;
 import ru.greatdragonx.astralspace.common.machine.blockentities.AbstractMachineBlockEntity;
+import ru.greatdragonx.astralspace.common.machine.port.PortRules;
 
 import java.util.Collections;
 import java.util.Objects;
@@ -78,7 +79,7 @@ public abstract class AbstractEnergyMachineBlockEntity extends AbstractMachineBl
             pos,
             blockState,
             energyCapacity,
-            new EnergyPortRules(EnergyPortRules.ConfigurationType.FIXED, Collections.emptyList()),
+            new PortRules<>(PortRules.ConfigurationType.FIXED, Collections.emptyList()),
             new EnergyPortTopology(Collections.emptyList())
         );
     }
@@ -122,7 +123,7 @@ public abstract class AbstractEnergyMachineBlockEntity extends AbstractMachineBl
         @NonNull BlockPos pos,
         @NonNull BlockState blockState,
         long energyCapacity,
-        @NonNull EnergyPortRules portRules,
+        @NonNull PortRules<EnergyPortId, EnergyPortMode> portRules,
         @NonNull EnergyPortTopology portTopology
     )
     {
@@ -290,7 +291,7 @@ public abstract class AbstractEnergyMachineBlockEntity extends AbstractMachineBl
      *
      * @return правила энергетических портов механизма
      */
-    protected final @NonNull EnergyPortRules getEnergyPortRules() {
+    protected final @NonNull PortRules<EnergyPortId, EnergyPortMode> getEnergyPortRules() {
         return this.energyParticipant.getPortRules();
     }
 

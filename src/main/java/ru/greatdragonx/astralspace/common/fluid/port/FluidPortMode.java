@@ -1,10 +1,12 @@
 package ru.greatdragonx.astralspace.common.fluid.port;
 
+import ru.greatdragonx.astralspace.common.machine.port.PortMode;
+
 /**
  * Определяет режим внешнего доступа к жидкости
  * через жидкостный порт механизма.
  */
-public enum FluidPortMode {
+public enum FluidPortMode implements PortMode {
     /**
      * Разрешает подачу жидкости во входной резервуар.
      */
@@ -31,6 +33,7 @@ public enum FluidPortMode {
      *
      * @return {@code true}, если выбран режим {@link #INPUT}
      */
+    @Override
     public boolean allowsInsert() {
         return this == INPUT;
     }
@@ -41,6 +44,7 @@ public enum FluidPortMode {
      * @return {@code true}, если выбран режим
      * {@link #OUTPUT} или {@link #SERVICE}
      */
+    @Override
     public boolean allowsExtract() {
         return this == OUTPUT || this == SERVICE;
     }

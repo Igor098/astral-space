@@ -4,6 +4,8 @@ import org.jspecify.annotations.NonNull;
 import ru.greatdragonx.astralspace.common.fluid.storage.FluidTankDefinition;
 import ru.greatdragonx.astralspace.common.fluid.storage.FluidTankId;
 import ru.greatdragonx.astralspace.common.fluid.storage.FluidTankRole;
+import ru.greatdragonx.astralspace.common.machine.port.PortRule;
+import ru.greatdragonx.astralspace.common.machine.port.PortRules;
 
 import java.util.*;
 
@@ -14,7 +16,7 @@ import java.util.*;
  *
  * <p>Проверяет соответствие маршрутов {@link FluidPortRoute}
  * определениям резервуаров {@link FluidTankDefinition}
- * и декларативным правилам {@link FluidPortRules}.</p>
+ * и декларативным правилам {@link PortRules}.</p>
  *
  * <p>Множество идентификаторов портов в конфигурации
  * маршрутизации должно точно совпадать с множеством
@@ -61,7 +63,7 @@ import java.util.*;
  *
  * @see FluidPortRouting
  * @see FluidPortRoute
- * @see FluidPortRules
+ * @see PortRules
  * @see FluidTankDefinition
  * @see FluidTankRole
  */
@@ -120,7 +122,7 @@ public final class FluidPortRoutingValidator {
     public static void validate(
         @NonNull Map<FluidPortId, FluidPortRoute> routes,
         @NonNull List<FluidTankDefinition> tankDefinitions,
-        @NonNull FluidPortRules rules
+        @NonNull PortRules<FluidPortId, FluidPortMode> rules
     )
     {
         Objects.requireNonNull(routes, "routes cannot be null");
@@ -153,7 +155,7 @@ public final class FluidPortRoutingValidator {
                 "Fluid port rules and routing must contain the same port IDs");
         }
 
-        for (FluidPortRule rule : rules.rules()) {
+        for (PortRule<FluidPortId, FluidPortMode> rule : rules.rules()) {
             FluidPortId portId = rule.portId();
             FluidPortRoute route = routes.get(portId);
 
@@ -294,7 +296,7 @@ public final class FluidPortRoutingValidator {
      *                                  соответствует непустой список
      */
     private static void validateModeRoute(
-        @NonNull FluidPortRule rule,
+        @NonNull PortRule<FluidPortId, FluidPortMode> rule,
         @NonNull FluidPortMode mode,
         @NonNull List<FluidTankId> tankIds
     )

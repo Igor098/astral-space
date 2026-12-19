@@ -1,7 +1,11 @@
 package ru.greatdragonx.astralspace.common.energy.generation;
 
 import org.jspecify.annotations.NonNull;
-import ru.greatdragonx.astralspace.common.energy.port.*;
+import ru.greatdragonx.astralspace.common.energy.port.EnergyPortId;
+import ru.greatdragonx.astralspace.common.energy.port.EnergyPortMode;
+import ru.greatdragonx.astralspace.common.energy.port.EnergyPortTopology;
+import ru.greatdragonx.astralspace.common.machine.port.PortRule;
+import ru.greatdragonx.astralspace.common.machine.port.PortRules;
 
 import java.util.Objects;
 import java.util.Set;
@@ -35,7 +39,7 @@ import java.util.Set;
  */
 public record GeneratorConfiguration(
     @NonNull GeneratorEnergySpec energy,
-    @NonNull EnergyPortRules portRules,
+    @NonNull PortRules<EnergyPortId, EnergyPortMode> portRules,
     @NonNull EnergyPortTopology topology
 )
 {
@@ -81,7 +85,7 @@ public record GeneratorConfiguration(
                     topologyIds);
         }
 
-        for (EnergyPortRule rule : portRules.rules()) {
+        for (PortRule<EnergyPortId, EnergyPortMode> rule : portRules.rules()) {
             if (rule.allowsMode(EnergyPortMode.INPUT)) {
                 throw new IllegalArgumentException("Generator energy port cannot allow INPUT mode: " +
                     rule.portId().value());

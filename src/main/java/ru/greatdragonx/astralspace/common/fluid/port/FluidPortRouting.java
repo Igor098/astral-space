@@ -2,6 +2,7 @@ package ru.greatdragonx.astralspace.common.fluid.port;
 
 import org.jspecify.annotations.NonNull;
 import ru.greatdragonx.astralspace.common.fluid.storage.FluidTankDefinition;
+import ru.greatdragonx.astralspace.common.machine.port.PortRules;
 
 import java.util.List;
 import java.util.Map;
@@ -73,7 +74,7 @@ public final class FluidPortRouting {
     public FluidPortRouting(
         @NonNull Map<FluidPortId, FluidPortRoute> routes,
         @NonNull List<FluidTankDefinition> tankDefinitions,
-        @NonNull FluidPortRules rules
+        @NonNull PortRules<FluidPortId, FluidPortMode> rules
     )
     {
         Objects.requireNonNull(routes, "routes cannot be null");

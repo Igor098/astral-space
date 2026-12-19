@@ -57,6 +57,8 @@ import ru.greatdragonx.astralspace.common.item.storage.ItemSlotRole;
 import ru.greatdragonx.astralspace.common.machine.WorldPortPoint;
 import ru.greatdragonx.astralspace.common.machine.lifecycle.MachineRuntimeState;
 import ru.greatdragonx.astralspace.gametest.AstralSpaceGameTestMod;
+import ru.greatdragonx.astralspace.common.machine.port.PortRule;
+import ru.greatdragonx.astralspace.common.machine.port.PortRules;
 
 import java.lang.ref.Reference;
 import java.util.*;
@@ -86,14 +88,14 @@ public final class EnergyItemIntegrationGameTests {
     private static final ItemSlotId FUEL = new ItemSlotId("fuel");
     private static final ItemSlotId RESULT = new ItemSlotId("result");
     private static final ItemSlotId UNUSED = new ItemSlotId("unused");
-    private static final EnergyPortRules ENERGY_RULES = new EnergyPortRules(
-        EnergyPortRules.ConfigurationType.CONFIGURABLE, List.of(
-        new EnergyPortRule(
+    private static final PortRules<EnergyPortId, EnergyPortMode> ENERGY_RULES = new PortRules<>(
+        PortRules.ConfigurationType.CONFIGURABLE, List.of(
+        new PortRule<>(
             FE_FRONT,
             EnergyPortMode.INPUT,
             Set.of(EnergyPortMode.INPUT, EnergyPortMode.OUTPUT, EnergyPortMode.DISABLED)
         ),
-        new EnergyPortRule(
+        new PortRule<>(
             FE_TOP,
             EnergyPortMode.INPUT,
             Set.of(EnergyPortMode.INPUT, EnergyPortMode.DISABLED)
@@ -105,24 +107,24 @@ public final class EnergyItemIntegrationGameTests {
             new EnergyPortPoint(FE_FRONT, BlockPos.ZERO, NORTH),
             new EnergyPortPoint(FE_TOP, BlockPos.ZERO, UP)
         ));
-    private static final ItemPortRules ITEM_RULES = new ItemPortRules(
-        ItemPortRules.ConfigurationType.CONFIGURABLE, List.of(
-        new ItemPortRule(
+    private static final PortRules<ItemPortId, ItemPortMode> ITEM_RULES = new PortRules<>(
+        PortRules.ConfigurationType.CONFIGURABLE, List.of(
+        new PortRule<>(
             ITEM_FRONT,
             ItemPortMode.INPUT,
             Set.of(ItemPortMode.INPUT, ItemPortMode.SERVICE, ItemPortMode.DISABLED)
         ),
-        new ItemPortRule(
+        new PortRule<>(
             ITEM_TOP,
             ItemPortMode.INPUT,
             Set.of(ItemPortMode.INPUT, ItemPortMode.DISABLED)
         ),
-        new ItemPortRule(
+        new PortRule<>(
             ITEM_BACK,
             ItemPortMode.OUTPUT,
             Set.of(ItemPortMode.OUTPUT, ItemPortMode.DISABLED)
         ),
-        new ItemPortRule(
+        new PortRule<>(
             ITEM_REMOTE,
             ItemPortMode.DISABLED,
             Set.of(ItemPortMode.INPUT, ItemPortMode.DISABLED)

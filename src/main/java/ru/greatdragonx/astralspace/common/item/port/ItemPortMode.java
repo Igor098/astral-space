@@ -1,10 +1,12 @@
 package ru.greatdragonx.astralspace.common.item.port;
 
+import ru.greatdragonx.astralspace.common.machine.port.PortMode;
+
 /**
  * Определяет режим внешнего доступа к предметам
  * через предметный порт механизма.
  */
-public enum ItemPortMode {
+public enum ItemPortMode implements PortMode {
     /**
      * Разрешает вставку предметов во входные слоты.
      */
@@ -31,6 +33,7 @@ public enum ItemPortMode {
      *
      * @return {@code true}, если выбран режим {@link #INPUT}
      */
+    @Override
     public boolean allowsInsert() {
         return this == INPUT;
     }
@@ -41,6 +44,7 @@ public enum ItemPortMode {
      * @return {@code true}, если выбран режим
      * {@link #OUTPUT} или {@link #SERVICE}
      */
+    @Override
     public boolean allowsExtract() {
         return this == OUTPUT || this == SERVICE;
     }

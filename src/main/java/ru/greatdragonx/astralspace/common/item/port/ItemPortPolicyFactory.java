@@ -2,6 +2,7 @@ package ru.greatdragonx.astralspace.common.item.port;
 
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
+import ru.greatdragonx.astralspace.common.machine.port.PortRules;
 
 import java.util.Objects;
 import java.util.function.Consumer;
@@ -13,7 +14,7 @@ import java.util.function.Predicate;
  *
  * <p>Создаёт реализацию {@link ItemPortPolicy}
  * в соответствии с декларативными правилами
- * {@link ItemPortRules}.</p>
+ * {@link PortRules}.</p>
  *
  * <p>Для фиксированной конфигурации создаёт только
  * {@link FixedItemPortPolicy}. Для настраиваемой
@@ -67,11 +68,11 @@ public final class ItemPortPolicyFactory {
      * Создаёт компоненты управления предметными
      * портами на основании декларативных правил.
      *
-     * <p>Для {@link ItemPortRules.ConfigurationType#FIXED}
+     * <p>Для {@link PortRules.ConfigurationType#FIXED}
      * создаёт {@link FixedItemPortPolicy} с режимами
      * по умолчанию. Изменяемая конфигурация отсутствует.</p>
      *
-     * <p>Для {@link ItemPortRules.ConfigurationType#CONFIGURABLE}
+     * <p>Для {@link PortRules.ConfigurationType#CONFIGURABLE}
      * создаёт {@link ItemPortConfiguration} с режимами
      * по умолчанию и {@link ConfigurableItemPortPolicy},
      * использующую разрешённые режимы и актуальное
@@ -111,7 +112,7 @@ public final class ItemPortPolicyFactory {
      *                              аргумент равен {@code null}
      */
     public static @NonNull Result create(
-        @NonNull ItemPortRules rules,
+        @NonNull PortRules<ItemPortId, ItemPortMode> rules,
         @NonNull Predicate<ItemPortId> availability,
         @NonNull Consumer<ItemPortId> onConfigurationChanged
     )

@@ -23,14 +23,16 @@ import ru.greatdragonx.astralspace.common.fluid.storage.FluidTankRole;
 import ru.greatdragonx.astralspace.common.fluid.storage.MachineFluidStorage;
 import ru.greatdragonx.astralspace.common.machine.lifecycle.MachineResourceChanges;
 import ru.greatdragonx.astralspace.common.machine.lifecycle.MachineRuntimeContext;
+import ru.greatdragonx.astralspace.common.machine.port.PortRule;
+import ru.greatdragonx.astralspace.common.machine.port.PortRules;
 
 import java.util.*;
 
 import static net.minecraft.core.Direction.*;
 import static org.junit.jupiter.api.Assertions.*;
 import static ru.greatdragonx.astralspace.common.fluid.port.FluidPortMode.*;
-import static ru.greatdragonx.astralspace.common.fluid.port.FluidPortRules.ConfigurationType.CONFIGURABLE;
-import static ru.greatdragonx.astralspace.common.fluid.port.FluidPortRules.ConfigurationType.FIXED;
+import static ru.greatdragonx.astralspace.common.machine.port.PortRules.ConfigurationType.CONFIGURABLE;
+import static ru.greatdragonx.astralspace.common.machine.port.PortRules.ConfigurationType.FIXED;
 
 class FluidRuntimeParticipantPersistenceTest {
     private static final String STORAGE_KEY = "fluid_storage";
@@ -45,11 +47,11 @@ class FluidRuntimeParticipantPersistenceTest {
     private static final FluidTankId RESULT = new FluidTankId("result");
     private static final BlockPos ORIGIN = new BlockPos(100, 64, 200);
     private static final BlockPos BACK_POS = new BlockPos(100, 64, 201);
-    private static final FluidPortRules RULES = new FluidPortRules(
+    private static final PortRules<FluidPortId, FluidPortMode> RULES = new PortRules<>(
         CONFIGURABLE, List.of(
-        new FluidPortRule(BACK, INPUT, Set.of(INPUT, SERVICE, DISABLED)),
-        new FluidPortRule(TOP, INPUT, Set.of(INPUT, DISABLED)),
-        new FluidPortRule(BOTTOM, OUTPUT, Set.of(OUTPUT, DISABLED))
+        new PortRule<>(BACK, INPUT, Set.of(INPUT, SERVICE, DISABLED)),
+        new PortRule<>(TOP, INPUT, Set.of(INPUT, DISABLED)),
+        new PortRule<>(BOTTOM, OUTPUT, Set.of(OUTPUT, DISABLED))
     )
     );
     private static final FluidPortTopology TOPOLOGY = new FluidPortTopology(List.of(
@@ -243,9 +245,9 @@ class FluidRuntimeParticipantPersistenceTest {
 
     @Test
     void shouldSaveFixedStorageAndIgnoreStoredPortModes() {
-        FluidPortRules fixed = new FluidPortRules(
+        PortRules<FluidPortId, FluidPortMode> fixed = new PortRules<>(
             FIXED,
-            List.of(new FluidPortRule(BACK, INPUT, Set.of(INPUT)))
+            List.of(new PortRule<>(BACK, INPUT, Set.of(INPUT)))
         );
         FluidPortTopology topology = new FluidPortTopology(List.of(new FluidPortPoint(
             BACK,
@@ -277,8 +279,8 @@ class FluidRuntimeParticipantPersistenceTest {
 
     @Test
     void shouldPersistStorageWithoutAnyDeclaredPorts() {
-        for (var type : FluidPortRules.ConfigurationType.values()) {
-            FluidPortRules rules = new FluidPortRules(type, List.of());
+        for (var type : PortRules.ConfigurationType.values()) {
+            PortRules<FluidPortId, FluidPortMode> rules = new PortRules<FluidPortId, FluidPortMode>(type, List.of());
             FluidPortTopology topology = new FluidPortTopology(List.of());
             Fixture f = new Fixture(rules, topology, Map.of());
             f.storage().set(0, namedLava(), 700);
@@ -540,7 +542,7 @@ class FluidRuntimeParticipantPersistenceTest {
         }
 
         Fixture(
-            FluidPortRules rules,
+            PortRules<FluidPortId, FluidPortMode> rules,
             FluidPortTopology topology,
             Map<FluidPortId, FluidPortRoute> routes
         )

@@ -1,4 +1,4 @@
-package ru.greatdragonx.astralspace.common.item.port;
+package ru.greatdragonx.astralspace.common.machine.port;
 
 import org.jspecify.annotations.NonNull;
 
@@ -7,7 +7,7 @@ import java.util.Set;
 
 /**
  * Неизменяемое описание правил отдельного
- * логического предметного порта.
+ * логического ресурсного порта.
  *
  * <p>Определяет режим порта по умолчанию
  * и множество разрешённых режимов.</p>
@@ -19,22 +19,22 @@ import java.util.Set;
  * <p>Переданное множество защитно копируется
  * и предоставляется в неизменяемом виде.</p>
  *
- * <p>Правило не определяет физическое расположение
- * порта, его текущий режим, физическую доступность
- * или возможность изменения конфигурации.</p>
+ * <p>Правило не определяет физическое расположение,
+ * текущий режим, доступность порта или возможность
+ * изменения его конфигурации.</p>
  *
+ * @param <I>          тип идентификатора порта
+ * @param <M>          тип режимов работы порта
  * @param portId       идентификатор логического порта
  * @param defaultMode  режим порта по умолчанию
  * @param allowedModes множество разрешённых режимов
  */
-public record ItemPortRule(
-    @NonNull ItemPortId portId,
-    @NonNull ItemPortMode defaultMode,
-    @NonNull Set<ItemPortMode> allowedModes
+public record PortRule<I extends PortId<M>, M extends Enum<M> & PortMode>(
+    @NonNull I portId, @NonNull M defaultMode, @NonNull Set<M> allowedModes
 )
 {
     /**
-     * Создаёт неизменяемое правило предметного
+     * Создаёт неизменяемое правило ресурсного
      * порта и проверяет его инварианты.
      *
      * @throws NullPointerException     если один из аргументов
@@ -45,7 +45,7 @@ public record ItemPortRule(
      *                                  пустое или не содержит
      *                                  режим по умолчанию
      */
-    public ItemPortRule {
+    public PortRule {
         Objects.requireNonNull(portId, "portId cannot be null");
         Objects.requireNonNull(defaultMode, "defaultMode cannot be null");
 
@@ -77,7 +77,7 @@ public record ItemPortRule(
      * @throws NullPointerException если mode равен
      *                              {@code null}
      */
-    public boolean allowsMode(@NonNull ItemPortMode mode) {
+    public boolean allowsMode(@NonNull M mode) {
         Objects.requireNonNull(mode, "mode cannot be null");
         return this.allowedModes.contains(mode);
     }
