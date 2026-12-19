@@ -303,17 +303,17 @@ EnergizedPower: подключение труб подтверждено. FastPi
 
 | Группы требований | ID | Методов JUnit | Тесты |
 |---|---:|---:|---|
-| Идентификаторы, режимы, правила и политики портов | — | 168 | Девять классов FluidPortId/Mode/Rule/Rules/Policy/PolicyFactory/Configuration, FixedFluidPortPolicy и ConfigurableFluidPortPolicy |
-| Определения и хранилище баков | — | 65 | FluidTankIdTest, FluidTankDefinitionTest, MachineFluidStorageTest, MachineFluidStorageContractTest |
-| Маршрутизация | — | 81 | FluidPortRouteTest, FluidPortRoutingTest, FluidPortRoutingValidatorTest, FluidPortRoutingRulesTest |
-| Логические обработчики | — | 48 | FluidPortHandlerTest |
-| Физическая топология | — | 33 | FluidPortPointTest, FluidPortTopologyTest |
-| Физическая привязка | — | 25 | FluidEndpointHandlerTest |
+| FID/FMODE/FRULE/FRULES/FPOLICY/FCONFIG/FFIXED/FCPOL/FFACTORY | 67 | 168 | Девять классов Core в common/fluid/port |
+| FTID/FTROLE/FTDEF/FST | 29 | 65 | FluidTankIdTest, FluidTankDefinitionTest, MachineFluidStorageTest, MachineFluidStorageContractTest |
+| FRT | 16 | 81 | FluidPortRouteTest, FluidPortRoutingTest, FluidPortRoutingValidatorTest, FluidPortRoutingRulesTest |
+| FPH | 16 | 48 | FluidPortHandlerTest |
+| FTOP | 13 | 33 | FluidPortPointTest, FluidPortTopologyTest; также общие проверки WorldPortPoint |
+| FEH | 13 | 25 | FluidEndpointHandlerTest |
 | FRP | 12 | 42 | FluidRuntimeParticipantTest и EIF |
-| FNBT | 8 | 29 | MachineFluidStoragePersistenceTest, FluidRuntimeParticipantPersistenceTest и EIF08 |
-| Итого Fluid | 20 | 491 | Самостоятельный контур, не число полностью закрытых требований |
+| FNBT | 12 | 29 | MachineFluidStoragePersistenceTest, FluidRuntimeParticipantPersistenceTest и EIF08 |
+| Итого Fluid | 178 | 491 | Группы самостоятельного контура, не число полностью закрытых требований |
 
-В подсчёте ID прочерк означает отсутствие отдельной группы детализированных Fluid-требований; общие требования к портам и хранилищу сохраняются по прежним ID. FluidRoutingTestFixtures — вспомогательная фикстура, не тестовый класс. StrictCodecs.rejectPartial отклоняет частичный результат ошибки декодирования; сохранённое содержимое не фильтруется и не обрезается при восстановлении.
+Совокупное покрытие сочетает исполняемые тесты и статическую проверку инвариантов. FluidRoutingTestFixtures — вспомогательная фикстура, в подсчёт не включена. StrictCodecs.rejectPartial отклоняет частичный результат ошибки декодирования; сохранённое содержимое не фильтруется и не обрезается при восстановлении.
 
 ### Интеграция Energy + Item + Fluid
 
@@ -334,12 +334,12 @@ EnergyItemFluidIntegrationGameTests использует зарегистрир�
 | EIF11 | Удалённая логическая точка без принудительной загрузки чанка |
 | EIF12 | Согласование и общая публикация изменения позиций при повороте |
 
-FRP-01–02 — сборка и декларативные инварианты; FRP-03–10 — стабильные индексы, допуск, привязки и lifecycle; FRP-11–12 — публикация, ошибки callback, root commit/rollback и удалённая позиция. Покрытие обеспечивает FluidRuntimeParticipantTest совместно с EIF01–12. FNBT-01–08 проверяются компонентными тестами сохранения; EIF08 подтверждает совместный NBT на тестовой BE.
+FRP-01–02 — сборка и декларативные инварианты; FRP-03–10 — стабильные индексы, допуск, привязки и lifecycle; FRP-11–12 — публикация, ошибки callback, root commit/rollback и удалённая позиция. Покрытие обеспечивает FluidRuntimeParticipantTest совместно с EIF01–12. FNBT-01–12 проверяются компонентными тестами сохранения; EIF08 подтверждает совместный NBT на тестовой BE.
 
 ### Границы покрытия Fluid
 
 - FRP-08–10: реальные поворот, удаление, замена BE и кеши; проверка закрытия/повторного открытия не эквивалентна физической выгрузке и загрузке чанка. EIF11 не заменяет проверку полноценного удалённого Fluid-хэтча.
-- FNBT-01–08: тихое восстановление и совместное сохранение трёх контуров на тестовой BE; дисковый restart и сохранение реальных хэтчей не подтверждены.
+- FNBT-01–12: тихое восстановление и совместное сохранение трёх контуров на тестовой BE; дисковый restart и сохранение реальных хэтчей не подтверждены.
 - Проверены отдельные хранилища и маршруты; общая динамическая многобаковая загрузка, производственные операции, автоматический вывод и жидкостные сети остаются открытыми задачами.
 - Интеграционные GameTests не заменяют серверную миграцию Lava Generator Mk I, проверку жидкостного источника топлива, меню, клиентской модели и внешних труб. Не считать все требования выполненными.
 
@@ -367,7 +367,7 @@ FRP-01–02 — сборка и декларативные инварианты;
 | AUTO-01–09, PROC-01–10, CAM-01–06 | Отдельные реализованные FE/Fluid/топливные механизмы | Общие планировщики, операции, камеры и резервирование ещё не реализованы |
 | TANK-01–08, PIPE-01–03, FLUID-NET-01–05, CONDUIT-01–10 | Fluid-хранилище, маршруты и Lava SERVICE; не реализация сети/газа | Многобаковая динамика, газ, возвраты, составной транспорт и сети |
 | FRP-01–12 | FluidRuntimeParticipantTest, EIF01–12 | Миграция конкретного генератора, полноценные хэтчи и физическая выгрузка/загрузка |
-| FNBT-01–08 | MachineFluidStoragePersistenceTest, FluidRuntimeParticipantPersistenceTest, EIF08 | Дисковый restart, сохранение реальных хэтчей и миграция конкретной машины |
+| FNBT-01–12 | MachineFluidStoragePersistenceTest, FluidRuntimeParticipantPersistenceTest, EIF08 | Дисковый restart, сохранение реальных хэтчей и миграция конкретной машины |
 
 ## Требования к регрессиям
 
@@ -1553,11 +1553,284 @@ GEN-STRUCT-01–06 проверены в части тестового насл�
 | CG-V-08 | GuiSideConfigTab показывает независимые подтверждённые режимы и допустимые варианты по логической стороне; FRONT без entries. | 030, [Coal](generators/coal-generator-mk1.md#сохранение-gui-сеть-и-визуализация) |
 | CG-V-09 | Обычное 3D-превью вращается и подсвечивает сторону, не требует ModelData или новых сетевых полей; настроенные динамические разъёмы в preview не являются требованием. | 030, [Coal](generators/coal-generator-mk1.md#сохранение-gui-сеть-и-визуализация) |
 
-**Итого A.5–A.9:** 228 уникальных новых ID в 15 группах. Все 561 ранее существующий ID сохранены; на момент A.5–A.9 всего 789 ID требований, из них 608 проектных сценариев этапа 10 (группы FRP/FNBT приведены ниже). Число ID не равно числу методов или выполненных тестов. Обязательные регрессии: существующие 202 генераторные/FE проверки и 141 метод энергетических аналогов Item, существующие Fluid/Coal/Lava, EnergyPortTopology/EndpointHandler, MachinePortDataCodec и его потребители, затем полный прогон проекта. Проверять потребителей copyToList при миграции конкретных владельцев; Fluid-runtime имеет самостоятельное покрытие выше. Ссылки на общие ID — не дополнительные дублирующие сценарии. Фактическое покрытие самостоятельного Item и композиции FE + Item приведено выше; покрытие конкретных Coal-тестов приведено в разделе фактического покрытия Coal.
+**Итого A.5–A.9:** 228 уникальных новых ID в 15 группах. Все 561 ранее существующий ID сохранены; на момент A.5–A.9 всего 789 ID требований, из них 608 проектных сценариев этапа 10 (группы Fluid приведены ниже). Число ID не равно числу методов или выполненных тестов. Обязательные регрессии: существующие 202 генераторные/FE проверки и 141 метод энергетических аналогов Item, существующие Fluid/Coal/Lava, EnergyPortTopology/EndpointHandler, MachinePortDataCodec и его потребители, затем полный прогон проекта. Проверять потребителей copyToList при миграции конкретных владельцев; Fluid-runtime имеет самостоятельное покрытие выше. Ссылки на общие ID — не дополнительные дублирующие сценарии. Фактическое покрытие самостоятельного Item и композиции FE + Item приведено выше; покрытие конкретных Coal-тестов приведено в разделе фактического покрытия Coal.
 
-## Fluid-runtime и сохранение
+## Fluid-система
 
-[ADR 029](decisions/AS-MACHINE-029.md), [контракт FluidRuntimeParticipant](resources/fluid-system.md#fluidruntimeparticipant). Ниже требования к самостоятельному жидкостному контуру; фактическое покрытие — в разделе [Fluid-системы](#фактическое-покрытие-fluid-системы).
+[ADR 029](decisions/AS-MACHINE-029.md), [контракт Fluid](resources/fluid-system.md). Ниже проектные требования к самостоятельному жидкостному контуру и его компонентам, а не отчёт выполнения. Общие требования к портам, резервуарам и lifecycle сохраняют прежние ID. Фактическое покрытие — в разделе [Fluid-системы](#фактическое-покрытие-fluid-системы).
+
+### FID (4)
+
+**FluidPortIdTest.**
+
+| ID | Проверка | ADR / источник |
+|---|---|---|
+| FID-01 | Корректный непустой ID сохраняет исходное значение без нормализации. | [Fluid](resources/fluid-system.md#определения-и-хранилище) |
+| FID-02 | Равные строковые значения дают равные FluidPortId; разные значения не равны. | [Fluid](resources/fluid-system.md#определения-и-хранилище) |
+| FID-03 | Null value отклоняется с NullPointerException. | [Fluid](resources/fluid-system.md#определения-и-хранилище) |
+| FID-04 | Пустое/пробельное значение и пробельные символы по краям, включая Unicode по правилам strip, отклоняются с IllegalArgumentException. | [Fluid](resources/fluid-system.md#определения-и-хранилище) |
+
+### FMODE (4)
+
+**FluidPortModeTest.**
+
+| ID | Проверка | ADR / источник |
+|---|---|---|
+| FMODE-01 | FluidPortMode содержит ровно INPUT, OUTPUT, SERVICE и DISABLED. | [Fluid](resources/fluid-system.md#режимы-и-политики) |
+| FMODE-02 | INPUT разрешает только вставку; OUTPUT — только извлечение. | [Fluid](resources/fluid-system.md#режимы-и-политики) |
+| FMODE-03 | SERVICE разрешает только извлечение, не является одновременным входом и выходом. | [Fluid](resources/fluid-system.md#режимы-и-политики) |
+| FMODE-04 | DISABLED запрещает обе операции; ни один режим не разрешает вставку и извлечение одновременно. | [Fluid](resources/fluid-system.md#режимы-и-политики) |
+
+### FRULE (6)
+
+**FluidPortRuleTest.**
+
+| ID | Проверка | ADR / источник |
+|---|---|---|
+| FRULE-01 | Правило сохраняет ID, defaultMode и непустое множество allowedModes, включающее defaultMode. | [Fluid](resources/fluid-system.md#правила-и-фабрика-политик) |
+| FRULE-02 | Допускается один разрешённый режим и любой FluidPortMode в качестве defaultMode при соответствующем множестве. | [Fluid](resources/fluid-system.md#правила-и-фабрика-политик) |
+| FRULE-03 | Null ID, defaultMode, allowedModes или элемент множества отклоняется с NullPointerException. | [Fluid](resources/fluid-system.md#правила-и-фабрика-политик) |
+| FRULE-04 | Пустой allowedModes и defaultMode вне множества отклоняются с IllegalArgumentException. | [Fluid](resources/fluid-system.md#правила-и-фабрика-политик) |
+| FRULE-05 | AllowedModes защитно копируется и неизменяем; равенство правил определяется значениями компонентов. | [Fluid](resources/fluid-system.md#правила-и-фабрика-политик) |
+| FRULE-06 | allowsMode проверяет принадлежность множеству, отклоняет null; правило само не требует DISABLED. | [Fluid](resources/fluid-system.md#правила-и-фабрика-политик) |
+
+### FRULES (9)
+
+**FluidPortRulesTest.**
+
+| ID | Проверка | ADR / источник |
+|---|---|---|
+| FRULES-01 | FIXED требует ровно один разрешённый режим на каждом порту; SERVICE допустим. | [Fluid](resources/fluid-system.md#правила-и-фабрика-политик) |
+| FRULES-02 | CONFIGURABLE требует минимум два разрешённых режима на каждом порту; наборы могут различаться. | [Fluid](resources/fluid-system.md#правила-и-фабрика-политик) |
+| FRULES-03 | Пустой список допустим для обеих ConfigurationType; отсутствие DISABLED в allowedModes не является ошибкой декларации. | [Fluid](resources/fluid-system.md#правила-и-фабрика-политик) |
+| FRULES-04 | Null ConfigurationType, списка или элемента отклоняется с NullPointerException. | [Fluid](resources/fluid-system.md#правила-и-фабрика-политик) |
+| FRULES-05 | Повтор ID, включая одинаковое правило, отклоняется с IllegalArgumentException. | [Fluid](resources/fluid-system.md#правила-и-фабрика-политик) |
+| FRULES-06 | Список правил защитно копируется, неизменяем и сохраняет порядок объявления. | [Fluid](resources/fluid-system.md#правила-и-фабрика-политик) |
+| FRULES-07 | portIds включает отключённые порты, сохраняет порядок и неизменяем. | [Fluid](resources/fluid-system.md#правила-и-фабрика-политик) |
+| FRULES-08 | defaultModes и allowedModes содержат записи для всех портов; карты и вложенные множества неизменяемы. | [Fluid](resources/fluid-system.md#правила-и-фабрика-политик) |
+| FRULES-09 | Равенство FluidPortRules учитывает ConfigurationType и упорядоченные значения правил. | [Fluid](resources/fluid-system.md#правила-и-фабрика-политик) |
+
+### FPOLICY (5)
+
+**FluidPortPolicyTest.**
+
+| ID | Проверка | ADR / источник |
+|---|---|---|
+| FPOLICY-01 | Доступный INPUT разрешает вставку, доступные OUTPUT и SERVICE — извлечение. | [Fluid](resources/fluid-system.md#режимы-и-политики) |
+| FPOLICY-02 | DISABLED, недоступный и неизвестный порт не разрешают передачу. | [Fluid](resources/fluid-system.md#режимы-и-политики) |
+| FPOLICY-03 | Default allowsInsert/allowsExtract сначала проверяют доступность и не читают режим при недоступности. | [Fluid](resources/fluid-system.md#режимы-и-политики) |
+| FPOLICY-04 | Обязательный ID в default-методах проверяется на null. | [Fluid](resources/fluid-system.md#режимы-и-политики) |
+| FPOLICY-05 | Политика разделяет разрешение смены режима и разрешения передачи; canChangeMode не выводится из одного лишь текущего режима. | [Fluid](resources/fluid-system.md#режимы-и-политики) |
+
+### FCONFIG (13)
+
+**FluidPortConfigurationTest.**
+
+| ID | Проверка | ADR / источник |
+|---|---|---|
+| FCONFIG-01 | Начальная карта защитно копируется; пустая карта допустима, для отсутствующего ID getMode возвращает DISABLED. | [Fluid](resources/fluid-system.md#режимы-и-политики) |
+| FCONFIG-02 | Null аргументов конструктора и null ключ/значение отклоняются с NullPointerException. | [Fluid](resources/fluid-system.md#режимы-и-политики) |
+| FCONFIG-03 | Snapshot неизменяем, независим от будущих изменений конфигурации. | [Fluid](resources/fluid-system.md#режимы-и-политики) |
+| FCONFIG-04 | Конструктор и чтения не вызывают callback. | [Fluid](resources/fluid-system.md#режимы-и-политики) |
+| FCONFIG-05 | Разрешённая смена режима сохраняет новое значение и уведомляет только изменённый ID. | [Fluid](resources/fluid-system.md#режимы-и-политики) |
+| FCONFIG-06 | Запрещённое изменение, неизвестный порт и повтор текущего режима не меняют карту и не уведомляют. | [Fluid](resources/fluid-system.md#режимы-и-политики) |
+| FCONFIG-07 | Допустимый режим можно изменить при временной недоступности; SERVICE разрешается только по policy. | [Fluid](resources/fluid-system.md#режимы-и-политики) |
+| FCONFIG-08 | Разрешённый порт, отсутствующий в начальной карте, можно сконфигурировать; его эффективный DISABLED не требует записи при no-op. | [Fluid](resources/fluid-system.md#режимы-и-политики) |
+| FCONFIG-09 | Несколько разрешённых изменений уведомляются в порядке изменений; callback видит уже записанный режим. | [Fluid](resources/fluid-system.md#режимы-и-политики) |
+| FCONFIG-10 | Исключение callback не откатывает записанный режим. | [Fluid](resources/fluid-system.md#режимы-и-политики) |
+| FCONFIG-11 | restoreModes тихо применяет допустимые записи, сохраняя отсутствующие и игнорируя неизвестные/запрещённые; пустая карта не меняет состояние. | [Fluid](resources/fluid-system.md#режимы-и-политики) |
+| FCONFIG-12 | Null обязательного аргумента, ключа или значения restoreModes отклоняется до частичного изменения карты. | [Fluid](resources/fluid-system.md#режимы-и-политики) |
+| FCONFIG-13 | FIXED запрещает смену режима и не получает уведомление. | [Fluid](resources/fluid-system.md#режимы-и-политики) |
+
+### FFIXED (7)
+
+**FixedFluidPortPolicyTest.**
+
+| ID | Проверка | ADR / источник |
+|---|---|---|
+| FFIXED-01 | Фиксированная карта защитно копируется, пустая карта допустима. | [Fluid](resources/fluid-system.md#режимы-и-политики) |
+| FFIXED-02 | Null аргументов, ключей и значений отклоняется с NullPointerException. | [Fluid](resources/fluid-system.md#режимы-и-политики) |
+| FFIXED-03 | Известные порты возвращают фиксированный режим, неизвестные — DISABLED. | [Fluid](resources/fluid-system.md#режимы-и-политики) |
+| FFIXED-04 | Доступность известного порта вычисляется живым предикатом независимо от режима. | [Fluid](resources/fluid-system.md#режимы-и-политики) |
+| FFIXED-05 | Доступный режим определяет разрешения передачи; отключённый не разрешает операции. | [Fluid](resources/fluid-system.md#режимы-и-политики) |
+| FFIXED-06 | Неизвестный порт, конструирование и getMode не вызывают предикат доступности. | [Fluid](resources/fluid-system.md#режимы-и-политики) |
+| FFIXED-07 | Смена любого режима, включая текущий, запрещена без обращения к доступности; null ID/режим отклоняется. | [Fluid](resources/fluid-system.md#режимы-и-политики) |
+
+### FCPOL (8)
+
+**ConfigurableFluidPortPolicyTest.**
+
+| ID | Проверка | ADR / источник |
+|---|---|---|
+| FCPOL-01 | Карта allowedModes и вложенные множества защитно копируются; пустая карта допустима. | [Fluid](resources/fluid-system.md#режимы-и-политики) |
+| FCPOL-02 | Null аргументов, ключей, множества и элемента отклоняется с NullPointerException; пустой набор режима порта — IllegalArgumentException. | [Fluid](resources/fluid-system.md#режимы-и-политики) |
+| FCPOL-03 | Конструктор не вызывает поставщика режима и предикат доступности. | [Fluid](resources/fluid-system.md#режимы-и-политики) |
+| FCPOL-04 | Живой поставщик режима используется без пересоздания политики; отсутствующий/null или недопустимый режим даёт DISABLED. | [Fluid](resources/fluid-system.md#режимы-и-политики) |
+| FCPOL-05 | Доступные INPUT, OUTPUT и SERVICE разрешают только соответствующие операции; DISABLED не разрешает передачу. | [Fluid](resources/fluid-system.md#режимы-и-политики) |
+| FCPOL-06 | Известный порт проверяет живую доступность независимо от режима; временная недоступность не меняет getMode. | [Fluid](resources/fluid-system.md#режимы-и-политики) |
+| FCPOL-07 | canChangeMode проверяет набор разрешённых режимов без вызовов предиката/поставщика. | [Fluid](resources/fluid-system.md#режимы-и-политики) |
+| FCPOL-08 | Неизвестный ID не разрешает операции/изменения и не вызывает зависимости; null обязательных аргументов отклоняется. | [Fluid](resources/fluid-system.md#режимы-и-политики) |
+
+### FFACTORY (11)
+
+**FluidPortPolicyFactoryTest.**
+
+| ID | Проверка | ADR / источник |
+|---|---|---|
+| FFACTORY-01 | Null rules, availability, callback или policy результата отклоняется с NullPointerException, включая FIXED. | [Fluid](resources/fluid-system.md#правила-и-фабрика-политик) |
+| FFACTORY-02 | FIXED создаёт FixedFluidPortPolicy с заданными defaults и null configuration. | [Fluid](resources/fluid-system.md#правила-и-фабрика-политик) |
+| FFACTORY-03 | CONFIGURABLE создаёт FluidPortConfiguration с defaults и живую ConfigurableFluidPortPolicy, наблюдающую её изменения. | [Fluid](resources/fluid-system.md#правила-и-фабрика-политик) |
+| FFACTORY-04 | Фабрика поддерживает пустые правила обоих типов и CONFIGURABLE без DISABLED. | [Fluid](resources/fluid-system.md#правила-и-фабрика-политик) |
+| FFACTORY-05 | Сборка не вызывает availability или callback. | [Fluid](resources/fluid-system.md#правила-и-фабрика-политик) |
+| FFACTORY-06 | Правила и разрешённые режимы каждого порта используются без изменения исходных определений. | [Fluid](resources/fluid-system.md#правила-и-фабрика-политик) |
+| FFACTORY-07 | Смена разрешённого режима наблюдается сразу; SERVICE разрешает извлечение и не вставку. | [Fluid](resources/fluid-system.md#правила-и-фабрика-политик) |
+| FFACTORY-08 | Изменения уведомляют точные ID в порядке изменений после записи; no-op и запрет не уведомляют. | [Fluid](resources/fluid-system.md#правила-и-фабрика-политик) |
+| FFACTORY-09 | Тихое восстановление configuration наблюдается политикой без уведомлений. | [Fluid](resources/fluid-system.md#правила-и-фабрика-политик) |
+| FFACTORY-10 | Доступность читается динамически; известный недоступный порт можно сконфигурировать, неизвестный не вызывает зависимости. | [Fluid](resources/fluid-system.md#правила-и-фабрика-политик) |
+| FFACTORY-11 | Отдельные вызовы фабрики дают независимые компоненты для обоих типов. | [Fluid](resources/fluid-system.md#правила-и-фабрика-политик) |
+
+### FTID (4)
+
+**FluidTankIdTest.**
+
+| ID | Проверка | ADR / источник |
+|---|---|---|
+| FTID-01 | Непустое значение сохраняется без нормализации, включая регистр и внутренние пробелы. | [Fluid](resources/fluid-system.md#определения-и-хранилище) |
+| FTID-02 | Равенство и различение FluidTankId определяются точным строковым значением. | [Fluid](resources/fluid-system.md#определения-и-хранилище) |
+| FTID-03 | Null value отклоняется с NullPointerException. | [Fluid](resources/fluid-system.md#определения-и-хранилище) |
+| FTID-04 | Пустое/пробельное значение и начальные/конечные пробельные символы, включая Unicode по правилам strip, отклоняются с IllegalArgumentException. | [Fluid](resources/fluid-system.md#определения-и-хранилище) |
+
+### FTROLE (1)
+
+**FluidTankDefinitionTest; FluidPortRoutingValidatorTest.**
+
+| ID | Проверка | ADR / источник |
+|---|---|---|
+| FTROLE-01 | Допустимые роли бака — INPUT, OUTPUT и BIDIRECTIONAL; роли не подменяют режимы внешнего порта. | [Fluid](resources/fluid-system.md#определения-и-хранилище) |
+
+### FTDEF (5)
+
+**FluidTankDefinitionTest.**
+
+| ID | Проверка | ADR / источник |
+|---|---|---|
+| FTDEF-01 | Определение сохраняет ID, роль, capacity и переданный предикат acceptedFluid. | [Fluid](resources/fluid-system.md#определения-и-хранилище) |
+| FTDEF-02 | Каждая роль FluidTankRole допустима в определении. | [Fluid](resources/fluid-system.md#определения-и-хранилище) |
+| FTDEF-03 | Null ID, role и acceptedFluid отклоняется с NullPointerException. | [Fluid](resources/fluid-system.md#определения-и-хранилище) |
+| FTDEF-04 | Нулевая/отрицательная ёмкость отклоняется с IllegalArgumentException; положительная, включая границы int, допустима. | [Fluid](resources/fluid-system.md#определения-и-хранилище) |
+| FTDEF-05 | Конструктор не вызывает предикат; равенство определений определяется компонентами record. | [Fluid](resources/fluid-system.md#определения-и-хранилище) |
+
+### FST (19)
+
+**MachineFluidStorageTest, MachineFluidStorageContractTest.**
+
+| ID | Проверка | ADR / источник |
+|---|---|---|
+| FST-01 | Хранилище создаёт пустые баки с индивидуальными ёмкостями в порядке определений, включая единственный бак минимальной ёмкости. | [Fluid](resources/fluid-system.md#определения-и-хранилище) |
+| FST-02 | Null списка, элемента или listener отклоняется с NullPointerException, пустой список и повтор ID — с IllegalArgumentException. | [Fluid](resources/fluid-system.md#определения-и-хранилище) |
+| FST-03 | Определения защитно копируются; порядок и соответствие ID индексам сохраняются. | [Fluid](resources/fluid-system.md#определения-и-хранилище) |
+| FST-04 | findTankIndex возвращает индекс по значению ID либо OptionalInt.empty для отсутствующего; null запрещён. | [Fluid](resources/fluid-system.md#определения-и-хранилище) |
+| FST-05 | Конструирование, снимки и чтения не уведомляют listener. | [Fluid](resources/fluid-system.md#определения-и-хранилище) |
+| FST-06 | isValid при неверном индексе возвращает false без фильтра и проверки ресурса. | [Fluid](resources/fluid-system.md#определения-и-хранилище) |
+| FST-07 | isValid при корректном индексе отклоняет null и возвращает false для EMPTY без вызова фильтра. | [Fluid](resources/fluid-system.md#определения-и-хранилище) |
+| FST-08 | Ёмкость пустого ресурса читается без вызова фильтра; для допустимого непустого ресурса применяется живой предикат. | [Fluid](resources/fluid-system.md#определения-и-хранилище) |
+| FST-09 | Предикат вызывается при корректной проверке непустого ресурса; его исключение передаётся вызывающему. | [Fluid](resources/fluid-system.md#определения-и-хранилище) |
+| FST-10 | Вставка подчиняется фильтру и ёмкости, включая частичную передачу и отказ в полном баке. | [Fluid](resources/fluid-system.md#определения-и-хранилище) |
+| FST-11 | Разные ресурсы не смешиваются в одном непустом баке; независимые баки могут содержать разные жидкости; после опустошения допустим другой ресурс. | [Fluid](resources/fluid-system.md#определения-и-хранилище) |
+| FST-12 | Извлечение требует совпадающий ресурс, ограничено запасом и не изменяет остальные баки. | [Fluid](resources/fluid-system.md#определения-и-хранилище) |
+| FST-13 | Роль и внешний режим порта не ограничивают внутренние операции storage. | [Fluid](resources/fluid-system.md#определения-и-хранилище) |
+| FST-14 | Неподтверждённая вставка/извлечение откатываются без listener; несколько изменений бака уведомляются только после root commit. | [Fluid](resources/fluid-system.md#определения-и-хранилище) |
+| FST-15 | Committed nested откатывается при отмене root; отменённый child не лишает root его изменений; committed child сохраняется при committed root. | [Fluid](resources/fluid-system.md#определения-и-хранилище) |
+| FST-16 | Каждый изменившийся бак уведомляется на root commit; неуспешная передача не уведомляет, прямой set уведомляет сразу. | [Fluid](resources/fluid-system.md#определения-и-хранилище) |
+| FST-17 | copyToList сохраняет порядок, пустые баки, количество и компоненты без обращения к фильтрам/уведомлениям. | [Fluid](resources/fluid-system.md#определения-и-хранилище) |
+| FST-18 | Снимок независим от storage и других снимков; отражает видимое pending-содержимое, а последующий rollback восстанавливает storage. | [Fluid](resources/fluid-system.md#определения-и-хранилище) |
+| FST-19 | Преобразование FluidResource не выдаёт изменяемый сохранённый FluidStack. | [Fluid](resources/fluid-system.md#определения-и-хранилище) |
+
+### FRT (16)
+
+**FluidPortRouteTest, FluidPortRoutingTest, FluidPortRoutingValidatorTest, FluidPortRoutingRulesTest.**
+
+| ID | Проверка | ADR / источник |
+|---|---|---|
+| FRT-01 | FluidPortRoute сохраняет порядок трёх списков, допускает пустые списки и копирует их неизменяемо; равенство определяется содержимым. | [Fluid](resources/fluid-system.md#маршрутизация) |
+| FRT-02 | Null списка или его элемента отклоняется с NullPointerException. | [Fluid](resources/fluid-system.md#маршрутизация) |
+| FRT-03 | Routing ищет существующий маршрут по значению ID и отличает отсутствующий маршрут от существующего пустого. | [Fluid](resources/fluid-system.md#маршрутизация) |
+| FRT-04 | Неизвестный маршрут даёт Optional.empty/false; null ID запрещён. | [Fluid](resources/fluid-system.md#маршрутизация) |
+| FRT-05 | Routing копирует карту и проверяет её при создании; маршруты разных портов независимы. | [Fluid](resources/fluid-system.md#маршрутизация) |
+| FRT-06 | Null карты, ключа, значения, списка определений, элемента определения или rules отклоняется с NullPointerException. | [Fluid](resources/fluid-system.md#маршрутизация) |
+| FRT-07 | Пустая карта допустима при пустых правилах обоих типов и корректных определениях. | [Fluid](resources/fluid-system.md#маршрутизация) |
+| FRT-08 | Повтор ID определения и неизвестный ID бака в любом из списков маршрута отклоняются с IllegalArgumentException. | [Fluid](resources/fluid-system.md#маршрутизация) |
+| FRT-09 | INPUT допускает INPUT/BIDIRECTIONAL, OUTPUT — OUTPUT/BIDIRECTIONAL, SERVICE — только INPUT; остальные роли отклоняются. | [Fluid](resources/fluid-system.md#маршрутизация) |
+| FRT-10 | Валидатор проверяет каждый бак и каждый порт, не изменяя аргументы и не выполняя предикаты жидкостей. | [Fluid](resources/fluid-system.md#маршрутизация) |
+| FRT-11 | Один бак может быть доступен через несколько портов и совместимых списков: INPUT/SERVICE либо INPUT/OUTPUT для соответствующих ролей. | [Fluid](resources/fluid-system.md#маршрутизация) |
+| FRT-12 | Повтор ID внутри каждого отдельного списка маршрута отклоняется валидатором. | [Fluid](resources/fluid-system.md#маршрутизация) |
+| FRT-13 | Наборы ID правил/маршрутов должны совпадать, в том числе при одинаковом количестве с разными ID. | [Fluid](resources/fluid-system.md#маршрутизация) |
+| FRT-14 | Каждый разрешённый INPUT/OUTPUT/SERVICE требует непустой список и каждый запрещённый — пустой; defaultMode DISABLED не отменяет проверку разрешённых маршрутов. | [Fluid](resources/fluid-system.md#маршрутизация) |
+| FRT-15 | DISABLED не требует отдельного списка; фиксированный отключённый маршрут с пустыми списками допускается, конфигурируемые правила без DISABLED валидируются. | [Fluid](resources/fluid-system.md#маршрутизация) |
+| FRT-16 | Ошибка согласования распространяется из конструктора; диагностические сообщения идентифицируют неизвестный бак, порт, несовместимую роль или повтор ID. | [Fluid](resources/fluid-system.md#маршрутизация) |
+
+### FPH (16)
+
+**FluidPortHandlerTest.**
+
+| ID | Проверка | ADR / источник |
+|---|---|---|
+| FPH-01 | Null зависимостей, отсутствующий маршрут или бак, отсутствующий в фактическом storage, отклоняются при создании. | [Fluid](resources/fluid-system.md#fluidporthandler) |
+| FPH-02 | Создание с пустым маршрутом допускается, не меняет содержимое и не уведомляет. | [Fluid](resources/fluid-system.md#fluidporthandler) |
+| FPH-03 | Список внешних баков состоит из уникальных ID в порядке первого появления INPUT, OUTPUT, SERVICE; разрешение ID выполняется по значению. | [Fluid](resources/fluid-system.md#fluidporthandler) |
+| FPH-04 | size и соответствие внешних индексов стабильны при смене режима; непоследовательные внутренние индексы корректно отображаются. | [Fluid](resources/fluid-system.md#fluidporthandler) |
+| FPH-05 | getResource/getAmountAsLong/getCapacityAsLong/isValid делегируют правильному баку независимо от режима, включая DISABLED, EMPTY и недопустимый ресурс. | [Fluid](resources/fluid-system.md#fluidporthandler) |
+| FPH-06 | Неверный внешний индекс в чтениях и передаче отклоняется, включая пустой маршрут. | [Fluid](resources/fluid-system.md#fluidporthandler) |
+| FPH-07 | Вставка в INPUT доступный порт допускается только в inputTanks и подчиняется фильтру/ёмкости; частичная вставка допустима. | [Fluid](resources/fluid-system.md#fluidporthandler) |
+| FPH-08 | Вставка в OUTPUT, SERVICE, DISABLED, недоступный порт или бак вне inputTanks запрещена. | [Fluid](resources/fluid-system.md#fluidporthandler) |
+| FPH-09 | Несколько портов могут передавать в один физический бак без отдельных копий запаса. | [Fluid](resources/fluid-system.md#fluidporthandler) |
+| FPH-10 | В OUTPUT извлекаются только outputTanks; в SERVICE — только serviceTanks; INPUT и DISABLED не извлекают. | [Fluid](resources/fluid-system.md#fluidporthandler) |
+| FPH-11 | Недоступность, несовпадение ресурса и отсутствие запаса ограничивают или запрещают извлечение. | [Fluid](resources/fluid-system.md#fluidporthandler) |
+| FPH-12 | При каждом запросе учитываются живые режим и доступность; смена режима не требует пересоздания handler. | [Fluid](resources/fluid-system.md#fluidporthandler) |
+| FPH-13 | Разрешённая операция использует переданный TransactionContext; rollback вставки и извлечения не уведомляет. | [Fluid](resources/fluid-system.md#fluidporthandler) |
+| FPH-14 | Committed nested меняет подтверждённое состояние только при root commit; отмена root откатывает изменения, повторные вставки уведомляются один раз для бака. | [Fluid](resources/fluid-system.md#fluidporthandler) |
+| FPH-15 | Отрицательный amount, null ресурс/transaction отклоняются; нулевой запрос не меняет состояние и не уведомляет. | [Fluid](resources/fluid-system.md#fluidporthandler) |
+| FPH-16 | Запрещённые операции возвращают 0 без изменений и уведомлений. | [Fluid](resources/fluid-system.md#fluidporthandler) |
+
+### FTOP (13)
+
+**FluidPortPointTest, FluidPortTopologyTest.**
+
+| ID | Проверка | ADR / источник |
+|---|---|---|
+| FTOP-01 | FluidPortPoint сохраняет portId, локальное смещение и внешнюю грань; нулевые, отрицательные и вертикальные смещения, все шесть граней допустимы. | [Fluid](resources/fluid-system.md#физические-точки-и-топология) |
+| FTOP-02 | Null компонента точки отклоняется с NullPointerException; mutable BlockPos защитно приводится к immutable и не меняет равенство/hash. | [Fluid](resources/fluid-system.md#физические-точки-и-топология) |
+| FTOP-03 | Топология копирует список с сохранением порядка и возвращает неизменяемые points/portIds; пустая топология допустима. | [Fluid](resources/fluid-system.md#физические-точки-и-топология) |
+| FTOP-04 | Null списка/элемента отклоняется с NullPointerException; равенство топологий учитывает порядок и значения точек. | [Fluid](resources/fluid-system.md#физические-точки-и-топология) |
+| FTOP-05 | Повтор ID или пары смещения и грани отклоняется, в том числе после корректных точек. | [Fluid](resources/fluid-system.md#физические-точки-и-топология) |
+| FTOP-06 | Разные грани на одной позиции и одинаковые грани на разных позициях допустимы; геометрическая идентичность разных ресурсных топологий независима. | [Fluid](resources/fluid-system.md#физические-точки-и-топология) |
+| FTOP-07 | resolvePort поворачивает смещение вокруг Y по NORTH/EAST/SOUTH/WEST, сохраняет y и вертикальные грани, поворачивает горизонтальные. | [Fluid](resources/fluid-system.md#физические-точки-и-топология) |
+| FTOP-08 | Нулевые и чисто вертикальные смещения корректны во всех допустимых ориентациях. | [Fluid](resources/fluid-system.md#физические-точки-и-топология) |
+| FTOP-09 | Мировая точка вычисляется из заданного origin без изменения топологии и без алиаса mutable origin. | [Fluid](resources/fluid-system.md#физические-точки-и-топология) |
+| FTOP-10 | Прямой lookup и обратный поиск согласованы для разных origin, всех 24 комбинаций facing и localOutwardFace. | [Fluid](resources/fluid-system.md#физические-точки-и-топология) |
+| FTOP-11 | findPort требует точного совпадения мировой позиции и внешней грани, не считает соседнюю позицию портом. | [Fluid](resources/fluid-system.md#физические-точки-и-топология) |
+| FTOP-12 | Неизвестный ID, отсутствующая точка и пустая топология возвращают пустой Optional. | [Fluid](resources/fluid-system.md#физические-точки-и-топология) |
+| FTOP-13 | Null аргументов и вертикальный facing отклоняются до поиска, включая пустую топологию. | [Fluid](resources/fluid-system.md#физические-точки-и-топология) |
+
+### FEH (13)
+
+**FluidEndpointHandlerTest.**
+
+| ID | Проверка | ADR / источник |
+|---|---|---|
+| FEH-01 | Null delegate/validity отклоняется с NullPointerException; конструктор не обращается к зависимостям. | [Fluid](resources/fluid-system.md#fluidendpointhandler) |
+| FEH-02 | Действительная привязка делегирует точные аргументы и возвращает исходные результаты чтений и передач, включая частичный результат. | [Fluid](resources/fluid-system.md#fluidendpointhandler) |
+| FEH-03 | Недействительная привязка даёт size=0, EMPTY, 0L/0 и false без проверки индекса и делегирования. | [Fluid](resources/fluid-system.md#fluidendpointhandler) |
+| FEH-04 | Динамическая validity при каждом обращении может временно запретить и затем восстановить операции той же ссылки. | [Fluid](resources/fluid-system.md#fluidendpointhandler) |
+| FEH-05 | Исключение validity или делегата передаётся без повтора операции. | [Fluid](resources/fluid-system.md#fluidendpointhandler) |
+| FEH-06 | getCapacityAsLong/isValid отклоняют null resource до вызова validity. | [Fluid](resources/fluid-system.md#fluidendpointhandler) |
+| FEH-07 | Индексные insert/extract отклоняют null resource/transaction, пустой resource и отрицательный amount до проверки validity. | [Fluid](resources/fluid-system.md#fluidendpointhandler) |
+| FEH-08 | Нулевой индексный запрос возвращает 0 без вызова validity, проверки индекса и делегирования; действительная ссылка передаёт проверку индекса делегату. | [Fluid](resources/fluid-system.md#fluidendpointhandler) |
+| FEH-09 | Унаследованные агрегатные операции проходят индексы по порядку, передают остаток запроса и исходный TransactionContext, прекращаются при выполнении запроса или исчерпании баков. | [Fluid](resources/fluid-system.md#fluidendpointhandler) |
+| FEH-10 | В агрегатной операции validity проверяется повторно при индексных операциях; аргументы ресурса/количества проверяются даже при пустом endpoint. | [Fluid](resources/fluid-system.md#fluidendpointhandler) |
+| FEH-11 | Корректный агрегатный запрос к пустому endpoint не требует обращения к transaction; null transaction отклоняется при достижении индексной операции. | [Fluid](resources/fluid-system.md#fluidendpointhandler) |
+| FEH-12 | Операции с реальным storage сохраняют компоненты и ёмкости, поддерживают partial transfer, root commit и rollback, включая committed child. | [Fluid](resources/fluid-system.md#fluidendpointhandler) |
+| FEH-13 | Физически действительная ссылка сохраняет чтения при DISABLED; живой режим запрещает передачу независимо от validity. | [Fluid](resources/fluid-system.md#fluidendpointhandler) |
 
 ### FRP (12)
 
@@ -1578,7 +1851,7 @@ GEN-STRUCT-01–06 проверены в части тестового насл�
 | FRP-11 | Смена конфигурации: dirty, актуализация снимка, публикация, адресный hook; без отката записанного режима при исключении. | 029, [runtime](resources/fluid-system.md#fluidruntimeparticipant) |
 | FRP-12 | Передача использует исходную транзакцию, dirty только при root commit; уведомления не загружают удалённый чанк. | 029, [runtime](resources/fluid-system.md#fluidruntimeparticipant) |
 
-### FNBT (8)
+### FNBT (12)
 
 **MachineFluidStoragePersistenceTest, FluidRuntimeParticipantPersistenceTest; интеграция EIF08.**
 
@@ -1592,8 +1865,12 @@ GEN-STRUCT-01–06 проверены в части тестового насл�
 | FNBT-06 | Повреждённая секция ports отключает все, неверное/запрещённое значение — только соответствующий ID. | [NBT](resources/fluid-system.md#сохранение-и-восстановление) |
 | FNBT-07 | Неизвестные ID и посторонние ресурсные секции игнорируются; ошибки формата секций не мешают восстановлению другой. | [NBT](resources/fluid-system.md#сохранение-и-восстановление) |
 | FNBT-08 | Save/load не требуют world access и выполняются тихо; обязательные аргументы проверяются до изменений. | [NBT](resources/fluid-system.md#сохранение-и-восстановление) |
+| FNBT-09 | MachineFluidStorage восстанавливает корректный список stacks с компонентами, количеством, пустыми баками и исходным порядком; индексы и журналы транзакций сохранены. | [хранилище](resources/fluid-system.md#определения-и-хранилище) |
+| FNBT-10 | Некорректный тип/размер списка, отсутствующий ключ или полный/частичный отказ decode сохраняет содержимое, включая частичный decode с совпавшим остаточным размером. | [хранилище](resources/fluid-system.md#определения-и-хранилище) |
+| FNBT-11 | При восстановлении ранее допустимого содержимого не применяются фильтры и обрезание по ёмкости; listener не уведомляется. | [хранилище](resources/fluid-system.md#определения-и-хранилище) |
+| FNBT-12 | Восстановленное содержимое независимо от источника и другого storage; после отказа восстановления текущее содержимое сериализуется и хранилище остаётся пригодным для обычной передачи. | [хранилище](resources/fluid-system.md#определения-и-хранилище) |
 
-**Итого:** 20 ID в двух группах. Все прежние 789 ID сохранены; всего 809 требований. Число ID не равно числу исполненных тестов.
+**Итого Fluid:** 178 уникальных ID в 19 группах. Все прежние 789 ID сохранены; всего 967 требований. Число ID не равно числу методов или исполненных тестов.
 
 ## Рекомендуемые уровни
 
