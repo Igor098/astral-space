@@ -5,6 +5,7 @@ import net.neoforged.fml.common.Mod;
 import ru.greatdragonx.astralspace.gametest.common.energy.AbstractEnergyMachineIntegrationGameTests;
 import ru.greatdragonx.astralspace.gametest.common.energy.generator.GeneratorGameTestRegistration;
 import ru.greatdragonx.astralspace.gametest.common.integration.EnergyItemIntegrationGameTests;
+import ru.greatdragonx.astralspace.gametest.common.integration.EnergyItemFluidIntegrationGameTests;
 import ru.greatdragonx.astralspace.gametest.common.machine.AbstractMachineRuntimeGameTests;
 import ru.greatdragonx.astralspace.gametest.modules.energy.coal.CoalGameTestRegistration;
 import ru.greatdragonx.astralspace.gametest.modules.energy.lava.LavaGameTestRegistration;
@@ -25,6 +26,7 @@ public final class AstralSpaceGameTestMod {
         AbstractMachineRuntimeGameTests.register(modEventBus);
         AbstractEnergyMachineIntegrationGameTests.register(modEventBus);
         EnergyItemIntegrationGameTests.register(modEventBus);
+        EnergyItemFluidIntegrationGameTests.register(modEventBus);
         GeneratorGameTestRegistration.register(modEventBus);
         LavaGameTestRegistration.register(modEventBus);
         CoalGameTestRegistration.register(modEventBus);

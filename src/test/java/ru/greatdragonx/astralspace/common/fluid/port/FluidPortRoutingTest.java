@@ -12,6 +12,7 @@ import java.util.Map;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static ru.greatdragonx.astralspace.common.fluid.port.FluidRoutingTestFixtures.routingWithDerivedRules;
 
 class FluidPortRoutingTest {
     private static final FluidPortId LEFT = new FluidPortId("left");
@@ -43,7 +44,7 @@ class FluidPortRoutingTest {
     }
 
     private static FluidPortRouting routing(Map<FluidPortId, FluidPortRoute> routes) {
-        return new FluidPortRouting(
+        return routingWithDerivedRules(
             routes,
             TANK_DEFINITIONS
         );
@@ -285,7 +286,7 @@ class FluidPortRoutingTest {
     void shouldRejectNullTankDefinitions() {
         assertThrows(
             NullPointerException.class,
-            () -> new FluidPortRouting(
+            () -> routingWithDerivedRules(
                 Map.of(),
                 null
             )
@@ -313,7 +314,7 @@ class FluidPortRoutingTest {
 
         assertThrows(
             IllegalArgumentException.class,
-            () -> new FluidPortRouting(
+            () -> routingWithDerivedRules(
                 Map.of(
                     LEFT,
                     invalidRoute
@@ -353,7 +354,7 @@ class FluidPortRoutingTest {
 
         assertThrows(
             IllegalArgumentException.class,
-            () -> new FluidPortRouting(
+            () -> routingWithDerivedRules(
                 Map.of(
                     LEFT,
                     invalidRoute
@@ -381,7 +382,7 @@ class FluidPortRoutingTest {
 
         assertThrows(
             IllegalArgumentException.class,
-            () -> new FluidPortRouting(
+            () -> routingWithDerivedRules(
                 Map.of(
                     LEFT,
                     route("lava_input")
@@ -398,7 +399,7 @@ class FluidPortRoutingTest {
             List.of(new FluidTankId("product_output")),
             List.of(new FluidTankId("lava_input"))
         );
-        FluidPortRouting routing = new FluidPortRouting(
+        FluidPortRouting routing = routingWithDerivedRules(
             Map.of(
                 LEFT,
                 validRoute

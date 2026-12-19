@@ -108,6 +108,7 @@ public class LavaGeneratorBlockEntity extends BlockEntity implements MenuProvide
         MachineSide.BOTTOM,
         new FluidPortId("lava_generator.bottom")
     );
+    private static final FluidPortRules FLUID_PORT_RULES = createFluidPortRules();
     private static final List<FluidTankDefinition> FLUID_TANK_DEFINITIONS =
         List.of(new FluidTankDefinition(
             LAVA_TANK_ID,
@@ -132,7 +133,7 @@ public class LavaGeneratorBlockEntity extends BlockEntity implements MenuProvide
             ROUTE,
             FLUID_PORT_IDS.get(MachineSide.BOTTOM),
             ROUTE
-        ), FLUID_TANK_DEFINITIONS
+        ), FLUID_TANK_DEFINITIONS, FLUID_PORT_RULES
     );
 
     private final EnergyPortConfiguration energyPortConfiguration;
@@ -270,24 +271,13 @@ public class LavaGeneratorBlockEntity extends BlockEntity implements MenuProvide
 
         this.fluidStorage = new MachineFluidStorage(FLUID_TANK_DEFINITIONS, this::setChanged);
 
-        Map<FluidPortId, FluidPortMode> initialFluidModes = new HashMap<>();
-        for (Map.Entry<MachineSide, FluidPortId> entry : FLUID_PORT_IDS.entrySet()) {
-            MachineSide side = entry.getKey();
-            FluidPortId portId = entry.getValue();
-
-            FluidPortMode mode =
-                side == MachineSide.RIGHT ? FluidPortMode.INPUT : FluidPortMode.DISABLED;
-
-            initialFluidModes.put(portId, mode);
-        }
-
         this.fluidPortConfiguration = new FluidPortConfiguration(
-            initialFluidModes,
-            this::onPortConfigurationChanged
+            FLUID_PORT_RULES.defaultModes(),
+            portId -> this.onPortConfigurationChanged()
         );
 
         this.fluidPortPolicy = new ConfigurableFluidPortPolicy(
-            createAllowedFluidModes(),
+            FLUID_PORT_RULES.allowedModes(),
             this.fluidPortConfiguration::getMode,
             portId -> true
         );
@@ -324,7 +314,10 @@ public class LavaGeneratorBlockEntity extends BlockEntity implements MenuProvide
         return ModelData.builder().with(
             MachineModelProperties.VISUAL_VARIANTS,
             this.createVisualVariantsSnapshot()
-        ).with(MachineModelProperties.VISUAL_PORTS, this.createVisualPortsSnapshot()).build();
+        ).with(
+            MachineModelProperties.VISUAL_PORTS,
+            this.createVisualPortsSnapshot()
+        ).build();
     }
 
     @Override
@@ -700,21 +693,44 @@ public class LavaGeneratorBlockEntity extends BlockEntity implements MenuProvide
         return allowedModes;
     }
 
-    private static @NonNull Map<FluidPortId, Set<FluidPortMode>> createAllowedFluidModes()
+    /**
+     * Создаёт декларативные правила жидкостных портов
+     * лавового генератора.
+     *
+     * <p>Все жидкостные порты поддерживают режимы
+     * {@link FluidPortMode#INPUT},
+     * {@link FluidPortMode#SERVICE} и
+     * {@link FluidPortMode#DISABLED}.</p>
+     *
+     * <p>По умолчанию правый порт генератора работает
+     * в режиме приёма жидкости. Остальные жидкостные
+     * порты отключены.</p>
+     *
+     * <p>Все порты поддерживают пользовательское
+     * изменение режима в пределах множества
+     * разрешённых режимов.</p>
+     *
+     * @return неизменяемое описание правил
+     * жидкостных портов генератора
+     */
+    private static @NonNull FluidPortRules createFluidPortRules()
     {
-        Map<FluidPortId, Set<FluidPortMode>> allowedModes = new HashMap<>();
-
-        Set<FluidPortMode> modes = Set.of(
+        Set<FluidPortMode> allowedModes = Set.of(
             FluidPortMode.INPUT,
             FluidPortMode.SERVICE,
             FluidPortMode.DISABLED
         );
 
-        for (FluidPortId portId : FLUID_PORT_IDS.values()) {
-            allowedModes.put(portId, modes);
+        List<FluidPortRule> rules = new ArrayList<>();
+
+        for (Map.Entry<MachineSide, FluidPortId> entry : FLUID_PORT_IDS.entrySet()) {
+            FluidPortMode defaultMode =
+                entry.getKey() == MachineSide.RIGHT ? FluidPortMode.INPUT : FluidPortMode.DISABLED;
+
+            rules.add(new FluidPortRule(entry.getValue(), defaultMode, allowedModes));
         }
 
-        return allowedModes;
+        return new FluidPortRules(FluidPortRules.ConfigurationType.CONFIGURABLE, rules);
     }
 
     private boolean tryStartBurning() {

@@ -1,6 +1,6 @@
 # Astral Space — архитектура машин и ресурсных систем
 
-> **Статус:** Machine Core, централизованная публикация ресурсных изменений, самостоятельные Energy и Item-контуры, общая генераторная база и общая динамическая модель реализованы. Coal Generator Mk I интегрирован. Серверная регрессия — 253/253 GameTest; unit-тесты и Javadoc пройдены. Серверная миграция Lava и Fluid-runtime остаются отдельными задачами. Матрица сохраняет 789 ID требований; фактическое покрытие и ограничения фиксируются отдельно.
+> **Статус:** Machine Core, централизованная публикация ресурсных изменений, самостоятельные Energy, Item и Fluid-контуры, общая генераторная база и общая динамическая модель реализованы. Coal Generator Mk I интегрирован. Серверная регрессия — 265/265 GameTests; unit-тесты и Javadoc пройдены. Серверная миграция Lava остаётся следующей задачей. Матрица содержит 967 ID требований; фактическое покрытие и ограничения фиксируются отдельно.
 > **Базовая платформа:** Minecraft 1.21.11 / NeoForge 21.11.45 / Java 21.  
 > **Первоначальная фиксация:** 2026-11-01. Актуализация: 2026-12-05.  
 > **Язык:** русский.
@@ -19,12 +19,12 @@
 | Общий lifecycle и целевая иерархия | Machine Core, ресурсные участники, общий контекст, WorldPortPoint, MachineResourceChanges и FE-база реализованы; серверная интеграция проверена | [AS-MACHINE-029](decisions/AS-MACHINE-029.md), [целевая иерархия](core/machine-architecture.md#целевая-иерархия), [core/machine-lifecycle.md](core/machine-lifecycle.md) |
 | Базовый генератор | Этап 9 завершён (20/20); генератор адаптирован к общему lifecycle/FE. Стратегия и алгоритмы сохранены; порядок проверки процесса при NBT исправлен | [generators/generator-system.md](generators/generator-system.md), [core/redstone-system.md](core/redstone-system.md) |
 | Конкретные генераторы | Coal интегрирован в общую архитектуру; Lava использует действующий собственный серверный контур | [Coal](generators/coal-generator-mk1.md), [Lava](generators/lava-generator-mk1.md) |
-| Fluid | Базовое хранилище, режимы, маршруты и handlers реализованы; самостоятельный Fluid-runtime остаётся целевым | [resources/fluid-system.md](resources/fluid-system.md) |
+| Fluid | Хранилище, режимы, маршруты, handlers, топология, самостоятельный Fluid-runtime и NBT реализованы | [resources/fluid-system.md](resources/fluid-system.md) |
 | Визуализация | Общая динамическая модель, именованные области, размещение портов и атлас статусов реализованы | [core/visual-system.md](core/visual-system.md) |
 | Item | Хранилище, правила, политики, маршруты, обработчики, топология, runtime и NBT реализованы; композиция с FE проверена на тестовой BE | [resources/item/item-system.md](resources/item/item-system.md), [resources/item/item-port-system.md](resources/item/item-port-system.md), [resources/item/item-storage-system.md](resources/item/item-storage-system.md) |
 | Gas, Consumer/Storage, производство, многокамерность, мультиблоки, транспорт | Согласованные принципы; конкретная общая реализация предстоит либо частична | [содержание](#содержание), [план](implementation-plan.md) |
 
-Актуальная регрессия: 253/253 GameTest, test и javadoc пройдены. [Фактическое покрытие](test-matrix.md#фактическое-покрытие-coal-generator-mk-i-и-ресурсной-публикации-2026-12-16) отделено от проектных требований. Следующее направление — [Fluid-runtime и серверная миграция Lava](implementation-plan.md#следующее-направление--fluid-runtime-и-lava); нерешённые контракты — [open-questions.md](open-questions.md).
+Актуальная регрессия: 265/265 GameTests; test и javadoc пройдены. [Фактическое покрытие](test-matrix.md#фактическое-покрытие-fluid-системы) отделено от проектных требований. Следующее направление — [серверная миграция Lava](implementation-plan.md#следующее-направление--fluid-runtime-и-lava); нерешённые контракты — [open-questions.md](open-questions.md).
 
 ## Правила ведения документации
 
@@ -92,7 +92,7 @@
 | [resources/item/item-system.md](resources/item/item-system.md) | Предметные слоты, маршруты, загрузка, сервисное извлечение, топливо и целевая архитектура |
 | [resources/item/item-port-system.md](resources/item/item-port-system.md) | Точные контракты: ID, режимы, правила, policy, конфигурация и фабрика |
 | [resources/item/item-storage-system.md](resources/item/item-storage-system.md) | Технические контракты ItemSlotId, ItemSlotRole, ItemSlotDefinition и MachineItemStorage |
-| [resources/fluid-system.md](resources/fluid-system.md) | Баки, роли, реализованные Fluid-хранилища/маршруты/handlers и целевой runtime |
+| [resources/fluid-system.md](resources/fluid-system.md) | Баки, роли, хранилище, маршруты, физические обработчики, самостоятельный runtime и NBT |
 | [resources/gas-system.md](resources/gas-system.md) | Самостоятельная газовая подсистема, целевые правила и границы |
 | [processing/recipes-and-processing.md](processing/recipes-and-processing.md) | Рецепты, атомарные операции, состояния и камеры |
 | [processing/automation-and-scheduling.md](processing/automation-and-scheduling.md) | АвтоВход/АвтоВыход, Round Robin, бюджеты и резервирование |
@@ -217,6 +217,6 @@ docs/architecture/machines/
 
 ## Как продолжать работу
 
-Актуальный порядок внедрения — [implementation-plan.md](implementation-plan.md). Действующие решения 021–030 определяют общие контракты. Реализация конкретных генераторов описана в [спецификации Coal](generators/coal-generator-mk1.md) и [спецификации Lava](generators/lava-generator-mk1.md). Реализованные [общий lifecycle](core/machine-lifecycle.md), [предметная подсистема](resources/item/item-system.md), [порты и runtime](resources/item/item-port-system.md), [хранилище](resources/item/item-storage-system.md) и [NBT](core/persistence-and-networking.md#сохранение-предметного-контура) используются без повторного проектирования. [Целевой Fluid-runtime](resources/fluid-system.md#целевой-fluid-runtime-при-миграции-lava) относится к миграции Lava. Требования и фактические результаты — [матрица](test-matrix.md); границы продолжения — [открытые вопросы](open-questions.md).
+Актуальный порядок внедрения — [implementation-plan.md](implementation-plan.md). Действующие решения 021–030 определяют общие контракты. Реализация конкретных генераторов описана в [спецификации Coal](generators/coal-generator-mk1.md) и [спецификации Lava](generators/lava-generator-mk1.md). Реализованные [общий lifecycle](core/machine-lifecycle.md), [предметная подсистема](resources/item/item-system.md), [порты и runtime](resources/item/item-port-system.md), [хранилище](resources/item/item-storage-system.md) и [NBT](core/persistence-and-networking.md#сохранение-предметного-контура) используются без повторного проектирования. [Жидкостная подсистема и runtime](resources/fluid-system.md#fluidruntimeparticipant) реализованы. Требования и фактические результаты — [матрица](test-matrix.md); границы продолжения — [открытые вопросы](open-questions.md).
 
 Горячее внешнее изменение NBT работающей серверной BE не поддерживается. Границы физической выгрузки/загрузки, перезапуска, клиентских сетевых сценариев, реальных хэтчей и нагрузки фиксируются в матрице. Не трактовать реализацию отдельного механизма как универсальный контракт.

@@ -19,6 +19,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static ru.greatdragonx.astralspace.common.fluid.port.FluidRoutingTestFixtures.routingWithDerivedRules;
 
 class FluidPortHandlerTest {
 
@@ -106,7 +107,7 @@ class FluidPortHandlerTest {
         MachineFluidStorage storage = storage(notifications);
         AtomicReference<FluidPortMode> mode = new AtomicReference<>(initialMode);
         AtomicBoolean available = new AtomicBoolean(true);
-        FluidPortRouting routing = new FluidPortRouting(
+        FluidPortRouting routing = routingWithDerivedRules(
             Map.of(
                 LEFT,
                 route
@@ -285,7 +286,7 @@ class FluidPortHandlerTest {
 
         IllegalArgumentException error = assertThrows(
             IllegalArgumentException.class,
-            () -> new FluidPortRouting(
+            () -> routingWithDerivedRules(
                 Map.of(
                     LEFT,
                     invalidRoute
@@ -1204,7 +1205,7 @@ class FluidPortHandlerTest {
         AtomicInteger notifications = new AtomicInteger();
         MachineFluidStorage storage = storage(notifications);
 
-        FluidPortRouting routing = new FluidPortRouting(
+        FluidPortRouting routing = routingWithDerivedRules(
             Map.of(
                 LEFT,
                 new FluidPortRoute(

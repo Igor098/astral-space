@@ -1,10 +1,14 @@
 package ru.greatdragonx.astralspace.common.fluid.storage;
 
+import net.minecraft.core.NonNullList;
+import net.minecraft.world.level.storage.ValueInput;
 import net.neoforged.neoforge.fluids.FluidStack;
 import net.neoforged.neoforge.transfer.fluid.FluidResource;
 import net.neoforged.neoforge.transfer.fluid.FluidStacksResourceHandler;
 import org.jetbrains.annotations.Unmodifiable;
 import org.jspecify.annotations.NonNull;
+import ru.greatdragonx.astralspace.AstralSpace;
+import ru.greatdragonx.astralspace.common.serialization.StrictCodecs;
 
 import java.util.*;
 
@@ -27,6 +31,21 @@ import java.util.*;
  * задаёт соответствие между их идентификаторами
  * и внутренними индексами хранилища.</p>
  *
+ * <p>Количество резервуаров и соответствие между
+ * их идентификаторами и индексами остаются
+ * неизменными в течение всего времени
+ * существования хранилища.</p>
+ *
+ * <p>При восстановлении сохранённого содержимого
+ * допускается только полностью декодированный
+ * список с количеством элементов,
+ * соответствующим количеству определений.
+ * Некорректные данные не изменяют
+ * текущее содержимое хранилища.</p>
+ *
+ * <p>Восстановление выполняется без вызова
+ * обработчика уведомления.</p>
+ *
  * <p>Определения проверяются и защитно копируются
  * при создании объекта. Пустая конфигурация,
  * повторяющиеся идентификаторы и значения
@@ -48,11 +67,12 @@ import java.util.*;
  * внешнего доступа и не управляет настройками
  * {@link ru.greatdragonx.astralspace.common.fluid.port.FluidPortPolicy}.</p>
  *
- * <p>Компонент также не отвечает непосредственно
- * за сериализацию NBT, синхронизацию с клиентом
- * или регистрацию Minecraft capabilities.</p>
+ * <p>Компонент не определяет расположение
+ * сохранённых данных в общей структуре NBT
+ * механизма, не отвечает за синхронизацию
+ * с клиентом или регистрацию Minecraft capabilities.</p>
  */
-public class MachineFluidStorage extends FluidStacksResourceHandler {
+public final class MachineFluidStorage extends FluidStacksResourceHandler {
     private final List<FluidTankDefinition> definitions;
     private final Runnable changeListener;
 
@@ -146,10 +166,7 @@ public class MachineFluidStorage extends FluidStacksResourceHandler {
      *                                  повторяющиеся
      *                                  идентификаторы
      */
-    public MachineFluidStorage(
-        List<FluidTankDefinition> definitions,
-        Runnable changeListener
-    )
+    public MachineFluidStorage(List<FluidTankDefinition> definitions, Runnable changeListener)
     {
         this(new ValidatedDefinitions(validateDefinitions(definitions)), changeListener);
     }
@@ -176,10 +193,7 @@ public class MachineFluidStorage extends FluidStacksResourceHandler {
      *                                   списка определений
      */
     @Override
-    protected int getCapacity(
-        int index,
-        @NonNull FluidResource resource
-    )
+    protected int getCapacity(int index, @NonNull FluidResource resource)
     {
         return this.definitions.get(index).capacity();
     }
@@ -210,10 +224,7 @@ public class MachineFluidStorage extends FluidStacksResourceHandler {
      *                         до изменения
      */
     @Override
-    protected void onContentsChanged(
-        int index,
-        @NonNull FluidStack previousContents
-    )
+    protected void onContentsChanged(int index, @NonNull FluidStack previousContents)
     {
         this.changeListener.run();
     }
@@ -228,6 +239,12 @@ public class MachineFluidStorage extends FluidStacksResourceHandler {
      * <p>Для несуществующих индексов возвращается
      * {@code false} без вызова предиката.</p>
      *
+     * <p>Пустой жидкостный ресурс не считается допустимым
+     * содержимым резервуара. Для корректного индекса
+     * значение {@code null} запрещено.
+     * В обоих случаях предикат допустимости
+     * не вызывается.</p>
+     *
      * <p>Метод не проверяет свободную вместимость,
      * текущее количество жидкости, производственную
      * роль резервуара или ограничения внешних портов.</p>
@@ -240,14 +257,20 @@ public class MachineFluidStorage extends FluidStacksResourceHandler {
      * @return {@code true}, если ресурс разрешён
      * для указанного резервуара;
      * иначе {@code false}
+     * @throws NullPointerException если индекс корректен,
+     *                              а resource равен
+     *                              {@code null}
      */
     @Override
-    public boolean isValid(
-        int index,
-        @NonNull FluidResource resource
-    )
+    public boolean isValid(int index, @NonNull FluidResource resource)
     {
         if (index < 0 || index >= this.definitions.size()) {
+            return false;
+        }
+
+        Objects.requireNonNull(resource, "resource cannot be null");
+
+        if (resource.isEmpty()) {
             return false;
         }
 
@@ -300,6 +323,119 @@ public class MachineFluidStorage extends FluidStacksResourceHandler {
     }
 
     /**
+     * Создаёт независимый снимок текущего
+     * содержимого жидкостного хранилища.
+     *
+     * <p>Возвращаемый список имеет фиксированный
+     * размер, соответствующий количеству резервуаров
+     * хранилища, и сохраняет их исходный порядок.</p>
+     *
+     * <p>Каждый непустой стак жидкости копируется
+     * посредством {@link FluidStack#copy()} с сохранением
+     * жидкости, количества и компонентов данных.</p>
+     *
+     * <p>Изменения списка и скопированных непустых
+     * стаков не изменяют содержимое хранилища.
+     * Последующие изменения хранилища также
+     * не изменяют ранее полученный снимок.</p>
+     *
+     * <p>Снимок отражает текущее видимое состояние,
+     * включая предварительные изменения
+     * в незавершённых транзакциях.</p>
+     *
+     * <p>Метод не вызывает предикаты допустимости,
+     * обработчик уведомления и не открывает
+     * новую транзакцию.</p>
+     *
+     * @return независимая копия содержимого хранилища
+     */
+    @Override
+    public @NonNull NonNullList<FluidStack> copyToList() {
+        NonNullList<FluidStack> list = NonNullList.withSize(this.size(), FluidStack.EMPTY);
+
+        for (int index = 0; index < this.size(); index++) {
+            list.set(index, this.stacks.get(index).copy());
+        }
+
+        return list;
+    }
+
+    /**
+     * Выполняет тихое восстановление содержимого
+     * жидкостного хранилища.
+     *
+     * <p>Содержимое декодируется посредством
+     * унаследованного кодека NeoForge
+     * во временный список стаков жидкости.
+     * Частичные результаты декодирования
+     * не допускаются.</p>
+     *
+     * <p>Количество восстановленных резервуаров должно
+     * соответствовать количеству зарегистрированных
+     * определений. Несовместимый размер и отсутствие
+     * результата декодирования приводят к отказу
+     * от применения восстановленного содержимого
+     * с записью предупреждения в лог.</p>
+     *
+     * <p>Перед применением восстановленного содержимого
+     * создаются независимые копии стаков жидкости.
+     * Замена содержимого делегируется базовому
+     * обработчику NeoForge.</p>
+     *
+     * <p>Восстановление не проверяет предикаты допустимости
+     * и не ограничивает сохранённое количество жидкости
+     * настроенной вместимостью резервуаров.</p>
+     *
+     * <p>Метод не вызывает обработчик уведомления,
+     * не выполняет операции передачи жидкости
+     * и не открывает новую транзакцию.</p>
+     *
+     * <p>Восстановление должно выполняться вне
+     * незавершённых транзакций, затрагивающих
+     * данное хранилище.</p>
+     *
+     * @param input источник сохранённых данных
+     * @throws NullPointerException если input
+     *                              равен {@code null}
+     */
+    @Override
+    public void deserialize(@NonNull ValueInput input) {
+        Objects.requireNonNull(input, "input cannot be null");
+
+        Optional<NonNullList<FluidStack>> stacks = input.read(
+            VALUE_IO_KEY,
+            StrictCodecs.rejectPartial(this.codec)
+        );
+
+        if (stacks.isEmpty()) {
+            AstralSpace.LOGGER.warn("Failed to decode fluid storage contents");
+            return;
+        }
+
+        NonNullList<FluidStack> restoredStacks = stacks.get();
+
+        if (restoredStacks.size() != this.definitions.size()) {
+            AstralSpace.LOGGER.warn(
+                "Invalid fluid storage size: expected {}, got {}",
+                this.definitions.size(),
+                restoredStacks.size()
+            );
+            return;
+        }
+
+        NonNullList<FluidStack> copy = NonNullList.withSize(
+            restoredStacks.size(),
+            FluidStack.EMPTY
+        );
+
+        for (int index = 0; index < restoredStacks.size(); index++) {
+            copy.set(index, restoredStacks.get(index).copy());
+        }
+
+        super.setStacks(copy);
+    }
+
+    /**
      * Проверяет и копирует определения
      * жидкостных резервуаров.
      *
@@ -344,8 +480,8 @@ public class MachineFluidStorage extends FluidStacksResourceHandler {
         Set<FluidTankId> uniqueTankIds = new HashSet<>();
         for (FluidTankDefinition definition : validatedDefinitions) {
             if (!uniqueTankIds.add(definition.id())) {
-                throw new IllegalArgumentException(
-                    "Duplicate fluid tank id: " + definition.id().value());
+                throw new IllegalArgumentException("Duplicate fluid tank id: " +
+                    definition.id().value());
             }
         }
 
