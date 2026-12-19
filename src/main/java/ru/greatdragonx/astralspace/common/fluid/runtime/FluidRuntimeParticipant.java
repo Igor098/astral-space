@@ -21,6 +21,7 @@ import ru.greatdragonx.astralspace.common.machine.WorldPortPoint;
 import ru.greatdragonx.astralspace.common.machine.lifecycle.MachineResourceChanges;
 import ru.greatdragonx.astralspace.common.machine.lifecycle.MachineRuntimeContext;
 import ru.greatdragonx.astralspace.common.machine.lifecycle.MachineRuntimeParticipant;
+import ru.greatdragonx.astralspace.common.machine.port.PortRules;
 
 import java.util.*;
 import java.util.function.BiPredicate;
@@ -77,7 +78,7 @@ public final class FluidRuntimeParticipant implements MachineRuntimeParticipant 
 
     private final MachineRuntimeContext context;
     private final MachineFluidStorage storage;
-    private final FluidPortRules portRules;
+    private final PortRules<FluidPortId, FluidPortMode> portRules;
     private final FluidPortTopology portTopology;
     private final FluidPortRouting portRouting;
     private final FluidPortPolicy portPolicy;
@@ -217,7 +218,7 @@ public final class FluidRuntimeParticipant implements MachineRuntimeParticipant 
     public FluidRuntimeParticipant(
         @NonNull MachineRuntimeContext context,
         @NonNull List<FluidTankDefinition> tankDefinitions,
-        @NonNull FluidPortRules portRules,
+        @NonNull PortRules<FluidPortId, FluidPortMode> portRules,
         @NonNull FluidPortTopology portTopology,
         @NonNull Map<FluidPortId, FluidPortRoute> routes,
         @NonNull BooleanSupplier structureReady,
@@ -1454,7 +1455,7 @@ public final class FluidRuntimeParticipant implements MachineRuntimeParticipant 
      *                                  портов не совпадают
      */
     private static void validatePortIds(
-        @NonNull FluidPortRules portRules,
+        @NonNull PortRules<FluidPortId, FluidPortMode> portRules,
         @NonNull FluidPortTopology portTopology
     )
     {
@@ -1494,10 +1495,10 @@ public final class FluidRuntimeParticipant implements MachineRuntimeParticipant 
      *                                  режим DISABLED
      */
     private static void validateAllowedPortModes(
-        @NonNull FluidPortRules portRules
+        @NonNull PortRules<FluidPortId, FluidPortMode> portRules
     )
     {
-        if (portRules.configurationType() == FluidPortRules.ConfigurationType.FIXED) {
+        if (portRules.configurationType() == PortRules.ConfigurationType.FIXED) {
             return;
         }
 

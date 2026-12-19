@@ -48,6 +48,8 @@ import ru.greatdragonx.astralspace.common.machine.lifecycle.MachineRuntimeContex
 import ru.greatdragonx.astralspace.common.machine.lifecycle.MachineRuntimeParticipant;
 import ru.greatdragonx.astralspace.common.machine.lifecycle.MachineRuntimeState;
 import ru.greatdragonx.astralspace.gametest.AstralSpaceGameTestMod;
+import ru.greatdragonx.astralspace.common.machine.port.PortRule;
+import ru.greatdragonx.astralspace.common.machine.port.PortRules;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -74,12 +76,12 @@ public final class AbstractEnergyMachineIntegrationGameTests {
     private static final EnergyPortId BACK = new EnergyPortId("back");
     private static final EnergyPortId TOP = new EnergyPortId("top");
     private static final Set<EnergyPortMode> MODES = Set.of(INPUT, OUTPUT, DISABLED);
-    private static final EnergyPortRules RULES = new EnergyPortRules(
-        EnergyPortRules.ConfigurationType.CONFIGURABLE,
+    private static final PortRules<EnergyPortId, EnergyPortMode> RULES = new PortRules<>(
+        PortRules.ConfigurationType.CONFIGURABLE,
         List.of(
-            new EnergyPortRule(FRONT, INPUT, MODES),
-            new EnergyPortRule(BACK, OUTPUT, MODES),
-            new EnergyPortRule(TOP, INPUT, MODES)
+            new PortRule<>(FRONT, INPUT, MODES),
+            new PortRule<>(BACK, OUTPUT, MODES),
+            new PortRule<>(TOP, INPUT, MODES)
         )
     );
     private static final EnergyPortTopology TOPOLOGY = new EnergyPortTopology(List.of(

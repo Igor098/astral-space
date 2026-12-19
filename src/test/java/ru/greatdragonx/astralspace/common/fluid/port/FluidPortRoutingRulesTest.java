@@ -4,6 +4,8 @@ import org.junit.jupiter.api.Test;
 import ru.greatdragonx.astralspace.common.fluid.storage.FluidTankDefinition;
 import ru.greatdragonx.astralspace.common.fluid.storage.FluidTankId;
 import ru.greatdragonx.astralspace.common.fluid.storage.FluidTankRole;
+import ru.greatdragonx.astralspace.common.machine.port.PortRule;
+import ru.greatdragonx.astralspace.common.machine.port.PortRules;
 
 import java.util.HashMap;
 import java.util.List;
@@ -13,7 +15,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static ru.greatdragonx.astralspace.common.fluid.port.FluidPortMode.*;
-import static ru.greatdragonx.astralspace.common.fluid.port.FluidPortRules.ConfigurationType.*;
+import static ru.greatdragonx.astralspace.common.machine.port.PortRules.ConfigurationType.*;
 
 class FluidPortRoutingRulesTest {
     private static final FluidPortId LEFT = new FluidPortId("left");
@@ -28,14 +30,14 @@ class FluidPortRoutingRulesTest {
         new FluidTankDefinition(BOTH, FluidTankRole.BIDIRECTIONAL, 8_000, resource -> true)
     );
 
-    private static FluidPortRules fixed(FluidPortId portId, FluidPortMode mode) {
-        return new FluidPortRules(FIXED, List.of(new FluidPortRule(portId, mode, Set.of(mode))));
+    private static PortRules<FluidPortId, FluidPortMode> fixed(FluidPortId portId, FluidPortMode mode) {
+        return new PortRules<>(FIXED, List.of(new PortRule<>(portId, mode, Set.of(mode))));
     }
 
-    private static FluidPortRules configurable(FluidPortMode defaultMode, FluidPortMode... modes) {
-        return new FluidPortRules(
+    private static PortRules<FluidPortId, FluidPortMode> configurable(FluidPortMode defaultMode, FluidPortMode... modes) {
+        return new PortRules<>(
             CONFIGURABLE,
-            List.of(new FluidPortRule(LEFT, defaultMode, Set.of(modes)))
+            List.of(new PortRule<>(LEFT, defaultMode, Set.of(modes)))
         );
     }
 
@@ -64,7 +66,7 @@ class FluidPortRoutingRulesTest {
         nullKey.put(null, EMPTY);
         Map<FluidPortId, FluidPortRoute> nullValue = new HashMap<>();
         nullValue.put(LEFT, null);
-        FluidPortRules rules = fixed(LEFT, DISABLED);
+        PortRules<FluidPortId, FluidPortMode> rules = fixed(LEFT, DISABLED);
 
         assertAll(
             () -> assertThrows(NullPointerException.class,
@@ -141,7 +143,7 @@ class FluidPortRoutingRulesTest {
     @Test
     void shouldAllowSameBidirectionalTankInInputAndOutputRoutes() {
         FluidPortRoute route = new FluidPortRoute(List.of(BOTH), List.of(BOTH), List.of());
-        FluidPortRules rules = configurable(INPUT, INPUT, OUTPUT, DISABLED);
+        PortRules<FluidPortId, FluidPortMode> rules = configurable(INPUT, INPUT, OUTPUT, DISABLED);
 
         assertDoesNotThrow(() -> FluidPortRoutingValidator.validate(
             Map.of(LEFT, route), DEFINITIONS, rules
@@ -150,7 +152,7 @@ class FluidPortRoutingRulesTest {
 
     @Test
     void shouldRequireAllAllowedRoutesEvenWhenDefaultModeIsDisabled() {
-        FluidPortRules rules = configurable(DISABLED, INPUT, SERVICE, DISABLED);
+        PortRules<FluidPortId, FluidPortMode> rules = configurable(DISABLED, INPUT, SERVICE, DISABLED);
         FluidPortRoute inputOnly = route(INPUT, IN);
         FluidPortRoute inputAndService = new FluidPortRoute(List.of(IN), List.of(), List.of(IN));
 
@@ -165,7 +167,7 @@ class FluidPortRoutingRulesTest {
 
     @Test
     void shouldAcceptConfigurableRulesWithoutDisabledMode() {
-        FluidPortRules rules = configurable(INPUT, INPUT, SERVICE);
+        PortRules<FluidPortId, FluidPortMode> rules = configurable(INPUT, INPUT, SERVICE);
         FluidPortRoute route = new FluidPortRoute(List.of(IN), List.of(), List.of(IN));
 
         assertDoesNotThrow(() -> FluidPortRoutingValidator.validate(
@@ -187,8 +189,8 @@ class FluidPortRoutingRulesTest {
 
     @Test
     void shouldAcceptEmptyRoutesWithEmptyRulesOfBothTypes() {
-        for (FluidPortRules.ConfigurationType type : FluidPortRules.ConfigurationType.values()) {
-            FluidPortRules rules = new FluidPortRules(type, List.of());
+        for (PortRules.ConfigurationType type : PortRules.ConfigurationType.values()) {
+            PortRules<FluidPortId, FluidPortMode> rules = new PortRules<FluidPortId, FluidPortMode>(type, List.of());
 
             assertDoesNotThrow(() -> new FluidPortRouting(Map.of(), DEFINITIONS, rules));
         }
@@ -232,15 +234,15 @@ class FluidPortRoutingRulesTest {
         FluidPortId right = new FluidPortId("lava_generator.right");
         FluidPortRoute route = new FluidPortRoute(List.of(IN), List.of(), List.of(IN));
         Map<FluidPortId, FluidPortRoute> routes = new HashMap<>();
-        List<FluidPortRule> rules = portIds.stream()
-            .map(id -> new FluidPortRule(
+        List<PortRule<FluidPortId, FluidPortMode>> rules = portIds.stream()
+            .map(id -> new PortRule<>(
                 id, id.equals(right) ? INPUT : DISABLED, Set.of(INPUT, SERVICE, DISABLED)
             ))
             .toList();
         portIds.forEach(id -> routes.put(id, route));
 
         FluidPortRouting routing = new FluidPortRouting(
-            routes, DEFINITIONS, new FluidPortRules(CONFIGURABLE, rules)
+            routes, DEFINITIONS, new PortRules<>(CONFIGURABLE, rules)
         );
 
         for (FluidPortId portId : portIds) {

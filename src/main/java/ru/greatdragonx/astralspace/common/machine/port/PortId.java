@@ -1,5 +1,7 @@
 package ru.greatdragonx.astralspace.common.machine.port;
 
+import org.jspecify.annotations.NonNull;
+
 /**
  * Стабильный идентификатор логического
  * ресурсного порта механизма.
@@ -19,5 +21,5 @@ public interface PortId<M extends Enum<M> & PortMode> {
      * @return стабильное строковое значение
      * идентификатора
      */
-    String value();
+    @NonNull String value();
 }

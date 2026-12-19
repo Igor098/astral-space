@@ -18,14 +18,16 @@ import ru.greatdragonx.astralspace.common.item.storage.ItemSlotRole;
 import ru.greatdragonx.astralspace.common.machine.WorldPortPoint;
 import ru.greatdragonx.astralspace.common.machine.lifecycle.MachineResourceChanges;
 import ru.greatdragonx.astralspace.common.machine.lifecycle.MachineRuntimeContext;
+import ru.greatdragonx.astralspace.common.machine.port.PortRule;
+import ru.greatdragonx.astralspace.common.machine.port.PortRules;
 
 import java.util.*;
 
 import static net.minecraft.core.Direction.*;
 import static org.junit.jupiter.api.Assertions.*;
 import static ru.greatdragonx.astralspace.common.item.port.ItemPortMode.*;
-import static ru.greatdragonx.astralspace.common.item.port.ItemPortRules.ConfigurationType.CONFIGURABLE;
-import static ru.greatdragonx.astralspace.common.item.port.ItemPortRules.ConfigurationType.FIXED;
+import static ru.greatdragonx.astralspace.common.machine.port.PortRules.ConfigurationType.CONFIGURABLE;
+import static ru.greatdragonx.astralspace.common.machine.port.PortRules.ConfigurationType.FIXED;
 
 class ItemRuntimeParticipantTest {
     private static final ItemPortId BACK = new ItemPortId("test.back");
@@ -39,11 +41,11 @@ class ItemRuntimeParticipantTest {
     private static final BlockPos BACK_POS = new BlockPos(100, 64, 201);
     private static final BlockPos ROTATED_BACK_POS = new BlockPos(99, 64, 200);
     private static final Set<ItemPortMode> FUEL_MODES = Set.of(INPUT, SERVICE, DISABLED);
-    private static final ItemPortRules RULES = new ItemPortRules(
+    private static final PortRules<ItemPortId, ItemPortMode> RULES = new PortRules<>(
         CONFIGURABLE, List.of(
-        new ItemPortRule(BACK, INPUT, FUEL_MODES),
-        new ItemPortRule(TOP, INPUT, Set.of(INPUT, DISABLED)),
-        new ItemPortRule(BOTTOM, OUTPUT, Set.of(OUTPUT, DISABLED))
+        new PortRule<>(BACK, INPUT, FUEL_MODES),
+        new PortRule<>(TOP, INPUT, Set.of(INPUT, DISABLED)),
+        new PortRule<>(BOTTOM, OUTPUT, Set.of(OUTPUT, DISABLED))
     )
     );
     private static final ItemPortTopology TOPOLOGY = new ItemPortTopology(List.of(
@@ -221,11 +223,11 @@ class ItemRuntimeParticipantTest {
     @Test
     void shouldRequireDisabledModeForEveryConfigurablePort() {
         Fixture f = new Fixture();
-        var rules = new ItemPortRules(
+        var rules = new PortRules<>(
             CONFIGURABLE, List.of(
-            new ItemPortRule(BACK, INPUT, Set.of(INPUT, SERVICE)),
-            new ItemPortRule(TOP, INPUT, Set.of(INPUT, DISABLED)),
-            new ItemPortRule(BOTTOM, OUTPUT, Set.of(OUTPUT, DISABLED))
+            new PortRule<>(BACK, INPUT, Set.of(INPUT, SERVICE)),
+            new PortRule<>(TOP, INPUT, Set.of(INPUT, DISABLED)),
+            new PortRule<>(BOTTOM, OUTPUT, Set.of(OUTPUT, DISABLED))
         )
         );
         assertThrows(
@@ -292,7 +294,7 @@ class ItemRuntimeParticipantTest {
     // IRP-03, IRP-07
     @Test
     void shouldSupportFixedPortsWithoutModeChanges() {
-        var rules = new ItemPortRules(FIXED, List.of(new ItemPortRule(TOP, INPUT, Set.of(INPUT))));
+        var rules = new PortRules<>(FIXED, List.of(new PortRule<>(TOP, INPUT, Set.of(INPUT))));
         var topology = new ItemPortTopology(List.of(new ItemPortPoint(TOP, BlockPos.ZERO, UP)));
         Fixture f = new Fixture(rules, topology, Map.of(TOP, ROUTES.get(TOP)));
         f.open();
@@ -307,9 +309,9 @@ class ItemRuntimeParticipantTest {
     // IRP-03
     @Test
     void shouldSupportEmptyPortSetsWithNonemptyStorage() {
-        for (var type : ItemPortRules.ConfigurationType.values()) {
+        for (var type : PortRules.ConfigurationType.values()) {
             Fixture f = new Fixture(
-                new ItemPortRules(type, List.of()),
+                new PortRules<ItemPortId, ItemPortMode>(type, List.of()),
                 new ItemPortTopology(List.of()),
                 Map.of()
             );
@@ -1103,7 +1105,7 @@ class ItemRuntimeParticipantTest {
         }
 
         Fixture(
-            ItemPortRules rules,
+            PortRules<ItemPortId, ItemPortMode> rules,
             ItemPortTopology topology,
             Map<ItemPortId, ItemPortRoute> routes
         )
@@ -1150,7 +1152,7 @@ class ItemRuntimeParticipantTest {
 
         ItemRuntimeParticipant create(
             List<ItemSlotDefinition> definitions,
-            ItemPortRules rules,
+            PortRules<ItemPortId, ItemPortMode> rules,
             ItemPortTopology topology,
             Map<ItemPortId, ItemPortRoute> routes
         )

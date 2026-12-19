@@ -20,6 +20,8 @@ import ru.greatdragonx.astralspace.common.energy.port.*;
 import ru.greatdragonx.astralspace.common.machine.WorldPortPoint;
 import ru.greatdragonx.astralspace.common.machine.lifecycle.MachineResourceChanges;
 import ru.greatdragonx.astralspace.common.machine.lifecycle.MachineRuntimeContext;
+import ru.greatdragonx.astralspace.common.machine.port.PortRule;
+import ru.greatdragonx.astralspace.common.machine.port.PortRules;
 
 import java.util.*;
 import java.util.stream.Stream;
@@ -27,8 +29,8 @@ import java.util.stream.Stream;
 import static net.minecraft.core.Direction.*;
 import static org.junit.jupiter.api.Assertions.*;
 import static ru.greatdragonx.astralspace.common.energy.port.EnergyPortMode.*;
-import static ru.greatdragonx.astralspace.common.energy.port.EnergyPortRules.ConfigurationType.CONFIGURABLE;
-import static ru.greatdragonx.astralspace.common.energy.port.EnergyPortRules.ConfigurationType.FIXED;
+import static ru.greatdragonx.astralspace.common.machine.port.PortRules.ConfigurationType.CONFIGURABLE;
+import static ru.greatdragonx.astralspace.common.machine.port.PortRules.ConfigurationType.FIXED;
 
 class EnergyRuntimeParticipantTest {
     private static final long CAPACITY = 10_000L;
@@ -44,10 +46,10 @@ class EnergyRuntimeParticipantTest {
             new EnergyPortPoint(BACK, new BlockPos(0, 0, 1), SOUTH),
             new EnergyPortPoint(TOP, BlockPos.ZERO, UP)
         ));
-    private static final EnergyPortRules RULES = new EnergyPortRules(
+    private static final PortRules<EnergyPortId, EnergyPortMode> RULES = new PortRules<>(
         CONFIGURABLE, List.of(
-        new EnergyPortRule(BACK, OUTPUT, ALL_MODES),
-        new EnergyPortRule(TOP, INPUT, Set.of(INPUT, DISABLED))
+        new PortRule<>(BACK, OUTPUT, ALL_MODES),
+        new PortRule<>(TOP, INPUT, Set.of(INPUT, DISABLED))
     )
     );
 
@@ -79,17 +81,17 @@ class EnergyRuntimeParticipantTest {
         );
         assertThrows(
             IllegalArgumentException.class,
-            () -> f.create(CAPACITY, new EnergyPortRules(FIXED, List.of()), TOPOLOGY)
+            () -> f.create(CAPACITY, new PortRules<EnergyPortId, EnergyPortMode>(FIXED, List.of()), TOPOLOGY)
         );
         assertTrue(f.events.isEmpty());
     }
 
     @Test
     void shouldRejectConfigurablePortWithoutDisabledMode() {
-        EnergyPortRules rules = new EnergyPortRules(
+        PortRules<EnergyPortId, EnergyPortMode> rules = new PortRules<>(
             CONFIGURABLE, List.of(
-            new EnergyPortRule(BACK, INPUT, Set.of(INPUT, OUTPUT)),
-            new EnergyPortRule(TOP, INPUT, Set.of(INPUT, DISABLED))
+            new PortRule<>(BACK, INPUT, Set.of(INPUT, OUTPUT)),
+            new PortRule<>(TOP, INPUT, Set.of(INPUT, DISABLED))
         )
         );
         assertThrows(IllegalArgumentException.class, () -> new Fixture(rules, TOPOLOGY));
@@ -221,7 +223,7 @@ class EnergyRuntimeParticipantTest {
     @Test
     void shouldOpenAndCloseEmptyFixedContourWithoutBinding() {
         Fixture f = new Fixture(
-            new EnergyPortRules(FIXED, List.of()),
+            new PortRules<EnergyPortId, EnergyPortMode>(FIXED, List.of()),
             new EnergyPortTopology(List.of())
         );
         assertDoesNotThrow(f.participant::validateRuntimeDependencies);
@@ -240,10 +242,10 @@ class EnergyRuntimeParticipantTest {
     @Test
     void shouldSupportFixedInputAndOutputWithoutConfigurationChanges() {
         Fixture f = new Fixture(
-            new EnergyPortRules(
+            new PortRules<>(
                 FIXED, List.of(
-                new EnergyPortRule(BACK, OUTPUT, Set.of(OUTPUT)),
-                new EnergyPortRule(TOP, INPUT, Set.of(INPUT))
+                new PortRule<>(BACK, OUTPUT, Set.of(OUTPUT)),
+                new PortRule<>(TOP, INPUT, Set.of(INPUT))
             )
             ), TOPOLOGY
         );
@@ -605,7 +607,7 @@ class EnergyRuntimeParticipantTest {
     @Test
     void shouldInvalidateChangedFaceAtSameWorldPositionOnlyOnce() {
         Fixture f = new Fixture(
-            new EnergyPortRules(FIXED, List.of(new EnergyPortRule(BACK, OUTPUT, Set.of(OUTPUT)))),
+            new PortRules<>(FIXED, List.of(new PortRule<>(BACK, OUTPUT, Set.of(OUTPUT)))),
             new EnergyPortTopology(List.of(new EnergyPortPoint(BACK, BlockPos.ZERO, SOUTH)))
         );
         f.bind();
@@ -990,14 +992,14 @@ class EnergyRuntimeParticipantTest {
             this(RULES, TOPOLOGY);
         }
 
-        Fixture(EnergyPortRules rules, EnergyPortTopology topology) {
+        Fixture(PortRules<EnergyPortId, EnergyPortMode> rules, EnergyPortTopology topology) {
             participant = create(CAPACITY, rules, topology);
             operations = new ComponentOperations(participant.getEnergyComponent());
         }
 
         EnergyRuntimeParticipant create(
             long capacity,
-            EnergyPortRules rules,
+            PortRules<EnergyPortId, EnergyPortMode> rules,
             EnergyPortTopology topology
         )
         {

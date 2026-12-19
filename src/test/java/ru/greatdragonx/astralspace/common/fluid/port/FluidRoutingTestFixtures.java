@@ -1,6 +1,8 @@
 package ru.greatdragonx.astralspace.common.fluid.port;
 
 import ru.greatdragonx.astralspace.common.fluid.storage.FluidTankDefinition;
+import ru.greatdragonx.astralspace.common.machine.port.PortRule;
+import ru.greatdragonx.astralspace.common.machine.port.PortRules;
 
 import java.util.ArrayList;
 import java.util.EnumSet;
@@ -14,7 +16,7 @@ final class FluidRoutingTestFixtures {
 
     // Compatibility fixtures for tests of the existing routing and handler contracts.
     // Tests of rule/route consistency must supply independent, explicit rules.
-    private static FluidPortRules rulesForRoutes(Map<FluidPortId, FluidPortRoute> routes) {
+    private static PortRules<FluidPortId, FluidPortMode> rulesForRoutes(Map<FluidPortId, FluidPortRoute> routes) {
         Map<FluidPortId, EnumSet<FluidPortMode>> modesByPort = new LinkedHashMap<>();
         if (routes != null) {
             routes.forEach((portId, route) -> {
@@ -41,7 +43,7 @@ final class FluidRoutingTestFixtures {
         }
 
         boolean configurable = modesByPort.values().stream().anyMatch(modes -> modes.size() > 1);
-        List<FluidPortRule> rules = new ArrayList<>();
+        List<PortRule<FluidPortId, FluidPortMode>> rules = new ArrayList<>();
         modesByPort.forEach((portId, modes) -> {
             FluidPortMode defaultMode = modes.iterator().next();
             if (configurable) {
@@ -50,13 +52,13 @@ final class FluidRoutingTestFixtures {
                     throw new AssertionError("Fixture mixes an empty route and multi-mode rules");
                 }
             }
-            rules.add(new FluidPortRule(portId, defaultMode, Set.copyOf(modes)));
+            rules.add(new PortRule<>(portId, defaultMode, Set.copyOf(modes)));
         });
 
-        return new FluidPortRules(
+        return new PortRules<>(
             configurable
-                ? FluidPortRules.ConfigurationType.CONFIGURABLE
-                : FluidPortRules.ConfigurationType.FIXED,
+                ? PortRules.ConfigurationType.CONFIGURABLE
+                : PortRules.ConfigurationType.FIXED,
             rules
         );
     }

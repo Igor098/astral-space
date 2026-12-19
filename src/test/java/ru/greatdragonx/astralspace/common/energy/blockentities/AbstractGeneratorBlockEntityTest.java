@@ -22,6 +22,8 @@ import ru.greatdragonx.astralspace.common.energy.generation.PersistentGeneration
 import ru.greatdragonx.astralspace.common.energy.port.*;
 import ru.greatdragonx.astralspace.common.machine.redstone.RedstoneControlMode;
 import ru.greatdragonx.astralspace.common.serialization.StrictNbtReader;
+import ru.greatdragonx.astralspace.common.machine.port.PortRule;
+import ru.greatdragonx.astralspace.common.machine.port.PortRules;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -31,8 +33,8 @@ import java.util.stream.Stream;
 import static org.junit.jupiter.api.Assertions.*;
 import static ru.greatdragonx.astralspace.common.energy.port.EnergyPortMode.DISABLED;
 import static ru.greatdragonx.astralspace.common.energy.port.EnergyPortMode.OUTPUT;
-import static ru.greatdragonx.astralspace.common.energy.port.EnergyPortRules.ConfigurationType.CONFIGURABLE;
-import static ru.greatdragonx.astralspace.common.energy.port.EnergyPortRules.ConfigurationType.FIXED;
+import static ru.greatdragonx.astralspace.common.machine.port.PortRules.ConfigurationType.CONFIGURABLE;
+import static ru.greatdragonx.astralspace.common.machine.port.PortRules.ConfigurationType.FIXED;
 import static ru.greatdragonx.astralspace.common.machine.redstone.RedstoneControlMode.*;
 
 /**
@@ -168,11 +170,11 @@ class AbstractGeneratorBlockEntityTest {
     private static GeneratorConfiguration configurable() {
         return new GeneratorConfiguration(
             SPEC,
-            new EnergyPortRules(
+            new PortRules<>(
                 CONFIGURABLE, List.of(
-                new EnergyPortRule(FRONT, OUTPUT, MODES),
-                new EnergyPortRule(BACK, DISABLED, MODES),
-                new EnergyPortRule(TOP, OUTPUT, MODES)
+                new PortRule<>(FRONT, OUTPUT, MODES),
+                new PortRule<>(BACK, DISABLED, MODES),
+                new PortRule<>(TOP, OUTPUT, MODES)
             )
             ),
             new EnergyPortTopology(List.of(
@@ -186,10 +188,10 @@ class AbstractGeneratorBlockEntityTest {
     private static GeneratorConfiguration fixed() {
         return new GeneratorConfiguration(
             SPEC,
-            new EnergyPortRules(
+            new PortRules<>(
                 FIXED, List.of(
-                new EnergyPortRule(FRONT, OUTPUT, Set.of(OUTPUT)),
-                new EnergyPortRule(BACK, DISABLED, Set.of(DISABLED))
+                new PortRule<>(FRONT, OUTPUT, Set.of(OUTPUT)),
+                new PortRule<>(BACK, DISABLED, Set.of(DISABLED))
             )
             ),
             new EnergyPortTopology(List.of(
@@ -199,10 +201,10 @@ class AbstractGeneratorBlockEntityTest {
         );
     }
 
-    private static GeneratorConfiguration empty(EnergyPortRules.ConfigurationType type) {
+    private static GeneratorConfiguration empty(PortRules.ConfigurationType type) {
         return new GeneratorConfiguration(
             SPEC,
-            new EnergyPortRules(type, List.of()),
+            new PortRules<EnergyPortId, EnergyPortMode>(type, List.of()),
             new EnergyPortTopology(List.of())
         );
     }
@@ -377,7 +379,7 @@ class AbstractGeneratorBlockEntityTest {
 
     @Test
     void u03_createsGeneratorWithoutPorts() {
-        for (var type : EnergyPortRules.ConfigurationType.values()) {
+        for (var type : PortRules.ConfigurationType.values()) {
             TestGenerator g = generator(empty(type), new RecordingGenerationProcess());
             assertEquals(CAPACITY, g.getEnergyCapacity());
             assertModes(g, DISABLED, DISABLED, DISABLED);

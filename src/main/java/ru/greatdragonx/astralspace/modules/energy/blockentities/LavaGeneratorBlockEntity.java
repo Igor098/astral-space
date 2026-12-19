@@ -40,6 +40,8 @@ import ru.greatdragonx.astralspace.common.fluid.storage.FluidTankRole;
 import ru.greatdragonx.astralspace.common.fluid.storage.MachineFluidStorage;
 import ru.greatdragonx.astralspace.common.machine.MachineSide;
 import ru.greatdragonx.astralspace.common.machine.MachineSideDirections;
+import ru.greatdragonx.astralspace.common.machine.port.PortRule;
+import ru.greatdragonx.astralspace.common.machine.port.PortRules;
 import ru.greatdragonx.astralspace.common.machine.redstone.RedstoneControlMode;
 import ru.greatdragonx.astralspace.common.machine.serialization.MachinePortDataCodec;
 import ru.greatdragonx.astralspace.common.machine.visual.*;
@@ -108,7 +110,8 @@ public class LavaGeneratorBlockEntity extends BlockEntity implements MenuProvide
         MachineSide.BOTTOM,
         new FluidPortId("lava_generator.bottom")
     );
-    private static final FluidPortRules FLUID_PORT_RULES = createFluidPortRules();
+    private static final PortRules<FluidPortId, FluidPortMode> FLUID_PORT_RULES =
+        createFluidPortRules();
     private static final List<FluidTankDefinition> FLUID_TANK_DEFINITIONS =
         List.of(new FluidTankDefinition(
             LAVA_TANK_ID,
@@ -713,7 +716,7 @@ public class LavaGeneratorBlockEntity extends BlockEntity implements MenuProvide
      * @return неизменяемое описание правил
      * жидкостных портов генератора
      */
-    private static @NonNull FluidPortRules createFluidPortRules()
+    private static @NonNull PortRules<FluidPortId, FluidPortMode> createFluidPortRules()
     {
         Set<FluidPortMode> allowedModes = Set.of(
             FluidPortMode.INPUT,
@@ -721,16 +724,16 @@ public class LavaGeneratorBlockEntity extends BlockEntity implements MenuProvide
             FluidPortMode.DISABLED
         );
 
-        List<FluidPortRule> rules = new ArrayList<>();
+        List<PortRule<FluidPortId, FluidPortMode>> rules = new ArrayList<>();
 
         for (Map.Entry<MachineSide, FluidPortId> entry : FLUID_PORT_IDS.entrySet()) {
             FluidPortMode defaultMode =
                 entry.getKey() == MachineSide.RIGHT ? FluidPortMode.INPUT : FluidPortMode.DISABLED;
 
-            rules.add(new FluidPortRule(entry.getValue(), defaultMode, allowedModes));
+            rules.add(new PortRule<>(entry.getValue(), defaultMode, allowedModes));
         }
 
-        return new FluidPortRules(FluidPortRules.ConfigurationType.CONFIGURABLE, rules);
+        return new PortRules<>(PortRules.ConfigurationType.CONFIGURABLE, rules);
     }
 
     private boolean tryStartBurning() {

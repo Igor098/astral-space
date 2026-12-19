@@ -1,6 +1,7 @@
 package ru.greatdragonx.astralspace.common.item.port;
 
 import org.junit.jupiter.api.Test;
+import ru.greatdragonx.astralspace.common.machine.port.PortRule;
 
 import java.util.EnumSet;
 import java.util.HashSet;
@@ -13,7 +14,7 @@ class ItemPortRuleTest {
 
     @Test
     void shouldCreateRuleWithMultipleAllowedModes() {
-        ItemPortRule rule = new ItemPortRule(
+        PortRule<ItemPortId, ItemPortMode> rule = new PortRule<>(
             PORT,
             ItemPortMode.OUTPUT,
             Set.of(ItemPortMode.OUTPUT, ItemPortMode.DISABLED)
@@ -31,7 +32,7 @@ class ItemPortRuleTest {
 
     @Test
     void shouldAcceptSingleAllowedMode() {
-        ItemPortRule rule = new ItemPortRule(
+        PortRule<ItemPortId, ItemPortMode> rule = new PortRule<>(
             PORT,
             ItemPortMode.OUTPUT,
             Set.of(ItemPortMode.OUTPUT)
@@ -44,7 +45,7 @@ class ItemPortRuleTest {
     @Test
     void shouldAcceptEveryModeAsDefaultMode() {
         for (ItemPortMode mode : ItemPortMode.values()) {
-            ItemPortRule rule = new ItemPortRule(PORT, mode, Set.of(mode));
+            PortRule<ItemPortId, ItemPortMode> rule = new PortRule<>(PORT, mode, Set.of(mode));
 
             assertEquals(mode, rule.defaultMode());
             assertTrue(rule.allowsMode(mode));
@@ -53,7 +54,7 @@ class ItemPortRuleTest {
 
     @Test
     void shouldAcceptAllItemPortModes() {
-        ItemPortRule rule = new ItemPortRule(
+        PortRule<ItemPortId, ItemPortMode> rule = new PortRule<>(
             PORT,
             ItemPortMode.INPUT,
             Set.of(
@@ -77,7 +78,7 @@ class ItemPortRuleTest {
     void shouldRejectNullPortId() {
         assertThrows(
             NullPointerException.class,
-            () -> new ItemPortRule(null, ItemPortMode.OUTPUT, Set.of(ItemPortMode.OUTPUT))
+            () -> new PortRule<ItemPortId, ItemPortMode>(null, ItemPortMode.OUTPUT, Set.of(ItemPortMode.OUTPUT))
         );
     }
 
@@ -85,7 +86,7 @@ class ItemPortRuleTest {
     void shouldRejectNullDefaultMode() {
         assertThrows(
             NullPointerException.class,
-            () -> new ItemPortRule(PORT, null, Set.of(ItemPortMode.OUTPUT))
+            () -> new PortRule<>(PORT, null, Set.of(ItemPortMode.OUTPUT))
         );
     }
 
@@ -93,7 +94,7 @@ class ItemPortRuleTest {
     void shouldRejectNullAllowedModes() {
         assertThrows(
             NullPointerException.class,
-            () -> new ItemPortRule(PORT, ItemPortMode.OUTPUT, null)
+            () -> new PortRule<>(PORT, ItemPortMode.OUTPUT, null)
         );
     }
 
@@ -105,7 +106,7 @@ class ItemPortRuleTest {
 
         assertThrows(
             NullPointerException.class,
-            () -> new ItemPortRule(PORT, ItemPortMode.OUTPUT, modes)
+            () -> new PortRule<>(PORT, ItemPortMode.OUTPUT, modes)
         );
     }
 
@@ -113,7 +114,7 @@ class ItemPortRuleTest {
     void shouldRejectEmptyAllowedModes() {
         assertThrows(
             IllegalArgumentException.class,
-            () -> new ItemPortRule(PORT, ItemPortMode.OUTPUT, Set.of())
+            () -> new PortRule<>(PORT, ItemPortMode.OUTPUT, Set.of())
         );
     }
 
@@ -121,7 +122,7 @@ class ItemPortRuleTest {
     void shouldRejectDefaultModeOutsideAllowedModes() {
         assertThrows(
             IllegalArgumentException.class,
-            () -> new ItemPortRule(
+            () -> new PortRule<>(
                 PORT,
                 ItemPortMode.SERVICE,
                 Set.of(ItemPortMode.OUTPUT, ItemPortMode.DISABLED)
@@ -132,7 +133,7 @@ class ItemPortRuleTest {
     @Test
     void shouldDefensivelyCopyAllowedModes() {
         Set<ItemPortMode> modes = EnumSet.of(ItemPortMode.OUTPUT, ItemPortMode.DISABLED);
-        ItemPortRule rule = new ItemPortRule(PORT, ItemPortMode.OUTPUT, modes);
+        PortRule<ItemPortId, ItemPortMode> rule = new PortRule<>(PORT, ItemPortMode.OUTPUT, modes);
 
         modes.remove(ItemPortMode.OUTPUT);
         modes.add(ItemPortMode.SERVICE);
@@ -149,7 +150,7 @@ class ItemPortRuleTest {
 
     @Test
     void shouldExposeUnmodifiableAllowedModes() {
-        ItemPortRule rule = new ItemPortRule(
+        PortRule<ItemPortId, ItemPortMode> rule = new PortRule<>(
             PORT,
             ItemPortMode.OUTPUT,
             Set.of(ItemPortMode.OUTPUT, ItemPortMode.DISABLED)
@@ -174,7 +175,7 @@ class ItemPortRuleTest {
 
     @Test
     void shouldAllowOnlyModesPresentInAllowedModes() {
-        ItemPortRule rule = new ItemPortRule(
+        PortRule<ItemPortId, ItemPortMode> rule = new PortRule<>(
             PORT,
             ItemPortMode.OUTPUT,
             Set.of(ItemPortMode.OUTPUT, ItemPortMode.DISABLED)
@@ -190,7 +191,7 @@ class ItemPortRuleTest {
 
     @Test
     void shouldRejectNullModeInAllowsMode() {
-        ItemPortRule rule = new ItemPortRule(
+        PortRule<ItemPortId, ItemPortMode> rule = new PortRule<>(
             PORT,
             ItemPortMode.OUTPUT,
             Set.of(ItemPortMode.OUTPUT)
@@ -201,27 +202,27 @@ class ItemPortRuleTest {
 
     @Test
     void shouldCompareRulesByValue() {
-        ItemPortRule first = new ItemPortRule(
+        PortRule<ItemPortId, ItemPortMode> first = new PortRule<>(
             PORT,
             ItemPortMode.OUTPUT,
             Set.of(ItemPortMode.OUTPUT, ItemPortMode.SERVICE)
         );
-        ItemPortRule equivalent = new ItemPortRule(
+        PortRule<ItemPortId, ItemPortMode> equivalent = new PortRule<>(
             new ItemPortId("test.port"),
             ItemPortMode.OUTPUT,
             EnumSet.of(ItemPortMode.SERVICE, ItemPortMode.OUTPUT)
         );
-        ItemPortRule differentPort = new ItemPortRule(
+        PortRule<ItemPortId, ItemPortMode> differentPort = new PortRule<>(
             new ItemPortId("test.other"),
             ItemPortMode.OUTPUT,
             first.allowedModes()
         );
-        ItemPortRule differentDefault = new ItemPortRule(
+        PortRule<ItemPortId, ItemPortMode> differentDefault = new PortRule<>(
             PORT,
             ItemPortMode.SERVICE,
             first.allowedModes()
         );
-        ItemPortRule differentModes = new ItemPortRule(
+        PortRule<ItemPortId, ItemPortMode> differentModes = new PortRule<>(
             PORT,
             ItemPortMode.OUTPUT,
             Set.of(ItemPortMode.OUTPUT)
@@ -238,7 +239,7 @@ class ItemPortRuleTest {
 
     @Test
     void shouldAcceptAllowedModesWithoutDisabled() {
-        ItemPortRule rule = new ItemPortRule(
+        PortRule<ItemPortId, ItemPortMode> rule = new PortRule<>(
             PORT,
             ItemPortMode.INPUT,
             Set.of(ItemPortMode.INPUT, ItemPortMode.SERVICE)

@@ -19,6 +19,8 @@ import ru.greatdragonx.astralspace.common.energy.generation.GeneratorConfigurati
 import ru.greatdragonx.astralspace.common.energy.generation.GeneratorEnergySpec;
 import ru.greatdragonx.astralspace.common.energy.port.*;
 import ru.greatdragonx.astralspace.gametest.AstralSpaceGameTestMod;
+import ru.greatdragonx.astralspace.common.machine.port.PortRule;
+import ru.greatdragonx.astralspace.common.machine.port.PortRules;
 
 import java.util.List;
 import java.util.Set;
@@ -55,8 +57,8 @@ final class GameTestRemotePortGenerator extends AbstractGeneratorBlockEntity {
         super(
             TYPE.get(), pos, state, new GeneratorConfiguration(
                 new GeneratorEnergySpec(10_000, 80, 40),
-                new EnergyPortRules(EnergyPortRules.ConfigurationType.FIXED,
-                    List.of(new EnergyPortRule(
+                new PortRules<>(PortRules.ConfigurationType.FIXED,
+                    List.of(new PortRule<>(
                         REMOTE,
                         EnergyPortMode.OUTPUT,
                         Set.of(EnergyPortMode.OUTPUT)

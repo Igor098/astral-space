@@ -15,6 +15,8 @@ import ru.greatdragonx.astralspace.common.fluid.storage.FluidTankDefinition;
 import ru.greatdragonx.astralspace.common.fluid.storage.FluidTankId;
 import ru.greatdragonx.astralspace.common.fluid.storage.FluidTankRole;
 import ru.greatdragonx.astralspace.common.fluid.storage.MachineFluidStorage;
+import ru.greatdragonx.astralspace.common.machine.port.PortRule;
+import ru.greatdragonx.astralspace.common.machine.port.PortRules;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -769,9 +771,9 @@ class FluidEndpointHandlerTest {
                 resource -> true
             ));
             storage = new MachineFluidStorage(definitions, notifications::incrementAndGet);
-            FluidPortRules rules = new FluidPortRules(
-                FluidPortRules.ConfigurationType.CONFIGURABLE,
-                List.of(new FluidPortRule(port, INPUT, Set.of(INPUT, SERVICE, DISABLED)))
+            PortRules<FluidPortId, FluidPortMode> rules = new PortRules<>(
+                PortRules.ConfigurationType.CONFIGURABLE,
+                List.of(new PortRule<>(port, INPUT, Set.of(INPUT, SERVICE, DISABLED)))
             );
             FluidPortRouting routing = new FluidPortRouting(
                 Map.of(port, new FluidPortRoute(List.of(tank), List.of(), List.of(tank))),

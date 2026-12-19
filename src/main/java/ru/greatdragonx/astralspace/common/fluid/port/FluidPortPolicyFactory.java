@@ -2,6 +2,7 @@ package ru.greatdragonx.astralspace.common.fluid.port;
 
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
+import ru.greatdragonx.astralspace.common.machine.port.PortRules;
 
 import java.util.Objects;
 import java.util.function.Consumer;
@@ -13,7 +14,7 @@ import java.util.function.Predicate;
  *
  * <p>Создаёт реализацию {@link FluidPortPolicy}
  * в соответствии с декларативными правилами
- * {@link FluidPortRules}.</p>
+ * {@link PortRules}.</p>
  *
  * <p>Для фиксированной конфигурации создаёт только
  * {@link FixedFluidPortPolicy}. Для настраиваемой
@@ -67,11 +68,11 @@ public final class FluidPortPolicyFactory {
      * Создаёт компоненты управления жидкостными
      * портами на основании декларативных правил.
      *
-     * <p>Для {@link FluidPortRules.ConfigurationType#FIXED}
+     * <p>Для {@link PortRules.ConfigurationType#FIXED}
      * создаёт {@link FixedFluidPortPolicy} с режимами
      * по умолчанию. Изменяемая конфигурация отсутствует.</p>
      *
-     * <p>Для {@link FluidPortRules.ConfigurationType#CONFIGURABLE}
+     * <p>Для {@link PortRules.ConfigurationType#CONFIGURABLE}
      * создаёт {@link FluidPortConfiguration} с режимами
      * по умолчанию и {@link ConfigurableFluidPortPolicy},
      * использующую разрешённые режимы и актуальное
@@ -111,7 +112,7 @@ public final class FluidPortPolicyFactory {
      *                              аргумент равен {@code null}
      */
     public static @NonNull Result create(
-        @NonNull FluidPortRules rules,
+        @NonNull PortRules<FluidPortId, FluidPortMode> rules,
         @NonNull Predicate<FluidPortId> availability,
         @NonNull Consumer<FluidPortId> onConfigurationChanged
     )

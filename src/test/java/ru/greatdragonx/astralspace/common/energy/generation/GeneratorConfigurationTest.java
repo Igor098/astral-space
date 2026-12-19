@@ -4,13 +4,15 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import org.junit.jupiter.api.Test;
 import ru.greatdragonx.astralspace.common.energy.port.*;
+import ru.greatdragonx.astralspace.common.machine.port.PortRule;
+import ru.greatdragonx.astralspace.common.machine.port.PortRules;
 
 import java.util.*;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static ru.greatdragonx.astralspace.common.energy.port.EnergyPortMode.*;
-import static ru.greatdragonx.astralspace.common.energy.port.EnergyPortRules.ConfigurationType.CONFIGURABLE;
-import static ru.greatdragonx.astralspace.common.energy.port.EnergyPortRules.ConfigurationType.FIXED;
+import static ru.greatdragonx.astralspace.common.machine.port.PortRules.ConfigurationType.CONFIGURABLE;
+import static ru.greatdragonx.astralspace.common.machine.port.PortRules.ConfigurationType.FIXED;
 
 class GeneratorConfigurationTest {
     private static final EnergyPortId BACK = new EnergyPortId("test.back");
@@ -18,25 +20,26 @@ class GeneratorConfigurationTest {
     private static final EnergyPortId RIGHT = new EnergyPortId("test.right");
     private static final GeneratorEnergySpec ENERGY = new GeneratorEnergySpec(10_000L, 80, 40);
 
-    private static EnergyPortRule fixed(EnergyPortId id, EnergyPortMode mode) {
-        return new EnergyPortRule(id, mode, Set.of(mode));
+    private static PortRule<EnergyPortId, EnergyPortMode> fixed(EnergyPortId id, EnergyPortMode mode) {
+        return new PortRule<>(id, mode, Set.of(mode));
     }
 
-    private static EnergyPortRule configurable(
+    private static PortRule<EnergyPortId, EnergyPortMode> configurable(
         EnergyPortId id,
         EnergyPortMode mode,
         EnergyPortMode... allowed
     )
     {
-        return new EnergyPortRule(id, mode, Set.of(allowed));
+        return new PortRule<>(id, mode, Set.of(allowed));
     }
 
-    private static EnergyPortRules rules(
-        EnergyPortRules.ConfigurationType type,
-        EnergyPortRule... rules
+    @SafeVarargs
+    private static PortRules<EnergyPortId, EnergyPortMode> rules(
+        PortRules.ConfigurationType type,
+        PortRule<EnergyPortId, EnergyPortMode>... rules
     )
     {
-        return new EnergyPortRules(type, List.of(rules));
+        return new PortRules<>(type, List.of(rules));
     }
 
     private static EnergyPortPoint point(EnergyPortId id, Direction face) {
@@ -47,7 +50,7 @@ class GeneratorConfigurationTest {
         return new EnergyPortTopology(List.of(points));
     }
 
-    private static EnergyPortRules fixedRules() {
+    private static PortRules<EnergyPortId, EnergyPortMode> fixedRules() {
         return rules(FIXED, fixed(BACK, OUTPUT), fixed(LEFT, DISABLED));
     }
 
@@ -61,7 +64,7 @@ class GeneratorConfigurationTest {
 
     @Test
     void shouldAcceptFixedOutputPort() {
-        EnergyPortRules rules = rules(FIXED, fixed(BACK, OUTPUT));
+        PortRules<EnergyPortId, EnergyPortMode> rules = rules(FIXED, fixed(BACK, OUTPUT));
         EnergyPortTopology topology = topology(point(BACK, Direction.SOUTH));
 
         GeneratorConfiguration configuration = new GeneratorConfiguration(ENERGY, rules, topology);
@@ -90,7 +93,7 @@ class GeneratorConfigurationTest {
 
     @Test
     void shouldAcceptFixedConfigurationWithAllPortsDisabled() {
-        EnergyPortRules rules = rules(FIXED, fixed(BACK, DISABLED), fixed(LEFT, DISABLED));
+        PortRules<EnergyPortId, EnergyPortMode> rules = rules(FIXED, fixed(BACK, DISABLED), fixed(LEFT, DISABLED));
         GeneratorConfiguration configuration = new GeneratorConfiguration(
             ENERGY,
             rules,
@@ -105,7 +108,7 @@ class GeneratorConfigurationTest {
 
     @Test
     void shouldAcceptConfigurableOutputAndDisabledDefaults() {
-        EnergyPortRules rules = rules(
+        PortRules<EnergyPortId, EnergyPortMode> rules = rules(
             CONFIGURABLE,
             configurable(BACK, OUTPUT, OUTPUT, DISABLED),
             configurable(LEFT, DISABLED, OUTPUT, DISABLED)
@@ -132,7 +135,7 @@ class GeneratorConfigurationTest {
 
     @Test
     void shouldAcceptConfigurableConfigurationWithAllDefaultsDisabled() {
-        EnergyPortRules rules = rules(
+        PortRules<EnergyPortId, EnergyPortMode> rules = rules(
             CONFIGURABLE,
             configurable(BACK, DISABLED, OUTPUT, DISABLED),
             configurable(LEFT, DISABLED, OUTPUT, DISABLED)
@@ -266,7 +269,7 @@ class GeneratorConfigurationTest {
 
     @Test
     void shouldRejectPhysicalPointWithoutRule() {
-        EnergyPortRules rules = rules(FIXED, fixed(BACK, OUTPUT));
+        PortRules<EnergyPortId, EnergyPortMode> rules = rules(FIXED, fixed(BACK, OUTPUT));
 
         assertThrows(
             IllegalArgumentException.class,
@@ -305,7 +308,7 @@ class GeneratorConfigurationTest {
 
     @Test
     void shouldRejectFixedInputPort() {
-        EnergyPortRules rules = rules(FIXED, fixed(BACK, INPUT));
+        PortRules<EnergyPortId, EnergyPortMode> rules = rules(FIXED, fixed(BACK, INPUT));
         EnergyPortTopology topology = topology(point(BACK, Direction.SOUTH));
 
         assertThrows(
@@ -316,7 +319,7 @@ class GeneratorConfigurationTest {
 
     @Test
     void shouldRejectConfigurableInputDefault() {
-        EnergyPortRules rules = rules(CONFIGURABLE, configurable(BACK, INPUT, INPUT, DISABLED));
+        PortRules<EnergyPortId, EnergyPortMode> rules = rules(CONFIGURABLE, configurable(BACK, INPUT, INPUT, DISABLED));
         EnergyPortTopology topology = topology(point(BACK, Direction.SOUTH));
 
         assertThrows(
@@ -327,7 +330,7 @@ class GeneratorConfigurationTest {
 
     @Test
     void shouldRejectInputAllowedButNotDefault() {
-        EnergyPortRules rules = rules(
+        PortRules<EnergyPortId, EnergyPortMode> rules = rules(
             CONFIGURABLE,
             configurable(BACK, OUTPUT, INPUT, OUTPUT, DISABLED)
         );
@@ -341,7 +344,7 @@ class GeneratorConfigurationTest {
 
     @Test
     void shouldRejectInputAllowedInLaterRuleWithDisabledDefault() {
-        EnergyPortRules rules = rules(
+        PortRules<EnergyPortId, EnergyPortMode> rules = rules(
             CONFIGURABLE,
             configurable(BACK, OUTPUT, OUTPUT, DISABLED),
             configurable(LEFT, DISABLED, INPUT, DISABLED)
@@ -356,7 +359,7 @@ class GeneratorConfigurationTest {
     @Test
     void shouldRemainUnchangedAfterMutatingOriginalCollectionsAndPosition() {
         Set<EnergyPortMode> modes = EnumSet.of(OUTPUT, DISABLED);
-        List<EnergyPortRule> sourceRules = new ArrayList<>(List.of(new EnergyPortRule(
+        List<PortRule<EnergyPortId, EnergyPortMode>> sourceRules = new ArrayList<>(List.of(new PortRule<>(
             BACK,
             OUTPUT,
             modes
@@ -370,7 +373,7 @@ class GeneratorConfigurationTest {
 
         GeneratorConfiguration configuration = new GeneratorConfiguration(
             ENERGY,
-            new EnergyPortRules(CONFIGURABLE, sourceRules),
+            new PortRules<>(CONFIGURABLE, sourceRules),
             new EnergyPortTopology(sourcePoints)
         );
         int originalHash = configuration.hashCode();

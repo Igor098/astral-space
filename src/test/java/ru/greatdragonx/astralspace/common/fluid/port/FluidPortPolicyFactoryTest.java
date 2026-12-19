@@ -1,6 +1,8 @@
 package ru.greatdragonx.astralspace.common.fluid.port;
 
 import org.junit.jupiter.api.Test;
+import ru.greatdragonx.astralspace.common.machine.port.PortRule;
+import ru.greatdragonx.astralspace.common.machine.port.PortRules;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -12,8 +14,8 @@ import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static ru.greatdragonx.astralspace.common.fluid.port.FluidPortMode.*;
-import static ru.greatdragonx.astralspace.common.fluid.port.FluidPortRules.ConfigurationType.CONFIGURABLE;
-import static ru.greatdragonx.astralspace.common.fluid.port.FluidPortRules.ConfigurationType.FIXED;
+import static ru.greatdragonx.astralspace.common.machine.port.PortRules.ConfigurationType.CONFIGURABLE;
+import static ru.greatdragonx.astralspace.common.machine.port.PortRules.ConfigurationType.FIXED;
 
 class FluidPortPolicyFactoryTest {
     private static final FluidPortId BACK = new FluidPortId("test.back");
@@ -22,29 +24,29 @@ class FluidPortPolicyFactoryTest {
     private static final FluidPortId FRONT = new FluidPortId("test.front");
     private static final FluidPortId UNKNOWN = new FluidPortId("test.unknown");
 
-    private static FluidPortRules fixedRules() {
-        return new FluidPortRules(
+    private static PortRules<FluidPortId, FluidPortMode> fixedRules() {
+        return new PortRules<>(
             FIXED, List.of(
-            new FluidPortRule(BACK, OUTPUT, Set.of(OUTPUT)),
-            new FluidPortRule(LEFT, INPUT, Set.of(INPUT)),
-            new FluidPortRule(RIGHT, DISABLED, Set.of(DISABLED)),
-            new FluidPortRule(FRONT, SERVICE, Set.of(SERVICE))
+            new PortRule<>(BACK, OUTPUT, Set.of(OUTPUT)),
+            new PortRule<>(LEFT, INPUT, Set.of(INPUT)),
+            new PortRule<>(RIGHT, DISABLED, Set.of(DISABLED)),
+            new PortRule<>(FRONT, SERVICE, Set.of(SERVICE))
         )
         );
     }
 
-    private static FluidPortRules configurableRules() {
-        return new FluidPortRules(
+    private static PortRules<FluidPortId, FluidPortMode> configurableRules() {
+        return new PortRules<>(
             CONFIGURABLE, List.of(
-            new FluidPortRule(BACK, OUTPUT, Set.of(OUTPUT, DISABLED)),
-            new FluidPortRule(LEFT, INPUT, Set.of(INPUT, SERVICE, DISABLED)),
-            new FluidPortRule(RIGHT, DISABLED, Set.of(INPUT, OUTPUT, DISABLED)),
-            new FluidPortRule(FRONT, SERVICE, Set.of(INPUT, SERVICE, DISABLED))
+            new PortRule<>(BACK, OUTPUT, Set.of(OUTPUT, DISABLED)),
+            new PortRule<>(LEFT, INPUT, Set.of(INPUT, SERVICE, DISABLED)),
+            new PortRule<>(RIGHT, DISABLED, Set.of(INPUT, OUTPUT, DISABLED)),
+            new PortRule<>(FRONT, SERVICE, Set.of(INPUT, SERVICE, DISABLED))
         )
         );
     }
 
-    private static FluidPortPolicyFactory.Result create(FluidPortRules rules) {
+    private static FluidPortPolicyFactory.Result create(PortRules<FluidPortId, FluidPortMode> rules) {
         return FluidPortPolicyFactory.create(
             rules, ignored -> true, ignored -> {
             }
@@ -64,7 +66,7 @@ class FluidPortPolicyFactoryTest {
 
     @Test
     void shouldRejectNullAvailabilityForBothConfigurationTypes() {
-        for (FluidPortRules rules : List.of(fixedRules(), configurableRules())) {
+        for (PortRules<FluidPortId, FluidPortMode> rules : List.of(fixedRules(), configurableRules())) {
             assertThrows(
                 NullPointerException.class,
                 () -> FluidPortPolicyFactory.create(
@@ -77,7 +79,7 @@ class FluidPortPolicyFactoryTest {
 
     @Test
     void shouldRejectNullCallbackEvenForFixedRules() {
-        for (FluidPortRules rules : List.of(fixedRules(), configurableRules())) {
+        for (PortRules<FluidPortId, FluidPortMode> rules : List.of(fixedRules(), configurableRules())) {
             assertThrows(
                 NullPointerException.class,
                 () -> FluidPortPolicyFactory.create(rules, ignored -> true, null)
@@ -162,7 +164,7 @@ class FluidPortPolicyFactoryTest {
     @Test
     void shouldRespectAllowedModesForEachConfigurablePort() {
         var policy = create(configurableRules()).policy();
-        for (FluidPortRule rule : configurableRules().rules()) {
+        for (PortRule<FluidPortId, FluidPortMode> rule : configurableRules().rules()) {
             for (FluidPortMode mode : FluidPortMode.values()) {
                 assertEquals(
                     rule.allowedModes().contains(mode),
@@ -195,7 +197,7 @@ class FluidPortPolicyFactoryTest {
 
     @Test
     void shouldAllowOnlyExtractionForAvailableServicePort() {
-        for (FluidPortRules rules : List.of(fixedRules(), configurableRules())) {
+        for (PortRules<FluidPortId, FluidPortMode> rules : List.of(fixedRules(), configurableRules())) {
             var policy = create(rules).policy();
             assertAll(
                 () -> assertEquals(SERVICE, policy.getMode(FRONT)),
@@ -309,7 +311,7 @@ class FluidPortPolicyFactoryTest {
         assertLiveAvailability(configurableRules());
     }
 
-    private static void assertLiveAvailability(FluidPortRules rules) {
+    private static void assertLiveAvailability(PortRules<FluidPortId, FluidPortMode> rules) {
         AtomicBoolean available = new AtomicBoolean(false);
         var policy = FluidPortPolicyFactory.create(
             rules,
@@ -349,7 +351,7 @@ class FluidPortPolicyFactoryTest {
 
     @Test
     void shouldRejectUnknownPortsWithoutConsultingAvailabilityOrCallback() {
-        for (FluidPortRules rules : List.of(fixedRules(), configurableRules())) {
+        for (PortRules<FluidPortId, FluidPortMode> rules : List.of(fixedRules(), configurableRules())) {
             var policy = FluidPortPolicyFactory.create(
                 rules, id -> {
                     fail("Unknown port must not reach availability predicate");
@@ -376,7 +378,7 @@ class FluidPortPolicyFactoryTest {
         assertNoCallbacksDuringCreation(configurableRules());
     }
 
-    private static void assertNoCallbacksDuringCreation(FluidPortRules rules) {
+    private static void assertNoCallbacksDuringCreation(PortRules<FluidPortId, FluidPortMode> rules) {
         AtomicInteger availabilityCalls = new AtomicInteger();
         List<FluidPortId> notifications = new ArrayList<>();
         var result = FluidPortPolicyFactory.create(
@@ -392,7 +394,7 @@ class FluidPortPolicyFactoryTest {
 
     @Test
     void shouldSupportEmptyFixedRules() {
-        var result = create(new FluidPortRules(FIXED, List.of()));
+        var result = create(new PortRules<FluidPortId, FluidPortMode>(FIXED, List.of()));
         assertInstanceOf(FixedFluidPortPolicy.class, result.policy());
         assertNull(result.configuration());
         assertEquals(DISABLED, result.policy().getMode(BACK));
@@ -404,7 +406,7 @@ class FluidPortPolicyFactoryTest {
     void shouldSupportEmptyConfigurableRules() {
         List<FluidPortId> notifications = new ArrayList<>();
         var result = FluidPortPolicyFactory.create(
-            new FluidPortRules(CONFIGURABLE, List.of()),
+            new PortRules<FluidPortId, FluidPortMode>(CONFIGURABLE, List.of()),
             ignored -> true,
             notifications::add
         );
@@ -421,7 +423,7 @@ class FluidPortPolicyFactoryTest {
 
     @Test
     void shouldCreateIndependentConfigurableComponentsForEachCall() {
-        FluidPortRules rules = configurableRules();
+        PortRules<FluidPortId, FluidPortMode> rules = configurableRules();
         List<FluidPortId> firstNotifications = new ArrayList<>();
         List<FluidPortId> secondNotifications = new ArrayList<>();
         AtomicBoolean firstAvailable = new AtomicBoolean(true);
@@ -454,7 +456,7 @@ class FluidPortPolicyFactoryTest {
 
     @Test
     void shouldCreateIndependentFixedPoliciesForEachCall() {
-        FluidPortRules rules = fixedRules();
+        PortRules<FluidPortId, FluidPortMode> rules = fixedRules();
         var first = FluidPortPolicyFactory.create(
             rules, ignored -> false, ignored -> {
             }
@@ -472,7 +474,7 @@ class FluidPortPolicyFactoryTest {
 
     @Test
     void shouldKeepOriginalRulesUnchangedAfterConfigurationChanges() {
-        FluidPortRules rules = configurableRules();
+        PortRules<FluidPortId, FluidPortMode> rules = configurableRules();
         var result = create(rules);
         var configuration = result.configuration();
         assertNotNull(configuration);
@@ -525,9 +527,9 @@ class FluidPortPolicyFactoryTest {
 
     @Test
     void shouldAcceptConfigurableRulesWithoutDisabledMode() {
-        FluidPortRules rules = new FluidPortRules(
+        PortRules<FluidPortId, FluidPortMode> rules = new PortRules<>(
             CONFIGURABLE,
-            List.of(new FluidPortRule(LEFT, INPUT, Set.of(INPUT, SERVICE)))
+            List.of(new PortRule<>(LEFT, INPUT, Set.of(INPUT, SERVICE)))
         );
         var result = create(rules);
         var configuration = result.configuration();

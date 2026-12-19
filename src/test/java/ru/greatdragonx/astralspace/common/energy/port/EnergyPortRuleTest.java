@@ -1,6 +1,7 @@
 package ru.greatdragonx.astralspace.common.energy.port;
 
 import org.junit.jupiter.api.Test;
+import ru.greatdragonx.astralspace.common.machine.port.PortRule;
 
 import java.util.EnumSet;
 import java.util.HashSet;
@@ -13,7 +14,7 @@ class EnergyPortRuleTest {
 
     @Test
     void shouldCreateRuleWithMultipleAllowedModes() {
-        EnergyPortRule rule = new EnergyPortRule(
+        PortRule<EnergyPortId, EnergyPortMode> rule = new PortRule<>(
             PORT,
             EnergyPortMode.OUTPUT,
             Set.of(EnergyPortMode.OUTPUT, EnergyPortMode.DISABLED)
@@ -31,7 +32,7 @@ class EnergyPortRuleTest {
 
     @Test
     void shouldAcceptSingleAllowedMode() {
-        EnergyPortRule rule = new EnergyPortRule(
+        PortRule<EnergyPortId, EnergyPortMode> rule = new PortRule<>(
             PORT,
             EnergyPortMode.OUTPUT,
             Set.of(EnergyPortMode.OUTPUT)
@@ -43,7 +44,7 @@ class EnergyPortRuleTest {
 
     @Test
     void shouldAcceptInputAsDefaultMode() {
-        EnergyPortRule rule = new EnergyPortRule(
+        PortRule<EnergyPortId, EnergyPortMode> rule = new PortRule<>(
             PORT,
             EnergyPortMode.INPUT,
             Set.of(EnergyPortMode.INPUT, EnergyPortMode.DISABLED)
@@ -55,7 +56,7 @@ class EnergyPortRuleTest {
 
     @Test
     void shouldAcceptDisabledAsDefaultMode() {
-        EnergyPortRule rule = new EnergyPortRule(
+        PortRule<EnergyPortId, EnergyPortMode> rule = new PortRule<>(
             PORT,
             EnergyPortMode.DISABLED,
             Set.of(EnergyPortMode.OUTPUT, EnergyPortMode.DISABLED)
@@ -67,7 +68,7 @@ class EnergyPortRuleTest {
 
     @Test
     void shouldAcceptAllEnergyPortModes() {
-        EnergyPortRule rule = new EnergyPortRule(
+        PortRule<EnergyPortId, EnergyPortMode> rule = new PortRule<>(
             PORT,
             EnergyPortMode.INPUT,
             Set.of(EnergyPortMode.INPUT, EnergyPortMode.OUTPUT, EnergyPortMode.DISABLED)
@@ -84,7 +85,7 @@ class EnergyPortRuleTest {
     void shouldRejectNullPortId() {
         assertThrows(
             NullPointerException.class,
-            () -> new EnergyPortRule(null, EnergyPortMode.OUTPUT, Set.of(EnergyPortMode.OUTPUT))
+            () -> new PortRule<EnergyPortId, EnergyPortMode>(null, EnergyPortMode.OUTPUT, Set.of(EnergyPortMode.OUTPUT))
         );
     }
 
@@ -92,7 +93,7 @@ class EnergyPortRuleTest {
     void shouldRejectNullDefaultMode() {
         assertThrows(
             NullPointerException.class,
-            () -> new EnergyPortRule(PORT, null, Set.of(EnergyPortMode.OUTPUT))
+            () -> new PortRule<>(PORT, null, Set.of(EnergyPortMode.OUTPUT))
         );
     }
 
@@ -100,7 +101,7 @@ class EnergyPortRuleTest {
     void shouldRejectNullAllowedModes() {
         assertThrows(
             NullPointerException.class,
-            () -> new EnergyPortRule(PORT, EnergyPortMode.OUTPUT, null)
+            () -> new PortRule<>(PORT, EnergyPortMode.OUTPUT, null)
         );
     }
 
@@ -112,7 +113,7 @@ class EnergyPortRuleTest {
 
         assertThrows(
             NullPointerException.class,
-            () -> new EnergyPortRule(PORT, EnergyPortMode.OUTPUT, modes)
+            () -> new PortRule<>(PORT, EnergyPortMode.OUTPUT, modes)
         );
     }
 
@@ -120,7 +121,7 @@ class EnergyPortRuleTest {
     void shouldRejectEmptyAllowedModes() {
         assertThrows(
             IllegalArgumentException.class,
-            () -> new EnergyPortRule(PORT, EnergyPortMode.OUTPUT, Set.of())
+            () -> new PortRule<>(PORT, EnergyPortMode.OUTPUT, Set.of())
         );
     }
 
@@ -128,7 +129,7 @@ class EnergyPortRuleTest {
     void shouldRejectDefaultModeOutsideAllowedModes() {
         assertThrows(
             IllegalArgumentException.class,
-            () -> new EnergyPortRule(
+            () -> new PortRule<>(
                 PORT,
                 EnergyPortMode.INPUT,
                 Set.of(EnergyPortMode.OUTPUT, EnergyPortMode.DISABLED)
@@ -139,7 +140,7 @@ class EnergyPortRuleTest {
     @Test
     void shouldDefensivelyCopyAllowedModes() {
         Set<EnergyPortMode> modes = EnumSet.of(EnergyPortMode.OUTPUT, EnergyPortMode.DISABLED);
-        EnergyPortRule rule = new EnergyPortRule(PORT, EnergyPortMode.OUTPUT, modes);
+        PortRule<EnergyPortId, EnergyPortMode> rule = new PortRule<>(PORT, EnergyPortMode.OUTPUT, modes);
 
         modes.remove(EnergyPortMode.OUTPUT);
         modes.add(EnergyPortMode.INPUT);
@@ -156,7 +157,7 @@ class EnergyPortRuleTest {
 
     @Test
     void shouldExposeUnmodifiableAllowedModes() {
-        EnergyPortRule rule = new EnergyPortRule(
+        PortRule<EnergyPortId, EnergyPortMode> rule = new PortRule<>(
             PORT,
             EnergyPortMode.OUTPUT,
             Set.of(EnergyPortMode.OUTPUT, EnergyPortMode.DISABLED)
@@ -181,7 +182,7 @@ class EnergyPortRuleTest {
 
     @Test
     void shouldAllowOnlyModesPresentInAllowedModes() {
-        EnergyPortRule rule = new EnergyPortRule(
+        PortRule<EnergyPortId, EnergyPortMode> rule = new PortRule<>(
             PORT,
             EnergyPortMode.OUTPUT,
             Set.of(EnergyPortMode.OUTPUT, EnergyPortMode.DISABLED)
@@ -196,7 +197,7 @@ class EnergyPortRuleTest {
 
     @Test
     void shouldRejectNullModeInAllowsMode() {
-        EnergyPortRule rule = new EnergyPortRule(
+        PortRule<EnergyPortId, EnergyPortMode> rule = new PortRule<>(
             PORT,
             EnergyPortMode.OUTPUT,
             Set.of(EnergyPortMode.OUTPUT)
@@ -207,27 +208,27 @@ class EnergyPortRuleTest {
 
     @Test
     void shouldCompareRulesByValue() {
-        EnergyPortRule first = new EnergyPortRule(
+        PortRule<EnergyPortId, EnergyPortMode> first = new PortRule<>(
             PORT,
             EnergyPortMode.OUTPUT,
             Set.of(EnergyPortMode.OUTPUT, EnergyPortMode.DISABLED)
         );
-        EnergyPortRule equivalent = new EnergyPortRule(
+        PortRule<EnergyPortId, EnergyPortMode> equivalent = new PortRule<>(
             new EnergyPortId("test.port"),
             EnergyPortMode.OUTPUT,
             EnumSet.of(EnergyPortMode.DISABLED, EnergyPortMode.OUTPUT)
         );
-        EnergyPortRule differentPort = new EnergyPortRule(
+        PortRule<EnergyPortId, EnergyPortMode> differentPort = new PortRule<>(
             new EnergyPortId("test.other"),
             EnergyPortMode.OUTPUT,
             first.allowedModes()
         );
-        EnergyPortRule differentDefault = new EnergyPortRule(
+        PortRule<EnergyPortId, EnergyPortMode> differentDefault = new PortRule<>(
             PORT,
             EnergyPortMode.DISABLED,
             first.allowedModes()
         );
-        EnergyPortRule differentModes = new EnergyPortRule(
+        PortRule<EnergyPortId, EnergyPortMode> differentModes = new PortRule<>(
             PORT,
             EnergyPortMode.OUTPUT,
             Set.of(EnergyPortMode.OUTPUT)

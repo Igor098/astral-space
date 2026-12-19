@@ -15,6 +15,8 @@ import ru.greatdragonx.astralspace.common.item.storage.ItemSlotDefinition;
 import ru.greatdragonx.astralspace.common.item.storage.ItemSlotId;
 import ru.greatdragonx.astralspace.common.item.storage.ItemSlotRole;
 import ru.greatdragonx.astralspace.common.item.storage.MachineItemStorage;
+import ru.greatdragonx.astralspace.common.machine.port.PortRule;
+import ru.greatdragonx.astralspace.common.machine.port.PortRules;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -747,9 +749,9 @@ class ItemEndpointHandlerTest {
                 resource -> true
             ));
             storage = new MachineItemStorage(definitions, notifications::incrementAndGet);
-            ItemPortRules rules = new ItemPortRules(
-                ItemPortRules.ConfigurationType.CONFIGURABLE,
-                List.of(new ItemPortRule(port, INPUT, Set.of(INPUT, SERVICE, DISABLED)))
+            PortRules<ItemPortId, ItemPortMode> rules = new PortRules<>(
+                PortRules.ConfigurationType.CONFIGURABLE,
+                List.of(new PortRule<>(port, INPUT, Set.of(INPUT, SERVICE, DISABLED)))
             );
             ItemPortRouting routing = new ItemPortRouting(
                 Map.of(port, new ItemPortRoute(List.of(slot), List.of(), List.of(slot))),

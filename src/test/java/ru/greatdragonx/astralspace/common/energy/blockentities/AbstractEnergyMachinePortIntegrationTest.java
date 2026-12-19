@@ -18,6 +18,8 @@ import org.junit.jupiter.api.Test;
 import ru.greatdragonx.astralspace.common.energy.component.EnergyComponent;
 import ru.greatdragonx.astralspace.common.energy.port.*;
 import ru.greatdragonx.astralspace.common.machine.WorldPortPoint;
+import ru.greatdragonx.astralspace.common.machine.port.PortRule;
+import ru.greatdragonx.astralspace.common.machine.port.PortRules;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -27,8 +29,8 @@ import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static ru.greatdragonx.astralspace.common.energy.port.EnergyPortMode.*;
-import static ru.greatdragonx.astralspace.common.energy.port.EnergyPortRules.ConfigurationType.CONFIGURABLE;
-import static ru.greatdragonx.astralspace.common.energy.port.EnergyPortRules.ConfigurationType.FIXED;
+import static ru.greatdragonx.astralspace.common.machine.port.PortRules.ConfigurationType.CONFIGURABLE;
+import static ru.greatdragonx.astralspace.common.machine.port.PortRules.ConfigurationType.FIXED;
 
 class AbstractEnergyMachinePortIntegrationTest {
     private static final long CAPACITY = 10_000L;
@@ -41,7 +43,7 @@ class AbstractEnergyMachinePortIntegrationTest {
         Direction.UP
     );
     private static final EnergyPortTopology TOPOLOGY = new EnergyPortTopology(List.of(POINT));
-    private static final EnergyPortRules RULES = rules(
+    private static final PortRules<EnergyPortId, EnergyPortMode> RULES = rules(
         CONFIGURABLE,
         INPUT,
         Set.of(INPUT, OUTPUT, DISABLED)
@@ -97,7 +99,7 @@ class AbstractEnergyMachinePortIntegrationTest {
 
     @Test
     void shouldRejectInvalidFullConstructorArguments() {
-        EnergyPortRules withoutDisabled = rules(CONFIGURABLE, INPUT, Set.of(INPUT, OUTPUT));
+        PortRules<EnergyPortId, EnergyPortMode> withoutDisabled = rules(CONFIGURABLE, INPUT, Set.of(INPUT, OUTPUT));
         assertAll(
             () -> assertThrows(
                 IllegalArgumentException.class, () -> new TestMachine(
@@ -115,7 +117,7 @@ class AbstractEnergyMachinePortIntegrationTest {
             ),
             () -> assertThrows(
                 IllegalArgumentException.class,
-                () -> machine(new EnergyPortRules(FIXED, List.of()), TOPOLOGY)
+                () -> machine(new PortRules<EnergyPortId, EnergyPortMode>(FIXED, List.of()), TOPOLOGY)
             ),
             () -> assertThrows(
                 IllegalArgumentException.class,
@@ -160,7 +162,7 @@ class AbstractEnergyMachinePortIntegrationTest {
 
     @Test
     void shouldSupportFixedAndConfigurablePortModesWithoutCallingHooksDuringConstruction() {
-        for (EnergyPortRules rules : List.of(
+        for (PortRules<EnergyPortId, EnergyPortMode> rules : List.of(
             rules(FIXED, INPUT, Set.of(INPUT)),
             rules(FIXED, OUTPUT, Set.of(OUTPUT)),
             rules(CONFIGURABLE, INPUT, Set.of(INPUT, DISABLED)),
@@ -301,16 +303,16 @@ class AbstractEnergyMachinePortIntegrationTest {
         assertTrue(machine.events.isEmpty());
     }
 
-    private static EnergyPortRules rules(
-        EnergyPortRules.ConfigurationType type,
+    private static PortRules<EnergyPortId, EnergyPortMode> rules(
+        PortRules.ConfigurationType type,
         EnergyPortMode mode,
         Set<EnergyPortMode> allowed
     )
     {
-        return new EnergyPortRules(type, List.of(new EnergyPortRule(TOP, mode, allowed)));
+        return new PortRules<>(type, List.of(new PortRule<>(TOP, mode, allowed)));
     }
 
-    private static TestMachine machine(EnergyPortRules rules, EnergyPortTopology topology) {
+    private static TestMachine machine(PortRules<EnergyPortId, EnergyPortMode> rules, EnergyPortTopology topology) {
         return new TestMachine(
             BlockEntityType.FURNACE,
             POSITION,
@@ -364,7 +366,7 @@ class AbstractEnergyMachinePortIntegrationTest {
             BlockPos pos,
             BlockState state,
             long capacity,
-            EnergyPortRules rules,
+            PortRules<EnergyPortId, EnergyPortMode> rules,
             EnergyPortTopology topology
         )
         {

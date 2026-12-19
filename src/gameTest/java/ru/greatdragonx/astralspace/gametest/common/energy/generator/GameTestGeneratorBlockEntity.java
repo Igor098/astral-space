@@ -11,6 +11,8 @@ import ru.greatdragonx.astralspace.common.energy.generation.GeneratorConfigurati
 import ru.greatdragonx.astralspace.common.energy.generation.GeneratorEnergySpec;
 import ru.greatdragonx.astralspace.common.energy.generation.PersistentGenerationProcess;
 import ru.greatdragonx.astralspace.common.energy.port.*;
+import ru.greatdragonx.astralspace.common.machine.port.PortRule;
+import ru.greatdragonx.astralspace.common.machine.port.PortRules;
 
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -41,7 +43,7 @@ final class GameTestGeneratorBlockEntity extends AbstractGeneratorBlockEntity {
     );
 
     private static GeneratorConfiguration configuration(boolean fixed) {
-        List<EnergyPortRule> rules = List.of(
+        List<PortRule<EnergyPortId, EnergyPortMode>> rules = List.of(
             rule(FRONT, EnergyPortMode.OUTPUT, fixed),
             rule(BACK, EnergyPortMode.OUTPUT, fixed),
             rule(LEFT, EnergyPortMode.DISABLED, fixed),
@@ -49,16 +51,16 @@ final class GameTestGeneratorBlockEntity extends AbstractGeneratorBlockEntity {
         );
         return new GeneratorConfiguration(
             new GeneratorEnergySpec(CAPACITY, MAX_OUTPUT, GENERATION),
-            new EnergyPortRules(
-                fixed ? EnergyPortRules.ConfigurationType.FIXED :
-                    EnergyPortRules.ConfigurationType.CONFIGURABLE, rules
+            new PortRules<>(
+                fixed ? PortRules.ConfigurationType.FIXED :
+                    PortRules.ConfigurationType.CONFIGURABLE, rules
             ),
             new EnergyPortTopology(POINTS)
         );
     }
 
-    private static EnergyPortRule rule(EnergyPortId id, EnergyPortMode mode, boolean fixed) {
-        return new EnergyPortRule(id, mode, fixed ? Set.of(mode) : MODES);
+    private static PortRule<EnergyPortId, EnergyPortMode> rule(EnergyPortId id, EnergyPortMode mode, boolean fixed) {
+        return new PortRule<>(id, mode, fixed ? Set.of(mode) : MODES);
     }
 
     final List<String> events = new ArrayList<>();
