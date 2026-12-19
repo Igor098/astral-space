@@ -1,6 +1,7 @@
 package ru.greatdragonx.astralspace.common.item.port;
 
-import java.util.Objects;
+import ru.greatdragonx.astralspace.common.machine.port.PortId;
+import ru.greatdragonx.astralspace.common.machine.port.PortIdValidator;
 
 /**
  * Уникальный идентификатор предметного порта
@@ -18,7 +19,7 @@ import java.util.Objects;
  * @param value стабильное непустое строковое
  *              обозначение предметного порта
  */
-public record ItemPortId(String value) {
+public record ItemPortId(String value) implements PortId<ItemPortMode> {
     /**
      * Создаёт идентификатор логического
      * предметного порта.
@@ -47,13 +48,6 @@ public record ItemPortId(String value) {
      *                                  в начале или конце
      */
     public ItemPortId {
-        Objects.requireNonNull(value, "Item port value cannot be null");
-        if (value.isBlank()) {
-            throw new IllegalArgumentException("Item port value cannot be blank");
-        }
-        if (!value.equals(value.strip())) {
-            throw new IllegalArgumentException(
-                "Item port value must not have leading or trailing whitespace");
-        }
+        PortIdValidator.validate(value);
     }
 }

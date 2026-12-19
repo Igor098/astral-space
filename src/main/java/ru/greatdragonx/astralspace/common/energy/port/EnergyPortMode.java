@@ -1,5 +1,7 @@
 package ru.greatdragonx.astralspace.common.energy.port;
 
+import ru.greatdragonx.astralspace.common.machine.port.PortMode;
+
 /**
  * Определяет допустимое направление передачи энергии
  * через энергетический порт механизма.
@@ -11,7 +13,7 @@ package ru.greatdragonx.astralspace.common.energy.port;
  * можно ли изменять его настройки и должен ли механизм
  * активно передавать энергию соседям.</p>
  */
-public enum EnergyPortMode {
+public enum EnergyPortMode implements PortMode {
     /**
      * Порт принимает энергию.
      */
@@ -32,6 +34,7 @@ public enum EnergyPortMode {
      *
      * @return {@code true}, если режим равен {@link #INPUT}
      */
+    @Override
     public boolean allowsInsert() {
         return this == INPUT;
     }
@@ -41,6 +44,7 @@ public enum EnergyPortMode {
      *
      * @return {@code true}, если режим равен {@link #OUTPUT}
      */
+    @Override
     public boolean allowsExtract() {
         return this == OUTPUT;
     }

@@ -1,6 +1,7 @@
 package ru.greatdragonx.astralspace.common.energy.port;
 
-import java.util.Objects;
+import ru.greatdragonx.astralspace.common.machine.port.PortId;
+import ru.greatdragonx.astralspace.common.machine.port.PortIdValidator;
 
 /**
  * Уникальный идентификатор энергетического порта
@@ -17,7 +18,7 @@ import java.util.Objects;
  * @param value стабильное непустое строковое
  *              обозначение энергетического порта
  */
-public record EnergyPortId(String value) {
+public record EnergyPortId(String value) implements PortId<EnergyPortMode> {
     /**
      * Создаёт идентификатор логического
      * энергетического порта.
@@ -46,13 +47,6 @@ public record EnergyPortId(String value) {
      *                                  в начале или конце
      */
     public EnergyPortId {
-        Objects.requireNonNull(value, "Energy port value cannot be null");
-        if (value.isBlank()) {
-            throw new IllegalArgumentException("Energy port value cannot be blank");
-        }
-        if (!value.equals(value.strip())) {
-            throw new IllegalArgumentException(
-                "Energy port value must not have leading or trailing whitespace");
-        }
+        PortIdValidator.validate(value);
     }
 }
