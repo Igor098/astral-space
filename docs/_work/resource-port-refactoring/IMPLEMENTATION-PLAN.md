@@ -1,13 +1,13 @@
 # Общая инфраструктура ресурсных портов — рабочий план
 
-**Статус:** целевой API и порядок согласованы; R1 реализован и проверен, далее R2. Границы компилируемых изменений уточняются перед каждым этапом. [Техническая спецификация](../../architecture/machines/core/resource-port-system.md).
+**Статус:** целевой API и порядок согласованы; R1 и R2 реализованы и проверены; далее R3 после ревью актуализации. Границы компилируемых изменений уточняются перед каждым этапом. [Техническая спецификация](../../architecture/machines/core/resource-port-system.md).
 
 ## Последовательность
 
 | Этап | Содержание и контрольная проверка |
 |---|---|
 | R1 (реализован) | `PortId<M extends Enum<M> & PortMode>`, `PortMode`, общая валидация ID; специализированные records и enum сохраняют идентичность, значения и семантику режимов. Проверить несовместимость ID и режима на уровне generic-ограничений. |
-| R2 | `PortRule<I,M>`, `PortRules<I,M>` и общая ConfigurationType. Сохранить порядок, копирование, уникальность, ограничения FIXED/CONFIGURABLE, допустимость пустых правил. DISABLED у CONFIGURABLE проверяется при сборке runtime, не в декларации. |
+| R2 (реализован) | `PortRule<I,M>`, `PortRules<I,M>` и общая ConfigurationType. Сохранить порядок, копирование, уникальность, ограничения FIXED/CONFIGURABLE, допустимость пустых правил. DISABLED у CONFIGURABLE проверяется при сборке runtime, не в декларации. |
 | R3 | `PortPolicy`, `FixedPortPolicy`, `ConfigurablePortPolicy`, `PortConfiguration`, `PortPolicyFactory`. Передавать типизированный disabledMode явно в фабрику, проверить его нейтральность; хранить режимы независимо от живой доступности. Сохранить порядок проверок, callback после изменения, no-op и тихое восстановление. |
 | R4 | `PortPoint<I>`, `PortTopology<I>`, `PortRuntimeValidator`. Сохранить immutable offset, линейный поиск, повороты и обязательность горизонтального facing даже у пустой топологии; уникальность внутри одного контура. Проверять совпадение ID правил и топологии и наличие DISABLED у конфигурируемых портов. |
 | R5 | `ResourceEndpointHandler<R extends Resource>` с delegate, validity и типизированным пустым ресурсом. Проверять isEmpty(); сохранить порядок preconditions, нулевой объём и передачу TransactionContext. EnergyEndpointHandler остаётся отдельным. |
@@ -26,4 +26,4 @@
 
 ## Следующий шаг
 
-R2: [PortRule и PortRules](../../architecture/machines/core/resource-port-system.md#portrule-и-portrules). Сначала реализовать оба обобщённых record с ограничениями `I extends PortId<M>, M extends Enum<M> & PortMode` и вложенным `PortRules.ConfigurationType`. Сохранить контракт существующих правил. Перед заменой сверить всех потребителей и тесты; заменить специализированные правила непосредственно общими типами, без обёрток. Сохранить порядок списка, защитные копии, проверки null, дубликатов, FIXED/CONFIGURABLE и пустые правила. Не переносить сюда runtime-проверку наличия DISABLED. Завершить проверку RPID-01 на корректные и несовместимые пары ID/режима в общих правилах. Добавить ранее согласованную аннотацию `@NonNull` к `PortId.value()` (в R1 она не указана). После адаптации — ревью, тесты, Javadoc и регрессия; политики остаются задачей R3.
+R3: [PortPolicy, FixedPortPolicy и ConfigurablePortPolicy](../../architecture/machines/core/resource-port-system.md#portpolicy), [PortConfiguration](../../architecture/machines/core/resource-port-system.md#portconfiguration) и [PortPolicyFactory](../../architecture/machines/core/resource-port-system.md#portpolicyfactory). После ревью R2 начать с интерфейса PortPolicy<I, M>, затем реализовать обе политики, конфигурацию и фабрику по согласованному API. Сверить всех потребителей трёх контуров (включая Lava, сериализатор и тесты) перед заменой. Передавать нейтральный типизированный disabledMode явно, не выводить из имени или первой записи. Сохранить короткое замыкание живой доступности, защитные копии, режим отказа, порядок проверок, no-op, callback после записи и тихое восстановление. Не переносить сюда runtime-валидацию обязательности DISABLED. После замены специализированных типов — ревью, адаптация тестов, регрессия и документация; топология остаётся задачей R4.

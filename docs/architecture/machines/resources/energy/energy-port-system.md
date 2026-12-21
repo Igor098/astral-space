@@ -7,7 +7,7 @@
 
 ## Разделение ответственности
 
-Статическое правило определяет допустимые режимы, конфигурация хранит пользовательский выбор, политика вычисляет актуальное разрешение операции. Физическая топология независима от них. Наличие EnergyComponent или визуального порта само по себе не предоставляет capability. Общие компоненты FE-портов не ограничены генераторами; правила конкретной машины задаются её определением. Ниже описан действующий FE API; базовые [общие контракты портов](../../core/resource-port-system.md) уже используются без изменения ресурсной семантики; остальные общие компоненты остаются целевыми.
+Статическое правило определяет допустимые режимы, конфигурация хранит пользовательский выбор, политика вычисляет актуальное разрешение операции. Физическая топология независима от них. Наличие EnergyComponent или визуального порта само по себе не предоставляет capability. Общие компоненты FE-портов не ограничены генераторами; правила конкретной машины задаются её определением. Ниже описан действующий FE API; базовые контракты и декларативные правила [общих портов](../../core/resource-port-system.md) уже используются без изменения ресурсной семантики; остальные общие компоненты остаются целевыми.
 
 ## EnergyPortId и EnergyPortMode
 
@@ -24,32 +24,13 @@ ID идентифицирует логический порт внутри од�
 
 INPUT разрешает только вставку, OUTPUT — только извлечение, DISABLED — ни то, ни другое. BOTH и SERVICE для FE отсутствуют. Методы enum проверяют только направление, не физическую доступность. Режим не подменяет факт объявления порта.
 
-## EnergyPortRule и EnergyPortRules
+<a id="energyportrule-и-energyportrules"></a>
 
-```java
-public record EnergyPortRule(
-    @NonNull EnergyPortId portId,
-    @NonNull EnergyPortMode defaultMode,
-    @NonNull Set<EnergyPortMode> allowedModes
-) {
-    public boolean allowsMode(@NonNull EnergyPortMode mode);
-}
+## Декларативные правила FE-портов
 
-public record EnergyPortRules(
-    @NonNull ConfigurationType configurationType,
-    @NonNull List<EnergyPortRule> rules
-) {
-    public enum ConfigurationType { FIXED, CONFIGURABLE }
-    public @NonNull @Unmodifiable List<EnergyPortId> portIds();
-    public @NonNull @Unmodifiable Map<EnergyPortId, EnergyPortMode> defaultModes();
-    public @NonNull @Unmodifiable Map<EnergyPortId, Set<EnergyPortMode>> allowedModes();
-}
-```
+Применяются общие `PortRule<EnergyPortId, EnergyPortMode>` и `PortRules<EnergyPortId, EnergyPortMode>` с вложенным `PortRules.ConfigurationType`. Инварианты, сигнатуры, неизменяемость и порядок — [канонический контракт правил](../../core/resource-port-system.md#portrule-и-portrules).
 
-- Rule: обязательные ссылки и элементы множества, null — NPE. Защитная копия Set.copyOf. Пустое множество или defaultMode вне множества — IAE. allowsMode валидирует null и проверяет только принадлежность. Координат нет.
-- Rules: явно заданный ConfigurationType, защитная List.copyOf, null аргументов/элементов — NPE, повтор ID — IAE. FIXED требует ровно один режим на каждый порт; CONFIGURABLE минимум два. Пустой список допустим для обоих типов. Смешанный тип на уровне одной машины не поддерживается текущим контрактом.
-- portIds() сохраняет порядок объявления, включая DISABLED; defaultModes()/allowedModes() возвращают неизменяемые карты, множества в allowedModes также неизменяемы. Порядок обхода карт не гарантирован. Record сам по себе не гарантирует глубокой неизменяемости; её обеспечивают защитные копии.
-- Общие Rule/Rules не требуют DISABLED в каждом наборе и не запрещают INPUT. Они не проверяют топологию, состояние мира или роль генератора. Генераторная CONFIGURABLE-модель с двумя допустимыми FE-режимами фактически требует OUTPUT и DISABLED.
+Правила сами по себе не требуют DISABLED и не запрещают INPUT, не проверяют топологию, состояние мира или функциональную роль машины. Наличие DISABLED у конфигурируемых портов проверяется при сборке FE-контура; генераторная CONFIGURABLE-модель с двумя допустимыми FE-режимами требует OUTPUT и DISABLED.
 
 ## EnergyPortPolicy
 
@@ -122,7 +103,7 @@ public record Result(
     @Nullable EnergyPortConfiguration configuration
 ) {}
 public static @NonNull Result create(
-    @NonNull EnergyPortRules rules,
+    @NonNull PortRules<EnergyPortId, EnergyPortMode> rules,
     @NonNull Predicate<EnergyPortId> availability,
     @NonNull Consumer<EnergyPortId> onConfigurationChanged
 );
@@ -144,14 +125,14 @@ public record GeneratorEnergySpec(
 ) {}
 public record GeneratorConfiguration(
     @NonNull GeneratorEnergySpec energy,
-    @NonNull EnergyPortRules portRules,
+    @NonNull PortRules<EnergyPortId, EnergyPortMode> portRules,
     @NonNull EnergyPortTopology topology
 ) {}
 ```
 
 Оба record находятся в common/energy/generation. EnergySpec требует положительные параметры и generationPerTick <= energyCapacity; нарушение — IAE. generationPerTick и maxOutputPerTick независимы; последний может превышать ёмкость. Фактическая передача ограничивается запасом, бюджетом и policy. Отдельная GeneratorProductionSpec не нужна; длительность и расход топлива не входят в статические энергетические характеристики.
 
-Configuration отклоняет null компонентов (NPE). Сравнивает множества portRules.portIds() и topology.portIds() — требуется точное совпадение, не одинаковый порядок. Несовпадение или любой Rule, разрешающий INPUT, — IAE. Поэтому CONFIGURABLE генератора допускает OUTPUT и DISABLED, FIXED — единственный допустимый режим. Пустые согласованные правила и топология допустимы. Равенство наборов — инвариант GeneratorConfiguration и общей FE-базы; не переносить его автоматически на другие ресурсные подсистемы. Для CONFIGURABLE каждый порт обязан разрешать DISABLED на уровне владельца FE-контура, не на уровне EnergyPortRules или фабрики. FIXED допускает любой одиночный режим, с учётом запрета INPUT для генератора. Уникальность точек валидируется топологией; record не дублирует её проверки.
+Configuration отклоняет null компонентов (NPE). Сравнивает множества portRules.portIds() и topology.portIds() — требуется точное совпадение, не одинаковый порядок. Несовпадение или любой Rule, разрешающий INPUT, — IAE. Поэтому CONFIGURABLE генератора допускает OUTPUT и DISABLED, FIXED — единственный допустимый режим. Пустые согласованные правила и топология допустимы. Равенство наборов — инвариант GeneratorConfiguration и общей FE-базы; не переносить его автоматически на другие ресурсные подсистемы. Для CONFIGURABLE каждый порт обязан разрешать DISABLED на уровне владельца FE-контура, не на уровне `PortRules<EnergyPortId, EnergyPortMode>` или фабрики. FIXED допускает любой одиночный режим, с учётом запрета INPUT для генератора. Уникальность точек валидируется топологией; record не дублирует её проверки.
 
 Передаётся базовому генератору одним аргументом super(..., configuration). Конструирование, фактическое использование, согласование и callbacks владельца — [generator-system.md](../../generators/generator-system.md).
 
@@ -321,7 +302,7 @@ public final class EnergyEndpointHandler implements EnergyHandler {
 public EnergyRuntimeParticipant(
     @NonNull MachineRuntimeContext context,
     long capacity,
-    @NonNull EnergyPortRules portRules,
+    @NonNull PortRules<EnergyPortId, EnergyPortMode> portRules,
     @NonNull EnergyPortTopology portTopology,
     @NonNull BooleanSupplier structureReady,
     @NonNull Predicate<EnergyPortPoint> portPhysicallyAvailable,
@@ -333,7 +314,7 @@ public EnergyRuntimeParticipant(
 
 private final MachineRuntimeContext context;
 private final EnergyComponent energy;
-private final EnergyPortRules portRules;
+private final PortRules<EnergyPortId, EnergyPortMode> portRules;
 private final EnergyPortTopology portTopology;
 private final EnergyPortPolicy portPolicy;
 private final @Nullable EnergyPortConfiguration portConfiguration;
@@ -347,7 +328,7 @@ private boolean runtimePrepared = false;
 
 ```java
 public @NonNull EnergyComponent getEnergyComponent();
-public @NonNull EnergyPortRules getPortRules();
+public @NonNull PortRules<EnergyPortId, EnergyPortMode> getPortRules();
 public @NonNull EnergyPortTopology getPortTopology();
 public @NonNull EnergyPortPolicy getPortPolicy();
 public boolean isRuntimeReady();

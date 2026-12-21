@@ -7,7 +7,7 @@
 
 ## Назначение и границы
 
-Каноническая техническая спецификация [предметной подсистемы](item-system.md#целевая-архитектура-предметной-подсистемы). Сигнатуры описывают действующий API; базовые [общие контракты портов](../../core/resource-port-system.md) уже используются, остальные общие компоненты остаются целевыми; предметная семантика сохраняется. Порядок жизненного цикла — [machine-lifecycle.md](../../core/machine-lifecycle.md), хранилище — [item-storage-system.md](item-storage-system.md).
+Каноническая техническая спецификация [предметной подсистемы](item-system.md#целевая-архитектура-предметной-подсистемы). Сигнатуры описывают действующий API; базовые контракты и декларативные правила [общих портов](../../core/resource-port-system.md) уже используются, остальные общие компоненты остаются целевыми; предметная семантика сохраняется. Порядок жизненного цикла — [machine-lifecycle.md](../../core/machine-lifecycle.md), хранилище — [item-storage-system.md](item-storage-system.md).
 
 <a id="a41-itemportid-и-itemportmode"></a>
 
@@ -36,33 +36,13 @@ public enum ItemPortMode implements PortMode {
 
 <a id="a42-itemportrule-и-itemportrules"></a>
 
-## ItemPortRule и ItemPortRules
+<a id="itemportrule-и-itemportrules"></a>
 
-```java
-public record ItemPortRule(
-    @NonNull ItemPortId portId,
-    @NonNull ItemPortMode defaultMode,
-    @NonNull Set<ItemPortMode> allowedModes
-) {
-    public boolean allowsMode(@NonNull ItemPortMode mode);
-}
+## Декларативные правила Item-портов
 
-public record ItemPortRules(
-    @NonNull ConfigurationType configurationType,
-    @NonNull List<ItemPortRule> rules
-) {
-    public enum ConfigurationType { FIXED, CONFIGURABLE }
-    public @NonNull @Unmodifiable List<ItemPortId> portIds();
-    public @NonNull @Unmodifiable Map<ItemPortId, ItemPortMode> defaultModes();
-    public @NonNull @Unmodifiable Map<ItemPortId, Set<ItemPortMode>> allowedModes();
-}
-```
+Применяются общие `PortRule<ItemPortId, ItemPortMode>` и `PortRules<ItemPortId, ItemPortMode>` с вложенным `PortRules.ConfigurationType`. Инварианты, сигнатуры, неизменяемость и порядок — [канонический контракт правил](../../core/resource-port-system.md#portrule-и-portrules).
 
-ItemPortRule: null аргументы/элементы → NPE; пустой allowedModes и default вне набора → IAE; Set.copyOf. allowsMode только membership, null NPE.
-
-ItemPortRules: List.copyOf, уникальные ID по equals (дубликат IAE), порядок rules/portIds сохраняется, все включая DISABLED, карты без гарантии порядка. Результаты неизменяемые, вложенные sets тоже. Равенство record учитывает значения и порядок списка. FIXED ровно один режим у каждого порта; CONFIGURABLE минимум два. Пустые правила обоих типов допустимы. Смешанный тип на уровне одного контура пока не поддерживается. Не проверять физическую топологию, маршруты и хранилище.
-
-**Важное уточнение:** DISABLED у каждого CONFIGURABLE-порта обязателен на уровне владельца при сборке предметного контура, НЕ ItemPortRule, ItemPortRules, политики или фабрики. Rules без DISABLED сами по себе допустимы, полноценная машина — нет.
+DISABLED у каждого CONFIGURABLE-порта обязателен при сборке предметного контура, не на уровне декларативных правил, политики или фабрики. Согласованность маршрутов, хранилища и физической топологии проверяется отдельно.
 
 <a id="a43-itemportpolicy"></a>
 
@@ -172,7 +152,7 @@ public final class ItemPortPolicyFactory {
     ) {}
 
     public static @NonNull Result create(
-        @NonNull ItemPortRules rules,
+        @NonNull PortRules<ItemPortId, ItemPortMode> rules,
         @NonNull Predicate<ItemPortId> availability,
         @NonNull Consumer<ItemPortId> onConfigurationChanged
     );
@@ -205,7 +185,7 @@ public record ItemPortRoute(
 
 ## ItemPortRouting
 
-Неизменяемая проверенная конфигурация маршрутов логических Item-портов механизма. Пакет `ru.greatdragonx.astralspace.common.item.port`. Обязательная валидация учитывает ItemPortRules.
+Неизменяемая проверенная конфигурация маршрутов логических Item-портов механизма. Пакет `ru.greatdragonx.astralspace.common.item.port`. Обязательная валидация учитывает `PortRules<ItemPortId, ItemPortMode>`.
 
 ```java
 public final class ItemPortRouting {
@@ -214,7 +194,7 @@ public final class ItemPortRouting {
     public ItemPortRouting(
         @NonNull Map<ItemPortId, ItemPortRoute> routes,
         @NonNull List<ItemSlotDefinition> slotDefinitions,
-        @NonNull ItemPortRules rules
+        @NonNull PortRules<ItemPortId, ItemPortMode> rules
     );
 
     public @NonNull Optional<ItemPortRoute> findRoute(
@@ -244,7 +224,7 @@ public final class ItemPortRoutingValidator {
     public static void validate(
         @NonNull Map<ItemPortId, ItemPortRoute> routes,
         @NonNull List<ItemSlotDefinition> slotDefinitions,
-        @NonNull ItemPortRules rules
+        @NonNull PortRules<ItemPortId, ItemPortMode> rules
     );
 }
 ```
@@ -259,7 +239,7 @@ public final class ItemPortRoutingValidator {
 
 SERVICE требует явного указания слота в serviceSlots; наличие ID только в inputSlots не разрешает сервисное извлечение. BIDIRECTIONAL не вводится. Фильтры и вместимость, фактическое содержимое, состояние порта и физическая доступность не проверяются.
 
-**Соответствие правилам портов.** Множество ключей routes должно совпадать с множеством ID из ItemPortRules. Ни отсутствующие маршруты известных портов, ни маршруты неизвестных правилам портов недопустимы. Для каждого порта проверяется полный набор allowedModes, а не только defaultMode или текущий режим.
+**Соответствие правилам портов.** Множество ключей routes должно совпадать с множеством ID из `PortRules<ItemPortId, ItemPortMode>`. Ни отсутствующие маршруты известных портов, ни маршруты неизвестных правилам портов недопустимы. Для каждого порта проверяется полный набор allowedModes, а не только defaultMode или текущий режим.
 
 | Режим | Если разрешён | Если не разрешён |
 |---|---|---|
@@ -268,7 +248,7 @@ SERVICE требует явного указания слота в serviceSlots;
 | SERVICE | serviceSlots непустой | serviceSlots пустой |
 | DISABLED | Нет требования к списку | Нет требования к списку |
 
-Полностью пустой маршрут допустим для FIXED-порта с единственным режимом DISABLED. Пустые правила допускают пустую карту. Не требуется использование всех определений слотов; пустые определения допустимы при отсутствии ссылок на слоты. Обязательность DISABLED у CONFIGURABLE-порта остаётся ответственностью владельца, а не валидатора; правила без DISABLED сами по себе не отклоняются. Не проверять соответствие физической топологии и не подменять ItemPortRules или фабрику политики.
+Полностью пустой маршрут допустим для FIXED-порта с единственным режимом DISABLED. Пустые правила допускают пустую карту. Не требуется использование всех определений слотов; пустые определения допустимы при отсутствии ссылок на слоты. Обязательность DISABLED у CONFIGURABLE-порта остаётся ответственностью владельца, а не валидатора; правила без DISABLED сами по себе не отклоняются. Не проверять соответствие физической топологии и не подменять `PortRules<ItemPortId, ItemPortMode>` или фабрику политики.
 
 Null обязательного аргумента, ключа/значения маршрутов или элемента определений → NullPointerException; нарушения семантических требований → IllegalArgumentException. Валидация не исправляет конфигурацию, не удаляет повторы и не переставляет ID, не изменяет входные структуры. При нескольких одновременно некорректных данных порядок обнаружения ошибок не является отдельным контрактом.
 
@@ -444,7 +424,7 @@ public record ItemPortTopology(@NonNull List<ItemPortPoint> points) {
 public ItemRuntimeParticipant(
     @NonNull MachineRuntimeContext context,
     @NonNull List<ItemSlotDefinition> slotDefinitions,
-    @NonNull ItemPortRules portRules,
+    @NonNull PortRules<ItemPortId, ItemPortMode> portRules,
     @NonNull ItemPortTopology portTopology,
     @NonNull Map<ItemPortId, ItemPortRoute> routes,
     @NonNull BooleanSupplier structureReady,
@@ -455,7 +435,7 @@ public ItemRuntimeParticipant(
 
 private final MachineRuntimeContext context;
 private final MachineItemStorage storage;
-private final ItemPortRules portRules;
+private final PortRules<ItemPortId, ItemPortMode> portRules;
 private final ItemPortTopology portTopology;
 private final ItemPortRouting portRouting;
 private final ItemPortPolicy portPolicy;

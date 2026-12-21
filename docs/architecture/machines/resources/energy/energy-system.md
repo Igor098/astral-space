@@ -98,14 +98,14 @@ protected AbstractEnergyMachineBlockEntity(
 );
 protected AbstractEnergyMachineBlockEntity(
     BlockEntityType<?> type, BlockPos pos, BlockState state, long capacity,
-    EnergyPortRules rules, EnergyPortTopology topology
+    PortRules<EnergyPortId, EnergyPortMode> rules, EnergyPortTopology topology
 );
 protected final void bindEnergyPortOperations(@NonNull EnergyPortOperations operations);
 ```
 
 Capacity-only конструктор делегирует с FIXED пустыми rules и пустой topology. Собственное поле FE-базы: private final EnergyRuntimeParticipant energyParticipant. База создаёт его с getRuntimeContext() и ссылками на hooks, регистрирует после создания. Поля и API — [FE-runtime](energy-port-system.md#energyruntimeparticipant).
 
-- Множества ID rules/topology должны совпадать. CONFIGURABLE на уровне владельца обязан разрешать DISABLED каждому порту (не менять EnergyPortRules/PolicyFactory); FIXED допускает любой одиночный режим. Это необходимо для безопасного восстановления.
+- Множества ID rules/topology должны совпадать. CONFIGURABLE на уровне владельца обязан разрешать DISABLED каждому порту (не на уровне декларативных правил или фабрики); FIXED допускает любой одиночный режим. Это необходимо для безопасного восстановления.
 - Политика создаётся один раз; bind один раз после создания зависимых контроллеров, без мира, открытия или уведомлений.
 - Карта логических обработчиков неизменяема, один policy и один operations для всех. null — порты объявлены, но не связаны; пустая карта — нет портов (bind запрещён); непустая — связаны. Null operations отклоняется, повторный bind — ISE.
 - `validateRuntimeDependencies` проверяет bind. Генератор вызывает super и requireGenerationProcess; дополнительные участники регистрирует конкретный владелец после создания зависимостей.
@@ -118,7 +118,7 @@ Capacity-only конструктор делегирует с FIXED пустым�
 API FE-базы:
 
 - Public final: `getStoredEnergy`, `getEnergyCapacity`, `getEnergyPortMode`, `changeEnergyPortMode`, `getEnergyHandlerForSide`, `getEnergyHandlerAt`.
-- Protected final: `getEnergyComponent`, `getEnergyPortPolicy`, `getEnergyPortRules`, `getEnergyPortTopology`, `isEnergyRuntimeReady`, `getCurrentGameTime`, `resolveEnergyPort`, `onEnergyPortAvailabilityChanged`, `onEnergyPortEndpointChanged`, `bindEnergyPortOperations`.
+- Protected final: `getEnergyComponent`, `getEnergyPortPolicy`, `getPortRules<EnergyPortId, EnergyPortMode>`, `getEnergyPortTopology`, `isEnergyRuntimeReady`, `getCurrentGameTime`, `resolveEnergyPort`, `onEnergyPortAvailabilityChanged`, `onEnergyPortEndpointChanged`, `bindEnergyPortOperations`.
 - Protected hooks: `onEnergyChanged()`, `isStructureReady()` (true), `isEnergyPortPhysicallyAvailable(EnergyPortPoint)` (ZERO offset), `isEnergyEndpointPresent(EnergyPortId, WorldPortPoint)` (совпадение мировой позиции с позицией владельца), `onEnergyPortConfigurationChanged(EnergyPortId)`, `synchronizeEnergyTransferPorts()` (no-op), `validateRuntimeDependencies()`.
 - FE-база делегирует participant, включая bind, validateRuntimeDependencies (super сохраняется), save/load. getCurrentGameTime остаётся на BE; hooks сохраняются и передаются как callbacks. Приватная инфраструктура портов, EnergyEndpointBinding, prepared/ready, события, dirty и сериализация находятся в самостоятельном участнике.
 

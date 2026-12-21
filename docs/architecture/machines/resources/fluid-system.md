@@ -6,7 +6,7 @@ ADR: [003](../decisions/AS-MACHINE-003.md), [005](../decisions/AS-MACHINE-005.md
 
 ## Состояние реализации
 
-Реализованы FluidTankId, FluidTankRole, FluidTankDefinition, MachineFluidStorage, жидкостные политики и конфигурация, FluidPortRule, FluidPortRules, FluidPortPolicyFactory, FluidPortRoute, FluidPortRouting, FluidPortRoutingValidator, FluidPortHandler, FluidPortPoint, FluidPortTopology, FluidEndpointHandler и FluidRuntimeParticipant. Собственные жидкостные сети, автоматическая выдача производственных результатов и интеграция рецептов/мультиблоков остаются целевыми задачами. Ниже описан действующий Fluid API; базовые [общие контракты портов](../core/resource-port-system.md) уже используются, остальные общие компоненты остаются целевыми; жидкостная семантика сохраняется.
+Реализованы FluidTankId, FluidTankRole, FluidTankDefinition, MachineFluidStorage, жидкостные политики и конфигурация, общие PortRule и PortRules, FluidPortPolicyFactory, FluidPortRoute, FluidPortRouting, FluidPortRoutingValidator, FluidPortHandler, FluidPortPoint, FluidPortTopology, FluidEndpointHandler и FluidRuntimeParticipant. Собственные жидкостные сети, автоматическая выдача производственных результатов и интеграция рецептов/мультиблоков остаются целевыми задачами. Ниже описан действующий Fluid API; базовые контракты и декларативные правила [общих портов](../core/resource-port-system.md) уже используются, остальные общие компоненты остаются целевыми; жидкостная семантика сохраняется.
 
 ## Целевые правила хранилищ
 
@@ -88,9 +88,7 @@ FluidPortConfiguration владеет изменяемой копией нача
 
 ### Правила и фабрика политик
 
-FluidPortRule — неизменяемое описание portId, defaultMode и allowedModes; все аргументы обязательны, множество защитно копируется, непустое и содержит режим по умолчанию. allowsMode проверяет принадлежность множеству, не физический допуск и не текущий режим.
-
-FluidPortRules хранит общий ConfigurationType (FIXED/CONFIGURABLE) и упорядоченный неизменяемый список правил. Пустой список допустим, повтор ID запрещён. FIXED требует ровно один разрешённый режим каждого порта, CONFIGURABLE — минимум два. portIds сохраняет порядок объявления; defaultModes и allowedModes возвращают неизменяемые карты без гарантии порядка обхода, вложенные множества неизменяемы.
+Применяются общие `PortRule<FluidPortId, FluidPortMode>` и `PortRules<FluidPortId, FluidPortMode>` с вложенным `PortRules.ConfigurationType`. Инварианты, сигнатуры, неизменяемость и порядок — [канонический контракт правил](../core/resource-port-system.md#portrule-и-portrules).
 
 FluidPortPolicyFactory.create(rules, availability, onConfigurationChanged) создаёт независимый набор компонентов. FIXED — FixedFluidPortPolicy с режимами по умолчанию и Result.configuration == null; CONFIGURABLE — FluidPortConfiguration с начальными режимами и ConfigurableFluidPortPolicy с живым configuration::getMode. Все аргументы обязательны, включая callback для FIXED; при сборке предикат и callback не вызываются. Result требует ненулевую policy. Обязательность DISABLED у конфигурируемых портов относится к сборке FluidRuntimeParticipant, не к этим декларативным правилам и фабрике. Физическую доступность и маршруты фабрика не определяет.
 
@@ -105,7 +103,7 @@ public record FluidPortRoute(
 public FluidPortRouting(
     @NonNull Map<FluidPortId, FluidPortRoute> routes,
     @NonNull List<FluidTankDefinition> tankDefinitions,
-    @NonNull FluidPortRules rules
+    @NonNull PortRules<FluidPortId, FluidPortMode> rules
 );
 public @NonNull Optional<FluidPortRoute> findRoute(@NonNull FluidPortId portId);
 public boolean hasRoute(@NonNull FluidPortId portId);
@@ -203,7 +201,7 @@ public final class FluidRuntimeParticipant implements MachineRuntimeParticipant 
     public FluidRuntimeParticipant(
         @NonNull MachineRuntimeContext context,
         @NonNull List<FluidTankDefinition> tankDefinitions,
-        @NonNull FluidPortRules portRules,
+        @NonNull PortRules<FluidPortId, FluidPortMode> portRules,
         @NonNull FluidPortTopology portTopology,
         @NonNull Map<FluidPortId, FluidPortRoute> routes,
         @NonNull BooleanSupplier structureReady,
