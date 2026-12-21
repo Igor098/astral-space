@@ -2,6 +2,7 @@ package ru.greatdragonx.astralspace.common.fluid.port;
 
 import org.jspecify.annotations.NonNull;
 import org.junit.jupiter.api.Test;
+import ru.greatdragonx.astralspace.common.machine.port.PortPolicy;
 
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -11,12 +12,12 @@ class FluidPortPolicyTest {
 
     private static final FluidPortId PORT = new FluidPortId("test_port");
 
-    private @NonNull FluidPortPolicy createPolicy(
+    private @NonNull PortPolicy<FluidPortId, FluidPortMode> createPolicy(
         FluidPortMode mode,
         boolean available
     )
     {
-        return new FluidPortPolicy() {
+        return new PortPolicy<>() {
             @Override
             public FluidPortMode getMode(@NonNull FluidPortId portId) {
                 return PORT.equals(portId) ? mode : FluidPortMode.DISABLED;
@@ -40,7 +41,7 @@ class FluidPortPolicyTest {
 
     @Test
     void shouldAllowInsertionForAvailableInput() {
-        FluidPortPolicy policy = createPolicy(
+        PortPolicy<FluidPortId, FluidPortMode> policy = createPolicy(
             FluidPortMode.INPUT,
             true
         );
@@ -51,7 +52,7 @@ class FluidPortPolicyTest {
 
     @Test
     void shouldAllowExtractionForAvailableOutput() {
-        FluidPortPolicy policy = createPolicy(
+        PortPolicy<FluidPortId, FluidPortMode> policy = createPolicy(
             FluidPortMode.OUTPUT,
             true
         );
@@ -62,7 +63,7 @@ class FluidPortPolicyTest {
 
     @Test
     void shouldAllowExtractionForAvailableService() {
-        FluidPortPolicy policy = createPolicy(
+        PortPolicy<FluidPortId, FluidPortMode> policy = createPolicy(
             FluidPortMode.SERVICE,
             true
         );
@@ -73,7 +74,7 @@ class FluidPortPolicyTest {
 
     @Test
     void shouldDenyOperationsForDisabledPort() {
-        FluidPortPolicy policy = createPolicy(
+        PortPolicy<FluidPortId, FluidPortMode> policy = createPolicy(
             FluidPortMode.DISABLED,
             true
         );
@@ -84,7 +85,7 @@ class FluidPortPolicyTest {
 
     @Test
     void shouldDenyOperationsForUnavailablePort() {
-        FluidPortPolicy policy = createPolicy(
+        PortPolicy<FluidPortId, FluidPortMode> policy = createPolicy(
             FluidPortMode.OUTPUT,
             false
         );
@@ -95,7 +96,7 @@ class FluidPortPolicyTest {
 
     @Test
     void shouldDenyOperationsForUnknownPort() {
-        FluidPortPolicy policy = createPolicy(
+        PortPolicy<FluidPortId, FluidPortMode> policy = createPolicy(
             FluidPortMode.OUTPUT,
             true
         );
@@ -112,7 +113,7 @@ class FluidPortPolicyTest {
 
     @Test
     void shouldNotAllowModeChangeForFixedPolicy() {
-        FluidPortPolicy policy = createPolicy(
+        PortPolicy<FluidPortId, FluidPortMode> policy = createPolicy(
             FluidPortMode.OUTPUT,
             true
         );
@@ -127,7 +128,7 @@ class FluidPortPolicyTest {
 
     @Test
     void shouldRejectNullPortInDefaultMethods() {
-        FluidPortPolicy policy = createPolicy(
+        PortPolicy<FluidPortId, FluidPortMode> policy = createPolicy(
             FluidPortMode.INPUT,
             true
         );
@@ -148,7 +149,7 @@ class FluidPortPolicyTest {
     void shouldSkipModeLookupWhenPortIsUnavailable() {
         AtomicInteger modeChecks = new AtomicInteger();
 
-        FluidPortPolicy policy = new FluidPortPolicy() {
+        PortPolicy<FluidPortId, FluidPortMode> policy = new PortPolicy<FluidPortId, FluidPortMode>() {
             @Override
             public FluidPortMode getMode(@NonNull FluidPortId portId) {
                 modeChecks.incrementAndGet();

@@ -21,6 +21,9 @@ import ru.greatdragonx.astralspace.common.machine.WorldPortPoint;
 import ru.greatdragonx.astralspace.common.machine.lifecycle.MachineResourceChanges;
 import ru.greatdragonx.astralspace.common.machine.lifecycle.MachineRuntimeContext;
 import ru.greatdragonx.astralspace.common.machine.lifecycle.MachineRuntimeParticipant;
+import ru.greatdragonx.astralspace.common.machine.port.PortConfiguration;
+import ru.greatdragonx.astralspace.common.machine.port.PortPolicy;
+import ru.greatdragonx.astralspace.common.machine.port.PortPolicyFactory;
 import ru.greatdragonx.astralspace.common.machine.port.PortRules;
 
 import java.util.*;
@@ -81,8 +84,8 @@ public final class FluidRuntimeParticipant implements MachineRuntimeParticipant 
     private final PortRules<FluidPortId, FluidPortMode> portRules;
     private final FluidPortTopology portTopology;
     private final FluidPortRouting portRouting;
-    private final FluidPortPolicy portPolicy;
-    private final @Nullable FluidPortConfiguration portConfiguration;
+    private final PortPolicy<FluidPortId, FluidPortMode> portPolicy;
+    private final @Nullable PortConfiguration<FluidPortId, FluidPortMode> portConfiguration;
     private final Map<FluidPortId, FluidPortHandler> portHandlers;
 
     private final BooleanSupplier structureReady;
@@ -178,7 +181,7 @@ public final class FluidRuntimeParticipant implements MachineRuntimeParticipant 
      * набора определений жидкостных резервуаров.</p>
      *
      * <p>Создаёт политику портов и соответствующую
-     * ей конфигурацию через {@link FluidPortPolicyFactory}.
+     * ей конфигурацию через {@link PortPolicyFactory}.
      * Для фиксированной конфигурации изменяемое
      * состояние портов отсутствует.</p>
      *
@@ -262,11 +265,13 @@ public final class FluidRuntimeParticipant implements MachineRuntimeParticipant 
         ), definitions, this.portRules
         );
 
-        FluidPortPolicyFactory.Result policyConfig = FluidPortPolicyFactory.create(
-            this.portRules,
-            this::isFluidPortAvailable,
-            this::handleFluidPortConfigurationChanged
-        );
+        PortPolicyFactory.Result<FluidPortId, FluidPortMode> policyConfig =
+            PortPolicyFactory.create(
+                this.portRules,
+                FluidPortMode.DISABLED,
+                this::isFluidPortAvailable,
+                this::handleFluidPortConfigurationChanged
+            );
         this.portPolicy = policyConfig.policy();
         this.portConfiguration = policyConfig.configuration();
 

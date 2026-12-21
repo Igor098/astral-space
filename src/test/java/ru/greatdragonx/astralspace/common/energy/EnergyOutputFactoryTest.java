@@ -8,8 +8,9 @@ import org.junit.jupiter.api.Test;
 import ru.greatdragonx.astralspace.common.energy.component.EnergyComponent;
 import ru.greatdragonx.astralspace.common.energy.port.EnergyPortHandler;
 import ru.greatdragonx.astralspace.common.energy.port.EnergyPortId;
-import ru.greatdragonx.astralspace.common.energy.port.EnergyPortPolicy;
-import ru.greatdragonx.astralspace.common.energy.port.FixedEnergyPortPolicy;
+import ru.greatdragonx.astralspace.common.energy.port.EnergyPortMode;
+import ru.greatdragonx.astralspace.common.machine.port.FixedPortPolicy;
+import ru.greatdragonx.astralspace.common.machine.port.PortPolicy;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -34,15 +35,15 @@ class EnergyOutputFactoryTest {
         private final AtomicBoolean available = new AtomicBoolean(true);
         private final List<EnergyPortId> availabilityChecks = new ArrayList<>();
         private final EnergyComponent energy;
-        private final EnergyPortPolicy policy;
+        private final PortPolicy<EnergyPortId, EnergyPortMode> policy;
         private final EnergyOutputFactory.Result output;
         private long tick = TICK;
 
         private Fixture(long capacity, long stored, int limit, List<EnergyPortId> ports) {
             energy = new EnergyComponent(capacity, changes::incrementAndGet);
             energy.restoreStoredEnergy(stored);
-            policy = new FixedEnergyPortPolicy(
-                Map.of(A, OUTPUT, B, OUTPUT), port -> {
+            policy = new FixedPortPolicy<EnergyPortId, EnergyPortMode>(
+                Map.of(A, OUTPUT, B, OUTPUT), EnergyPortMode.DISABLED, port -> {
                 availabilityChecks.add(port);
                 return available.get();
             }
@@ -211,36 +212,30 @@ class EnergyOutputFactoryTest {
         EnergyOutputFactory.Result r = fixture().output;
         assertAll(
             () -> assertThrows(
-                NullPointerException.class,
-                () -> new EnergyOutputFactory.Result(
+                NullPointerException.class, () -> new EnergyOutputFactory.Result(
                     null,
                     r.outputBudget(),
                     r.transferTracker(),
                     r.outputController(),
                     r.pushTransfer()
                 )
-            ),
-            () -> assertThrows(
-                NullPointerException.class,
-                () -> new EnergyOutputFactory.Result(
+            ), () -> assertThrows(
+                NullPointerException.class, () -> new EnergyOutputFactory.Result(
                     r.distribution(),
                     null,
                     r.transferTracker(),
                     r.outputController(),
                     r.pushTransfer()
                 )
-            ),
-            () -> assertThrows(
-                NullPointerException.class,
-                () -> new EnergyOutputFactory.Result(
+            ), () -> assertThrows(
+                NullPointerException.class, () -> new EnergyOutputFactory.Result(
                     r.distribution(),
                     r.outputBudget(),
                     null,
                     r.outputController(),
                     r.pushTransfer()
                 )
-            ),
-            () -> assertThrows(
+            ), () -> assertThrows(
                 NullPointerException.class,
                 () -> new EnergyOutputFactory.Result(
                     r.distribution(),
@@ -249,10 +244,8 @@ class EnergyOutputFactoryTest {
                     null,
                     r.pushTransfer()
                 )
-            ),
-            () -> assertThrows(
-                NullPointerException.class,
-                () -> new EnergyOutputFactory.Result(
+            ), () -> assertThrows(
+                NullPointerException.class, () -> new EnergyOutputFactory.Result(
                     r.distribution(),
                     r.outputBudget(),
                     r.transferTracker(),

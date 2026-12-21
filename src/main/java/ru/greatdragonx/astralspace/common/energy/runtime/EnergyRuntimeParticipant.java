@@ -18,6 +18,9 @@ import ru.greatdragonx.astralspace.common.machine.WorldPortPoint;
 import ru.greatdragonx.astralspace.common.machine.lifecycle.MachineResourceChanges;
 import ru.greatdragonx.astralspace.common.machine.lifecycle.MachineRuntimeContext;
 import ru.greatdragonx.astralspace.common.machine.lifecycle.MachineRuntimeParticipant;
+import ru.greatdragonx.astralspace.common.machine.port.PortConfiguration;
+import ru.greatdragonx.astralspace.common.machine.port.PortPolicy;
+import ru.greatdragonx.astralspace.common.machine.port.PortPolicyFactory;
 import ru.greatdragonx.astralspace.common.machine.port.PortRules;
 import ru.greatdragonx.astralspace.common.serialization.StrictNbtReader;
 
@@ -65,7 +68,7 @@ import java.util.function.Predicate;
  * @see MachineRuntimeParticipant
  * @see MachineRuntimeContext
  * @see EnergyComponent
- * @see EnergyPortPolicy
+ * @see PortPolicy
  * @see MachineResourceChanges
  */
 public final class EnergyRuntimeParticipant implements MachineRuntimeParticipant {
@@ -78,8 +81,8 @@ public final class EnergyRuntimeParticipant implements MachineRuntimeParticipant
     private final EnergyComponent energy;
     private final PortRules<EnergyPortId, EnergyPortMode> portRules;
     private final EnergyPortTopology portTopology;
-    private final EnergyPortPolicy portPolicy;
-    private final @Nullable EnergyPortConfiguration portConfiguration;
+    private final PortPolicy<EnergyPortId, EnergyPortMode> portPolicy;
+    private final @Nullable PortConfiguration<EnergyPortId, EnergyPortMode> portConfiguration;
 
     private @Nullable Map<EnergyPortId, EnergyPortHandler> portHandlers;
     private final Map<EnergyPortId, EnergyEndpointBinding> endpointBindings = new HashMap<>();
@@ -243,11 +246,13 @@ public final class EnergyRuntimeParticipant implements MachineRuntimeParticipant
 
         this.energy = new EnergyComponent(capacity, this::handleEnergyChanged);
 
-        EnergyPortPolicyFactory.Result policyConfig = EnergyPortPolicyFactory.create(
-            this.portRules,
-            this::isEnergyPortAvailable,
-            this::handleEnergyPortConfigurationChanged
-        );
+        PortPolicyFactory.Result<EnergyPortId, EnergyPortMode> policyConfig =
+            PortPolicyFactory.create(
+                this.portRules,
+                EnergyPortMode.DISABLED,
+                this::isEnergyPortAvailable,
+                this::handleEnergyPortConfigurationChanged
+            );
 
         this.portPolicy = policyConfig.policy();
         this.portConfiguration = policyConfig.configuration();
@@ -446,7 +451,7 @@ public final class EnergyRuntimeParticipant implements MachineRuntimeParticipant
      *
      * @return политика энергетических портов
      */
-    public @NonNull EnergyPortPolicy getPortPolicy() {
+    public @NonNull PortPolicy<EnergyPortId, EnergyPortMode> getPortPolicy() {
         return this.portPolicy;
     }
 

@@ -4,7 +4,11 @@ import net.neoforged.neoforge.transfer.transaction.Transaction;
 import org.jspecify.annotations.NonNull;
 import org.junit.jupiter.api.Test;
 import ru.greatdragonx.astralspace.common.energy.component.EnergyComponent;
-import ru.greatdragonx.astralspace.common.energy.port.*;
+import ru.greatdragonx.astralspace.common.energy.port.EnergyPortHandler;
+import ru.greatdragonx.astralspace.common.energy.port.EnergyPortId;
+import ru.greatdragonx.astralspace.common.energy.port.EnergyPortMode;
+import ru.greatdragonx.astralspace.common.energy.port.EnergyPortOperations;
+import ru.greatdragonx.astralspace.common.machine.port.PortPolicy;
 
 import java.util.*;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -19,9 +23,9 @@ class EnergyPortDispatcherTest {
     private static final long TICK = 100L;
     private static final int INPUT_LIMIT = 100;
     private static final int OUTPUT_LIMIT = 80;
-    
 
-    private static final class TestPolicy implements EnergyPortPolicy {
+
+    private static final class TestPolicy implements PortPolicy<EnergyPortId, EnergyPortMode> {
         private final Map<EnergyPortId, EnergyPortMode> modes = new HashMap<>();
         private final Set<EnergyPortId> available = new HashSet<>();
         private int insertChecks;
@@ -51,13 +55,13 @@ class EnergyPortDispatcherTest {
         @Override
         public boolean allowsInsert(@NonNull EnergyPortId portId) {
             insertChecks++;
-            return EnergyPortPolicy.super.allowsInsert(portId);
+            return PortPolicy.super.allowsInsert(portId);
         }
 
         @Override
         public boolean allowsExtract(@NonNull EnergyPortId portId) {
             extractChecks++;
-            return EnergyPortPolicy.super.allowsExtract(portId);
+            return PortPolicy.super.allowsExtract(portId);
         }
     }
 

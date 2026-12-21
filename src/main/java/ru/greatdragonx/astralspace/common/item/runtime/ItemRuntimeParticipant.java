@@ -21,6 +21,9 @@ import ru.greatdragonx.astralspace.common.machine.WorldPortPoint;
 import ru.greatdragonx.astralspace.common.machine.lifecycle.MachineResourceChanges;
 import ru.greatdragonx.astralspace.common.machine.lifecycle.MachineRuntimeContext;
 import ru.greatdragonx.astralspace.common.machine.lifecycle.MachineRuntimeParticipant;
+import ru.greatdragonx.astralspace.common.machine.port.PortConfiguration;
+import ru.greatdragonx.astralspace.common.machine.port.PortPolicy;
+import ru.greatdragonx.astralspace.common.machine.port.PortPolicyFactory;
 import ru.greatdragonx.astralspace.common.machine.port.PortRules;
 
 import java.util.*;
@@ -82,8 +85,8 @@ public final class ItemRuntimeParticipant implements MachineRuntimeParticipant {
     private final PortRules<ItemPortId, ItemPortMode> portRules;
     private final ItemPortTopology portTopology;
     private final ItemPortRouting portRouting;
-    private final ItemPortPolicy portPolicy;
-    private final @Nullable ItemPortConfiguration portConfiguration;
+    private final PortPolicy<ItemPortId, ItemPortMode> portPolicy;
+    private final @Nullable PortConfiguration<ItemPortId, ItemPortMode> portConfiguration;
 
     private final Map<ItemPortId, ItemPortHandler> portHandlers;
     private final Map<ItemPortId, ItemEndpointBinding> endpointBindings = new HashMap<>();
@@ -179,7 +182,7 @@ public final class ItemRuntimeParticipant implements MachineRuntimeParticipant {
      * набора определений предметных слотов.</p>
      *
      * <p>Создаёт политику портов и соответствующую
-     * ей конфигурацию через {@link ItemPortPolicyFactory}.
+     * ей конфигурацию через {@link PortPolicyFactory}.
      * Для фиксированной конфигурации изменяемое
      * состояние портов отсутствует.</p>
      *
@@ -263,8 +266,9 @@ public final class ItemRuntimeParticipant implements MachineRuntimeParticipant {
         ), definitions, this.portRules
         );
 
-        ItemPortPolicyFactory.Result policyConfig = ItemPortPolicyFactory.create(
+        PortPolicyFactory.Result<ItemPortId, ItemPortMode> policyConfig = PortPolicyFactory.create(
             this.portRules,
+            ItemPortMode.DISABLED,
             this::isItemPortAvailable,
             this::handleItemPortConfigurationChanged
         );
@@ -769,7 +773,7 @@ public final class ItemRuntimeParticipant implements MachineRuntimeParticipant {
      * @param input контекст восстановления состояния
      * @throws NullPointerException если input равен null
      * @see MachineItemStorage#deserialize(ValueInput)
-     * @see ItemPortConfiguration#restoreModes(Map, ItemPortPolicy)
+     * @see PortConfiguration#restoreModes(Map, PortPolicy)
      */
     public void load(@NonNull ValueInput input) {
         Objects.requireNonNull(input, "input cannot be null");
@@ -1588,7 +1592,7 @@ public final class ItemRuntimeParticipant implements MachineRuntimeParticipant {
      * и не инвалидирует capabilities.</p>
      *
      * @param input контекст восстановления состояния
-     * @see ItemPortConfiguration#restoreModes(Map, ItemPortPolicy)
+     * @see PortConfiguration#restoreModes(Map, PortPolicy)
      */
     private void loadItemPorts(@NonNull ValueInput input) {
         if (this.portConfiguration == null) {

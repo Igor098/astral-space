@@ -9,10 +9,10 @@ import net.minecraft.world.level.storage.TagValueOutput;
 import net.minecraft.world.level.storage.ValueInput;
 import org.jspecify.annotations.NonNull;
 import org.junit.jupiter.api.Test;
-import ru.greatdragonx.astralspace.common.energy.port.ConfigurableEnergyPortPolicy;
-import ru.greatdragonx.astralspace.common.energy.port.EnergyPortConfiguration;
 import ru.greatdragonx.astralspace.common.energy.port.EnergyPortId;
 import ru.greatdragonx.astralspace.common.energy.port.EnergyPortMode;
+import ru.greatdragonx.astralspace.common.machine.port.ConfigurablePortPolicy;
+import ru.greatdragonx.astralspace.common.machine.port.PortConfiguration;
 
 import java.util.Collections;
 import java.util.HashMap;
@@ -342,7 +342,7 @@ class EnergyPortConfigurationSerializerTest {
 
     @Test
     void shouldSaveReadAndRestoreOnlyAllowedPortModes() {
-        var original = new EnergyPortConfiguration(
+        var original = new PortConfiguration<EnergyPortId, EnergyPortMode>(
             Map.of(
                 NORTH,
                 EnergyPortMode.OUTPUT,
@@ -350,7 +350,7 @@ class EnergyPortConfigurationSerializerTest {
                 EnergyPortMode.INPUT,
                 TOP,
                 EnergyPortMode.DISABLED
-            ), ignored -> {
+            ), EnergyPortMode.DISABLED, ignored -> {
         }
         );
 
@@ -363,18 +363,19 @@ class EnergyPortConfigurationSerializerTest {
 
         AtomicInteger notifications = new AtomicInteger();
 
-        var loaded = new EnergyPortConfiguration(
+        var loaded = new PortConfiguration<EnergyPortId, EnergyPortMode>(
             Map.of(NORTH, EnergyPortMode.INPUT, SOUTH, EnergyPortMode.DISABLED),
+            EnergyPortMode.DISABLED,
             ignored -> notifications.incrementAndGet()
         );
 
-        var policy = new ConfigurableEnergyPortPolicy(
+        var policy = new ConfigurablePortPolicy<EnergyPortId, EnergyPortMode>(
             Map.of(
                 NORTH,
                 Set.of(EnergyPortMode.INPUT, EnergyPortMode.OUTPUT),
                 SOUTH,
                 Set.of(EnergyPortMode.OUTPUT, EnergyPortMode.DISABLED)
-            ), loaded::getMode, id -> true
+            ), EnergyPortMode.DISABLED, loaded::getMode, id -> true
         );
 
         loaded.restoreModes(restored, policy);

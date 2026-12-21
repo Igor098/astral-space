@@ -2,6 +2,7 @@ package ru.greatdragonx.astralspace.common.fluid.port;
 
 import org.jspecify.annotations.NonNull;
 import org.junit.jupiter.api.Test;
+import ru.greatdragonx.astralspace.common.machine.port.FixedPortPolicy;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -18,9 +19,13 @@ class FixedFluidPortPolicyTest {
     private static final FluidPortId DISABLED = new FluidPortId("disabled");
     private static final FluidPortId UNKNOWN = new FluidPortId("unknown");
 
-    private static @NonNull FixedFluidPortPolicy createPolicy(Map<FluidPortId, FluidPortMode> modes) {
-        return new FixedFluidPortPolicy(
+    private static @NonNull FixedPortPolicy<FluidPortId, FluidPortMode> createPolicy(
+        Map<FluidPortId, FluidPortMode> modes
+    )
+    {
+        return new FixedPortPolicy<>(
             modes,
+            FluidPortMode.DISABLED,
             id -> true
         );
     }
@@ -30,18 +35,20 @@ class FixedFluidPortPolicyTest {
         assertAll(
             () -> assertThrows(
                 NullPointerException.class,
-                () -> new FixedFluidPortPolicy(
+                () -> new FixedPortPolicy<FluidPortId, FluidPortMode>(
                     null,
+                    FluidPortMode.DISABLED,
                     id -> true
                 )
             ),
             () -> assertThrows(
                 NullPointerException.class,
-                () -> new FixedFluidPortPolicy(
+                () -> new FixedPortPolicy<FluidPortId, FluidPortMode>(
                     Map.of(
                         INPUT,
                         FluidPortMode.INPUT
                     ),
+                    FluidPortMode.DISABLED,
                     null
                 )
             )
@@ -197,11 +204,12 @@ class FixedFluidPortPolicyTest {
     @Test
     void shouldCheckAvailabilityDynamically() {
         AtomicBoolean available = new AtomicBoolean(false);
-        var policy = new FixedFluidPortPolicy(
+        var policy = new FixedPortPolicy<FluidPortId, FluidPortMode>(
             Map.of(
                 INPUT,
                 FluidPortMode.INPUT
             ),
+            FluidPortMode.DISABLED,
             id -> available.get()
         );
 
@@ -227,11 +235,12 @@ class FixedFluidPortPolicyTest {
     @Test
     void shouldNotCallAvailabilityForUnknownPort() {
         AtomicInteger availabilityCalls = new AtomicInteger();
-        var policy = new FixedFluidPortPolicy(
+        var policy = new FixedPortPolicy<FluidPortId, FluidPortMode>(
             Map.of(
                 INPUT,
                 FluidPortMode.INPUT
             ),
+            FluidPortMode.DISABLED,
             id -> {
                 availabilityCalls.incrementAndGet();
                 return true;
@@ -252,11 +261,12 @@ class FixedFluidPortPolicyTest {
     @Test
     void shouldNotCallAvailabilityInConstructorOrGetMode() {
         AtomicInteger availabilityCalls = new AtomicInteger();
-        var policy = new FixedFluidPortPolicy(
+        var policy = new FixedPortPolicy<FluidPortId, FluidPortMode>(
             Map.of(
                 INPUT,
                 FluidPortMode.INPUT
             ),
+            FluidPortMode.DISABLED,
             id -> {
                 availabilityCalls.incrementAndGet();
                 return true;
@@ -310,11 +320,12 @@ class FixedFluidPortPolicyTest {
     @Test
     void shouldNotCallAvailabilityOnModeChange() {
         AtomicInteger availabilityCalls = new AtomicInteger();
-        var policy = new FixedFluidPortPolicy(
+        var policy = new FixedPortPolicy<FluidPortId, FluidPortMode>(
             Map.of(
                 INPUT,
                 FluidPortMode.INPUT
             ),
+            FluidPortMode.DISABLED,
             id -> {
                 availabilityCalls.incrementAndGet();
                 return false;

@@ -13,6 +13,9 @@ import ru.greatdragonx.astralspace.common.item.storage.ItemSlotDefinition;
 import ru.greatdragonx.astralspace.common.item.storage.ItemSlotId;
 import ru.greatdragonx.astralspace.common.item.storage.ItemSlotRole;
 import ru.greatdragonx.astralspace.common.item.storage.MachineItemStorage;
+import ru.greatdragonx.astralspace.common.machine.port.ConfigurablePortPolicy;
+import ru.greatdragonx.astralspace.common.machine.port.FixedPortPolicy;
+import ru.greatdragonx.astralspace.common.machine.port.PortPolicy;
 import ru.greatdragonx.astralspace.common.machine.port.PortRule;
 import ru.greatdragonx.astralspace.common.machine.port.PortRules;
 
@@ -117,8 +120,8 @@ class ItemPortHandlerTest {
         );
         Set<ItemPortMode> modes = EnumSet.allOf(ItemPortMode.class);
         ItemPortRouting routing = routing(definitions, standardRoute(), modes, initialMode);
-        ItemPortPolicy policy = new ConfigurableItemPortPolicy(
-            Map.of(LEFT, modes), id -> {
+        PortPolicy<ItemPortId, ItemPortMode> policy = new ConfigurablePortPolicy<>(
+            Map.of(LEFT, modes), DISABLED, id -> {
             assertEquals(LEFT, id);
             modeChecks.incrementAndGet();
             if (modeFailure.get() != null) {
@@ -158,7 +161,7 @@ class ItemPortHandlerTest {
         ItemPortHandler handler,
         MachineItemStorage storage,
         ItemPortRouting routing,
-        ItemPortPolicy policy,
+        PortPolicy<ItemPortId, ItemPortMode> policy,
         List<ItemSlotDefinition> definitions,
         AtomicReference<ItemPortMode> mode,
         AtomicBoolean available,
@@ -181,7 +184,7 @@ class ItemPortHandlerTest {
         );
         return new ItemPortHandler(
             LEFT,
-            new FixedItemPortPolicy(Map.of(LEFT, DISABLED), id -> true),
+            new FixedPortPolicy<ItemPortId, ItemPortMode>(Map.of(LEFT, DISABLED), DISABLED, id -> true),
             routing,
             fixture.storage()
         );
@@ -608,13 +611,15 @@ class ItemPortHandlerTest {
         ItemPortRouting routing = routing(f.definitions(), route, modes, INPUT);
         ItemPortHandler unknown = new ItemPortHandler(
             LEFT,
-            new ConfigurableItemPortPolicy(Map.of(), id -> INPUT, id -> true),
+            new ConfigurablePortPolicy<ItemPortId, ItemPortMode>(Map.of(), DISABLED, id -> INPUT, id -> true),
             routing,
             f.storage()
         );
         ItemPortHandler invalid = new ItemPortHandler(
             LEFT,
-            new ConfigurableItemPortPolicy(Map.of(LEFT, modes), id -> mode.get(), id -> true),
+            new ConfigurablePortPolicy<ItemPortId, ItemPortMode>(
+                Map.of(LEFT, modes), DISABLED, id -> mode.get(), id -> true
+            ),
             routing,
             f.storage()
         );
@@ -925,8 +930,9 @@ class ItemPortHandlerTest {
             portRules
         );
         ItemPortRouting routing = new ItemPortRouting(routes, definitions, rules);
-        ItemPortPolicy policy = new ConfigurableItemPortPolicy(
+        PortPolicy<ItemPortId, ItemPortMode> policy = new ConfigurablePortPolicy<>(
             rules.allowedModes(),
+            DISABLED,
             currentModes::get,
             id -> true
         );

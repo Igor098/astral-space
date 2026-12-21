@@ -1,6 +1,7 @@
 package ru.greatdragonx.astralspace.common.energy.port;
 
 import org.junit.jupiter.api.Test;
+import ru.greatdragonx.astralspace.common.machine.port.FixedPortPolicy;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -22,7 +23,7 @@ class FixedEnergyPortPolicyTest {
 
     @Test
     void shouldReturnConfiguredPortModes() {
-        FixedEnergyPortPolicy policy = new FixedEnergyPortPolicy(
+        FixedPortPolicy<EnergyPortId, EnergyPortMode> policy = new FixedPortPolicy<>(
             Map.of(
                 INPUT,
                 EnergyPortMode.INPUT,
@@ -31,6 +32,7 @@ class FixedEnergyPortPolicyTest {
                 DISABLED,
                 EnergyPortMode.DISABLED
             ),
+            EnergyPortMode.DISABLED,
             portId -> true
         );
 
@@ -52,13 +54,14 @@ class FixedEnergyPortPolicyTest {
 
     @Test
     void shouldRespectFixedInputAndOutputModes() {
-        FixedEnergyPortPolicy policy = new FixedEnergyPortPolicy(
+        FixedPortPolicy<EnergyPortId, EnergyPortMode> policy = new FixedPortPolicy<>(
             Map.of(
                 INPUT,
                 EnergyPortMode.INPUT,
                 OUTPUT,
                 EnergyPortMode.OUTPUT
             ),
+            EnergyPortMode.DISABLED,
             portId -> true
         );
 
@@ -72,11 +75,12 @@ class FixedEnergyPortPolicyTest {
 
     @Test
     void shouldDenyTransfersForDisabledPort() {
-        FixedEnergyPortPolicy policy = new FixedEnergyPortPolicy(
+        FixedPortPolicy<EnergyPortId, EnergyPortMode> policy = new FixedPortPolicy<>(
             Map.of(
                 DISABLED,
                 EnergyPortMode.DISABLED
             ),
+            EnergyPortMode.DISABLED,
             portId -> true
         );
 
@@ -91,11 +95,12 @@ class FixedEnergyPortPolicyTest {
     void shouldDenyUnknownPortsWithoutCheckingAvailability() {
         AtomicInteger checks = new AtomicInteger();
 
-        FixedEnergyPortPolicy policy = new FixedEnergyPortPolicy(
+        FixedPortPolicy<EnergyPortId, EnergyPortMode> policy = new FixedPortPolicy<>(
             Map.of(
                 OUTPUT,
                 EnergyPortMode.OUTPUT
             ),
+            EnergyPortMode.DISABLED,
             portId -> {
                 checks.incrementAndGet();
                 return true;
@@ -119,11 +124,12 @@ class FixedEnergyPortPolicyTest {
 
     @Test
     void shouldNeverAllowChangingFixedPortMode() {
-        FixedEnergyPortPolicy policy = new FixedEnergyPortPolicy(
+        FixedPortPolicy<EnergyPortId, EnergyPortMode> policy = new FixedPortPolicy<>(
             Map.of(
                 OUTPUT,
                 EnergyPortMode.OUTPUT
             ),
+            EnergyPortMode.DISABLED,
             portId -> true
         );
 
@@ -144,11 +150,12 @@ class FixedEnergyPortPolicyTest {
     void shouldObserveDynamicAvailabilityChanges() {
         AtomicBoolean available = new AtomicBoolean(true);
 
-        FixedEnergyPortPolicy policy = new FixedEnergyPortPolicy(
+        FixedPortPolicy<EnergyPortId, EnergyPortMode> policy = new FixedPortPolicy<>(
             Map.of(
                 OUTPUT,
                 EnergyPortMode.OUTPUT
             ),
+            EnergyPortMode.DISABLED,
             portId -> available.get()
         );
 
@@ -168,13 +175,14 @@ class FixedEnergyPortPolicyTest {
     void shouldCheckAvailabilityIndependentlyForEachPort() {
         Set<EnergyPortId> availablePorts = Set.of(INPUT);
 
-        FixedEnergyPortPolicy policy = new FixedEnergyPortPolicy(
+        FixedPortPolicy<EnergyPortId, EnergyPortMode> policy = new FixedPortPolicy<>(
             Map.of(
                 INPUT,
                 EnergyPortMode.INPUT,
                 OUTPUT,
                 EnergyPortMode.OUTPUT
             ),
+            EnergyPortMode.DISABLED,
             availablePorts::contains
         );
 
@@ -195,8 +203,9 @@ class FixedEnergyPortPolicyTest {
             EnergyPortMode.OUTPUT
         );
 
-        FixedEnergyPortPolicy policy = new FixedEnergyPortPolicy(
+        FixedPortPolicy<EnergyPortId, EnergyPortMode> policy = new FixedPortPolicy<>(
             modes,
+            EnergyPortMode.DISABLED,
             portId -> true
         );
 
@@ -228,15 +237,17 @@ class FixedEnergyPortPolicyTest {
         assertAll(
             () -> assertThrows(
                 NullPointerException.class,
-                () -> new FixedEnergyPortPolicy(
+                () -> new FixedPortPolicy<EnergyPortId, EnergyPortMode>(
                     null,
+                    EnergyPortMode.DISABLED,
                     portId -> true
                 )
             ),
             () -> assertThrows(
                 NullPointerException.class,
-                () -> new FixedEnergyPortPolicy(
+                () -> new FixedPortPolicy<EnergyPortId, EnergyPortMode>(
                     Map.of(),
+                    EnergyPortMode.DISABLED,
                     null
                 )
             )
@@ -260,15 +271,17 @@ class FixedEnergyPortPolicyTest {
         assertAll(
             () -> assertThrows(
                 NullPointerException.class,
-                () -> new FixedEnergyPortPolicy(
+                () -> new FixedPortPolicy<EnergyPortId, EnergyPortMode>(
                     nullKey,
+                    EnergyPortMode.DISABLED,
                     portId -> true
                 )
             ),
             () -> assertThrows(
                 NullPointerException.class,
-                () -> new FixedEnergyPortPolicy(
+                () -> new FixedPortPolicy<EnergyPortId, EnergyPortMode>(
                     nullMode,
+                    EnergyPortMode.DISABLED,
                     portId -> true
                 )
             )
@@ -278,11 +291,12 @@ class FixedEnergyPortPolicyTest {
 
     @Test
     void shouldRejectNullArgumentsInPortOperations() {
-        FixedEnergyPortPolicy policy = new FixedEnergyPortPolicy(
+        FixedPortPolicy<EnergyPortId, EnergyPortMode> policy = new FixedPortPolicy<>(
             Map.of(
                 OUTPUT,
                 EnergyPortMode.OUTPUT
             ),
+            EnergyPortMode.DISABLED,
             portId -> true
         );
 

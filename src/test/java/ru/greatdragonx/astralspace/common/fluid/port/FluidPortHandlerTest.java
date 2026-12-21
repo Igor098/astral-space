@@ -10,6 +10,9 @@ import ru.greatdragonx.astralspace.common.fluid.storage.FluidTankDefinition;
 import ru.greatdragonx.astralspace.common.fluid.storage.FluidTankId;
 import ru.greatdragonx.astralspace.common.fluid.storage.FluidTankRole;
 import ru.greatdragonx.astralspace.common.fluid.storage.MachineFluidStorage;
+import ru.greatdragonx.astralspace.common.machine.port.ConfigurablePortPolicy;
+import ru.greatdragonx.astralspace.common.machine.port.FixedPortPolicy;
+import ru.greatdragonx.astralspace.common.machine.port.PortPolicy;
 
 import java.util.EnumSet;
 import java.util.List;
@@ -114,11 +117,12 @@ class FluidPortHandlerTest {
             ),
             tankDefinitions()
         );
-        FluidPortPolicy policy = new ConfigurableFluidPortPolicy(
+        PortPolicy<FluidPortId, FluidPortMode> policy = new ConfigurablePortPolicy<>(
             Map.of(
                 LEFT,
                 EnumSet.allOf(FluidPortMode.class)
             ),
+            FluidPortMode.DISABLED,
             ignored -> mode.get(),
             ignored -> available.get()
         );
@@ -144,7 +148,7 @@ class FluidPortHandlerTest {
         FluidPortHandler handler,
         MachineFluidStorage storage,
         FluidPortRouting routing,
-        FluidPortPolicy policy,
+        PortPolicy<FluidPortId, FluidPortMode> policy,
         AtomicReference<FluidPortMode> mode,
         AtomicBoolean available,
         AtomicInteger notifications
@@ -1223,13 +1227,14 @@ class FluidPortHandlerTest {
             tankDefinitions()
         );
 
-        FluidPortPolicy policy = new FixedFluidPortPolicy(
+        PortPolicy<FluidPortId, FluidPortMode> policy = new FixedPortPolicy<>(
             Map.of(
                 LEFT,
                 FluidPortMode.INPUT,
                 RIGHT,
                 FluidPortMode.INPUT
             ),
+            FluidPortMode.DISABLED,
             ignored -> true
         );
 

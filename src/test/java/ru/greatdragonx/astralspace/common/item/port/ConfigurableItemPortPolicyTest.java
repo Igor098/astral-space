@@ -1,6 +1,7 @@
 package ru.greatdragonx.astralspace.common.item.port;
 
 import org.junit.jupiter.api.Test;
+import ru.greatdragonx.astralspace.common.machine.port.ConfigurablePortPolicy;
 
 import java.util.*;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -15,8 +16,8 @@ class ConfigurableItemPortPolicyTest {
     private static final ItemPortId UNKNOWN = new ItemPortId("unknown");
     private static final Set<ItemPortMode> ALL_MODES = Set.of(INPUT, OUTPUT, DISABLED, SERVICE);
 
-    private ConfigurableItemPortPolicy createPolicy(Map<ItemPortId, Set<ItemPortMode>> allowed) {
-        return new ConfigurableItemPortPolicy(allowed, id -> INPUT, id -> true);
+    private ConfigurablePortPolicy<ItemPortId, ItemPortMode> createPolicy(Map<ItemPortId, Set<ItemPortMode>> allowed) {
+        return new ConfigurablePortPolicy<>(allowed, DISABLED, id -> INPUT, id -> true);
     }
 
     @Test
@@ -24,15 +25,19 @@ class ConfigurableItemPortPolicyTest {
         assertAll(
             () -> assertThrows(
                 NullPointerException.class,
-                () -> new ConfigurableItemPortPolicy(null, id -> INPUT, id -> true)
+                () -> new ConfigurablePortPolicy<ItemPortId, ItemPortMode>(null, DISABLED, id -> INPUT, id -> true)
             ),
             () -> assertThrows(
                 NullPointerException.class,
-                () -> new ConfigurableItemPortPolicy(Map.of(PORT, ALL_MODES), null, id -> true)
+                () -> new ConfigurablePortPolicy<ItemPortId, ItemPortMode>(
+                    Map.of(PORT, ALL_MODES), DISABLED, null, id -> true
+                )
             ),
             () -> assertThrows(
                 NullPointerException.class,
-                () -> new ConfigurableItemPortPolicy(Map.of(PORT, ALL_MODES), id -> INPUT, null)
+                () -> new ConfigurablePortPolicy<ItemPortId, ItemPortMode>(
+                    Map.of(PORT, ALL_MODES), DISABLED, id -> INPUT, null
+                )
             )
         );
     }
@@ -69,8 +74,8 @@ class ConfigurableItemPortPolicyTest {
 
     @Test
     void shouldSupportEmptyPortConfiguration() {
-        ConfigurableItemPortPolicy policy = new ConfigurableItemPortPolicy(
-            Map.of(), id -> {
+        ConfigurablePortPolicy<ItemPortId, ItemPortMode> policy = new ConfigurablePortPolicy<>(
+            Map.of(), DISABLED, id -> {
             throw new AssertionError();
         }, id -> {
             throw new AssertionError();
@@ -88,7 +93,7 @@ class ConfigurableItemPortPolicyTest {
 
     @Test
     void shouldAcceptSingleAllowedMode() {
-        ConfigurableItemPortPolicy policy = createPolicy(Map.of(PORT, Set.of(INPUT)));
+        ConfigurablePortPolicy<ItemPortId, ItemPortMode> policy = createPolicy(Map.of(PORT, Set.of(INPUT)));
 
         assertEquals(INPUT, policy.getMode(PORT));
         assertTrue(policy.canChangeMode(PORT, INPUT));
@@ -97,7 +102,7 @@ class ConfigurableItemPortPolicyTest {
 
     @Test
     void shouldAcceptAllowedModesWithoutDisabled() {
-        ConfigurableItemPortPolicy policy = createPolicy(Map.of(PORT, Set.of(INPUT, SERVICE)));
+        ConfigurablePortPolicy<ItemPortId, ItemPortMode> policy = createPolicy(Map.of(PORT, Set.of(INPUT, SERVICE)));
 
         assertAll(
             () -> assertEquals(INPUT, policy.getMode(PORT)),
@@ -110,7 +115,7 @@ class ConfigurableItemPortPolicyTest {
     void shouldDefensivelyCopyAllowedModesAndSets() {
         Set<ItemPortMode> modes = EnumSet.of(INPUT, SERVICE);
         Map<ItemPortId, Set<ItemPortMode>> allowed = new HashMap<>(Map.of(PORT, modes));
-        ConfigurableItemPortPolicy policy = createPolicy(allowed);
+        ConfigurablePortPolicy<ItemPortId, ItemPortMode> policy = createPolicy(allowed);
         modes.remove(INPUT);
         modes.add(OUTPUT);
         allowed.clear();
@@ -129,8 +134,8 @@ class ConfigurableItemPortPolicyTest {
     void shouldNotCallDependenciesDuringConstruction() {
         AtomicInteger modeChecks = new AtomicInteger();
         AtomicInteger availabilityChecks = new AtomicInteger();
-        ConfigurableItemPortPolicy policy = new ConfigurableItemPortPolicy(
-            Map.of(PORT, ALL_MODES), id -> {
+        ConfigurablePortPolicy<ItemPortId, ItemPortMode> policy = new ConfigurablePortPolicy<>(
+            Map.of(PORT, ALL_MODES), DISABLED, id -> {
             modeChecks.incrementAndGet();
             return INPUT;
         }, id -> {
@@ -150,8 +155,9 @@ class ConfigurableItemPortPolicyTest {
     @Test
     void shouldObserveEveryAllowedModeWithoutRecreation() {
         AtomicReference<ItemPortMode> mode = new AtomicReference<>(INPUT);
-        ConfigurableItemPortPolicy policy = new ConfigurableItemPortPolicy(
+        ConfigurablePortPolicy<ItemPortId, ItemPortMode> policy = new ConfigurablePortPolicy<>(
             Map.of(PORT, ALL_MODES),
+            DISABLED,
             id -> mode.get(),
             id -> true
         );
@@ -171,8 +177,9 @@ class ConfigurableItemPortPolicyTest {
 
     @Test
     void shouldDisableMissingCurrentMode() {
-        ConfigurableItemPortPolicy policy = new ConfigurableItemPortPolicy(
+        ConfigurablePortPolicy<ItemPortId, ItemPortMode> policy = new ConfigurablePortPolicy<>(
             Map.of(PORT, ALL_MODES),
+            DISABLED,
             id -> null,
             id -> true
         );
@@ -185,11 +192,11 @@ class ConfigurableItemPortPolicyTest {
 
     @Test
     void shouldDisableInvalidCurrentMode() {
-        ConfigurableItemPortPolicy policy = new ConfigurableItemPortPolicy(
+        ConfigurablePortPolicy<ItemPortId, ItemPortMode> policy = new ConfigurablePortPolicy<>(
             Map.of(
                 PORT,
                 Set.of(INPUT, DISABLED)
-            ), id -> SERVICE, id -> true
+            ), DISABLED, id -> SERVICE, id -> true
         );
 
         assertEquals(DISABLED, policy.getMode(PORT));
@@ -201,11 +208,11 @@ class ConfigurableItemPortPolicyTest {
     @Test
     void shouldDisableInvalidOrMissingModeEvenWithoutDisabledInAllowedModes() {
         AtomicReference<ItemPortMode> mode = new AtomicReference<>(OUTPUT);
-        ConfigurableItemPortPolicy policy = new ConfigurableItemPortPolicy(
+        ConfigurablePortPolicy<ItemPortId, ItemPortMode> policy = new ConfigurablePortPolicy<>(
             Map.of(
                 PORT,
                 Set.of(INPUT, SERVICE)
-            ), id -> mode.get(), id -> true
+            ), DISABLED, id -> mode.get(), id -> true
         );
 
         assertEquals(DISABLED, policy.getMode(PORT));
@@ -221,8 +228,9 @@ class ConfigurableItemPortPolicyTest {
 
     @Test
     void shouldDenyUnknownPortWithoutCallingProviders() {
-        ConfigurableItemPortPolicy policy = new ConfigurableItemPortPolicy(
+        ConfigurablePortPolicy<ItemPortId, ItemPortMode> policy = new ConfigurablePortPolicy<>(
             Map.of(PORT, ALL_MODES),
+            DISABLED,
             id -> {
                 throw new AssertionError();
             },
@@ -242,8 +250,9 @@ class ConfigurableItemPortPolicyTest {
 
     @Test
     void shouldNotCheckAvailabilityDuringModeLookup() {
-        ConfigurableItemPortPolicy policy = new ConfigurableItemPortPolicy(
+        ConfigurablePortPolicy<ItemPortId, ItemPortMode> policy = new ConfigurablePortPolicy<>(
             Map.of(PORT, ALL_MODES),
+            DISABLED,
             id -> SERVICE,
             id -> {
                 throw new AssertionError();
@@ -256,8 +265,9 @@ class ConfigurableItemPortPolicyTest {
     @Test
     void shouldPropagateModeProviderException() {
         RuntimeException failure = new IllegalStateException("mode provider failed");
-        ConfigurableItemPortPolicy policy = new ConfigurableItemPortPolicy(
+        ConfigurablePortPolicy<ItemPortId, ItemPortMode> policy = new ConfigurablePortPolicy<>(
             Map.of(PORT, ALL_MODES),
+            DISABLED,
             id -> {
                 throw failure;
             },
@@ -270,8 +280,9 @@ class ConfigurableItemPortPolicyTest {
     @Test
     void shouldRespectDynamicAvailabilityWithoutCallingModeProvider() {
         AtomicBoolean available = new AtomicBoolean(true);
-        ConfigurableItemPortPolicy policy = new ConfigurableItemPortPolicy(
+        ConfigurablePortPolicy<ItemPortId, ItemPortMode> policy = new ConfigurablePortPolicy<>(
             Map.of(PORT, ALL_MODES),
+            DISABLED,
             id -> {
                 throw new AssertionError();
             },
@@ -288,8 +299,9 @@ class ConfigurableItemPortPolicyTest {
     @Test
     void shouldPropagateAvailabilityException() {
         RuntimeException failure = new IllegalStateException("availability failed");
-        ConfigurableItemPortPolicy policy = new ConfigurableItemPortPolicy(
+        ConfigurablePortPolicy<ItemPortId, ItemPortMode> policy = new ConfigurablePortPolicy<>(
             Map.of(PORT, ALL_MODES),
+            DISABLED,
             id -> INPUT,
             id -> {
                 throw failure;
@@ -301,11 +313,11 @@ class ConfigurableItemPortPolicyTest {
 
     @Test
     void shouldAllowOnlyConfiguredModeChangesWithoutCallingDependencies() {
-        ConfigurableItemPortPolicy policy = new ConfigurableItemPortPolicy(
+        ConfigurablePortPolicy<ItemPortId, ItemPortMode> policy = new ConfigurablePortPolicy<>(
             Map.of(
                 PORT,
                 Set.of(INPUT, SERVICE)
-            ), id -> {
+            ), DISABLED, id -> {
             throw new AssertionError();
         }, id -> {
             throw new AssertionError();
@@ -323,11 +335,11 @@ class ConfigurableItemPortPolicyTest {
     @Test
     void shouldAllowCurrentModeAndIgnoreAvailabilityWhenChangingMode() {
         AtomicBoolean available = new AtomicBoolean(true);
-        ConfigurableItemPortPolicy policy = new ConfigurableItemPortPolicy(
+        ConfigurablePortPolicy<ItemPortId, ItemPortMode> policy = new ConfigurablePortPolicy<>(
             Map.of(
                 PORT,
                 Set.of(INPUT, SERVICE)
-            ), id -> INPUT, id -> available.get()
+            ), DISABLED, id -> INPUT, id -> available.get()
         );
 
         assertEquals(INPUT, policy.getMode(PORT));
@@ -342,7 +354,7 @@ class ConfigurableItemPortPolicyTest {
 
     @Test
     void shouldRejectNullPortArguments() {
-        ConfigurableItemPortPolicy policy = createPolicy(Map.of(PORT, ALL_MODES));
+        ConfigurablePortPolicy<ItemPortId, ItemPortMode> policy = createPolicy(Map.of(PORT, ALL_MODES));
 
         assertAll(
             () -> assertThrows(NullPointerException.class, () -> policy.getMode(null)),

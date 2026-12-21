@@ -2,6 +2,10 @@ package ru.greatdragonx.astralspace.common.fluid.port;
 
 import org.jspecify.annotations.NonNull;
 import org.junit.jupiter.api.Test;
+import ru.greatdragonx.astralspace.common.machine.port.ConfigurablePortPolicy;
+import ru.greatdragonx.astralspace.common.machine.port.FixedPortPolicy;
+import ru.greatdragonx.astralspace.common.machine.port.PortConfiguration;
+import ru.greatdragonx.astralspace.common.machine.port.PortPolicy;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -20,16 +24,17 @@ class FluidPortConfigurationTest {
     private static final FluidPortId OUTPUT = new FluidPortId("output");
     private static final FluidPortId UNKNOWN = new FluidPortId("unknown");
 
-    private @NonNull FluidPortPolicy createPolicy(
-        @NonNull FluidPortConfiguration configuration,
+    private @NonNull PortPolicy<FluidPortId, FluidPortMode> createPolicy(
+        @NonNull PortConfiguration<FluidPortId, FluidPortMode> configuration,
         @NonNull Set<FluidPortMode> allowedModes
     )
     {
-        return new ConfigurableFluidPortPolicy(
+        return new ConfigurablePortPolicy<>(
             Map.of(
                 INPUT,
                 allowedModes
             ),
+            FluidPortMode.DISABLED,
             configuration::getMode,
             portId -> true
         );
@@ -37,13 +42,14 @@ class FluidPortConfigurationTest {
 
     @Test
     void shouldReturnInitialPortModes() {
-        var configuration = new FluidPortConfiguration(
+        var configuration = new PortConfiguration<FluidPortId, FluidPortMode>(
             Map.of(
                 INPUT,
                 FluidPortMode.INPUT,
                 OUTPUT,
                 FluidPortMode.OUTPUT
             ),
+            FluidPortMode.DISABLED,
             ignored -> {
             }
         );
@@ -62,8 +68,9 @@ class FluidPortConfigurationTest {
 
     @Test
     void shouldReturnDisabledForMissingPort() {
-        var configuration = new FluidPortConfiguration(
+        var configuration = new PortConfiguration<FluidPortId, FluidPortMode>(
             Map.of(),
+            FluidPortMode.DISABLED,
             ignored -> {
             }
         );
@@ -75,8 +82,9 @@ class FluidPortConfigurationTest {
 
     @Test
     void shouldRejectNullPortId() {
-        var configuration = new FluidPortConfiguration(
+        var configuration = new PortConfiguration<FluidPortId, FluidPortMode>(
             Map.of(),
+            FluidPortMode.DISABLED,
             ignored -> {
             }
         );
@@ -94,8 +102,9 @@ class FluidPortConfigurationTest {
             FluidPortMode.INPUT
         );
 
-        var configuration = new FluidPortConfiguration(
+        var configuration = new PortConfiguration<FluidPortId, FluidPortMode>(
             initial,
+            FluidPortMode.DISABLED,
             ignored -> {
             }
         );
@@ -125,16 +134,18 @@ class FluidPortConfigurationTest {
         assertAll(
             () -> assertThrows(
                 NullPointerException.class,
-                () -> new FluidPortConfiguration(
+                () -> new PortConfiguration<FluidPortId, FluidPortMode>(
                     null,
+                    FluidPortMode.DISABLED,
                     ignored -> {
                     }
                 )
             ),
             () -> assertThrows(
                 NullPointerException.class,
-                () -> new FluidPortConfiguration(
+                () -> new PortConfiguration<FluidPortId, FluidPortMode>(
                     Map.of(),
+                    FluidPortMode.DISABLED,
                     null
                 )
             )
@@ -158,16 +169,18 @@ class FluidPortConfigurationTest {
         assertAll(
             () -> assertThrows(
                 NullPointerException.class,
-                () -> new FluidPortConfiguration(
+                () -> new PortConfiguration<FluidPortId, FluidPortMode>(
                     nullKey,
+                    FluidPortMode.DISABLED,
                     ignored -> {
                     }
                 )
             ),
             () -> assertThrows(
                 NullPointerException.class,
-                () -> new FluidPortConfiguration(
+                () -> new PortConfiguration<FluidPortId, FluidPortMode>(
                     nullValue,
+                    FluidPortMode.DISABLED,
                     ignored -> {
                     }
                 )
@@ -177,8 +190,9 @@ class FluidPortConfigurationTest {
 
     @Test
     void shouldAcceptEmptyInitialModes() {
-        var configuration = new FluidPortConfiguration(
+        var configuration = new PortConfiguration<FluidPortId, FluidPortMode>(
             Map.of(),
+            FluidPortMode.DISABLED,
             ignored -> {
             }
         );
@@ -195,11 +209,12 @@ class FluidPortConfigurationTest {
 
     @Test
     void shouldReturnImmutableIndependentSnapshot() {
-        var configuration = new FluidPortConfiguration(
+        var configuration = new PortConfiguration<FluidPortId, FluidPortMode>(
             Map.of(
                 INPUT,
                 FluidPortMode.INPUT
             ),
+            FluidPortMode.DISABLED,
             ignored -> {
             }
         );
@@ -234,11 +249,12 @@ class FluidPortConfigurationTest {
     @Test
     void shouldNotNotifyOnConstructionOrReads() {
         AtomicInteger notifications = new AtomicInteger();
-        var configuration = new FluidPortConfiguration(
+        var configuration = new PortConfiguration<FluidPortId, FluidPortMode>(
             Map.of(
                 INPUT,
                 FluidPortMode.INPUT
             ),
+            FluidPortMode.DISABLED,
             ignored -> notifications.incrementAndGet()
         );
 
@@ -255,11 +271,12 @@ class FluidPortConfigurationTest {
     @Test
     void shouldChangeAllowedModeAndNotify() {
         AtomicInteger notifications = new AtomicInteger();
-        var configuration = new FluidPortConfiguration(
+        var configuration = new PortConfiguration<FluidPortId, FluidPortMode>(
             Map.of(
                 INPUT,
                 FluidPortMode.INPUT
             ),
+            FluidPortMode.DISABLED,
             ignored -> notifications.incrementAndGet()
         );
         var policy = createPolicy(
@@ -292,11 +309,12 @@ class FluidPortConfigurationTest {
     @Test
     void shouldRejectForbiddenModeWithoutChanges() {
         AtomicInteger notifications = new AtomicInteger();
-        var configuration = new FluidPortConfiguration(
+        var configuration = new PortConfiguration<FluidPortId, FluidPortMode>(
             Map.of(
                 INPUT,
                 FluidPortMode.INPUT
             ),
+            FluidPortMode.DISABLED,
             ignored -> notifications.incrementAndGet()
         );
         var policy = createPolicy(
@@ -329,11 +347,12 @@ class FluidPortConfigurationTest {
     @Test
     void shouldNotNotifyWhenModeAlreadySelected() {
         AtomicInteger notifications = new AtomicInteger();
-        var configuration = new FluidPortConfiguration(
+        var configuration = new PortConfiguration<FluidPortId, FluidPortMode>(
             Map.of(
                 INPUT,
                 FluidPortMode.INPUT
             ),
+            FluidPortMode.DISABLED,
             ignored -> notifications.incrementAndGet()
         );
         var policy = createPolicy(
@@ -358,11 +377,12 @@ class FluidPortConfigurationTest {
     @Test
     void shouldRejectUnknownPort() {
         AtomicInteger notifications = new AtomicInteger();
-        var configuration = new FluidPortConfiguration(
+        var configuration = new PortConfiguration<FluidPortId, FluidPortMode>(
             Map.of(
                 INPUT,
                 FluidPortMode.INPUT
             ),
+            FluidPortMode.DISABLED,
             ignored -> notifications.incrementAndGet()
         );
         var policy = createPolicy(
@@ -396,11 +416,12 @@ class FluidPortConfigurationTest {
 
     @Test
     void shouldRejectNullChangeArguments() {
-        var configuration = new FluidPortConfiguration(
+        var configuration = new PortConfiguration<FluidPortId, FluidPortMode>(
             Map.of(
                 INPUT,
                 FluidPortMode.INPUT
             ),
+            FluidPortMode.DISABLED,
             ignored -> {
             }
         );
@@ -443,8 +464,9 @@ class FluidPortConfigurationTest {
     @Test
     void shouldConfigureRegisteredPortMissingFromInitialModes() {
         AtomicInteger notifications = new AtomicInteger();
-        var configuration = new FluidPortConfiguration(
+        var configuration = new PortConfiguration<FluidPortId, FluidPortMode>(
             Map.of(),
+            FluidPortMode.DISABLED,
             ignored -> notifications.incrementAndGet()
         );
         var policy = createPolicy(
@@ -482,8 +504,9 @@ class FluidPortConfigurationTest {
     @Test
     void shouldTreatMissingPortDisabledModeAsNoChange() {
         AtomicInteger notifications = new AtomicInteger();
-        var configuration = new FluidPortConfiguration(
+        var configuration = new PortConfiguration<FluidPortId, FluidPortMode>(
             Map.of(),
+            FluidPortMode.DISABLED,
             ignored -> notifications.incrementAndGet()
         );
         var policy = createPolicy(
@@ -512,11 +535,12 @@ class FluidPortConfigurationTest {
 
     @Test
     void shouldKeepPreviousSnapshotsUnchanged() {
-        var configuration = new FluidPortConfiguration(
+        var configuration = new PortConfiguration<FluidPortId, FluidPortMode>(
             Map.of(
                 INPUT,
                 FluidPortMode.INPUT
             ),
+            FluidPortMode.DISABLED,
             ignored -> {
             }
         );
@@ -555,11 +579,12 @@ class FluidPortConfigurationTest {
     @Test
     void shouldSupportMultipleConsecutiveModeChanges() {
         AtomicInteger notifications = new AtomicInteger();
-        var configuration = new FluidPortConfiguration(
+        var configuration = new PortConfiguration<FluidPortId, FluidPortMode>(
             Map.of(
                 INPUT,
                 FluidPortMode.INPUT
             ),
+            FluidPortMode.DISABLED,
             ignored -> notifications.incrementAndGet()
         );
         var policy = createPolicy(
@@ -607,14 +632,15 @@ class FluidPortConfigurationTest {
     @Test
     void shouldAllowConfigurationWhilePortIsUnavailable() {
         AtomicInteger notifications = new AtomicInteger();
-        var configuration = new FluidPortConfiguration(
+        var configuration = new PortConfiguration<FluidPortId, FluidPortMode>(
             Map.of(
                 INPUT,
                 FluidPortMode.INPUT
             ),
+            FluidPortMode.DISABLED,
             ignored -> notifications.incrementAndGet()
         );
-        var policy = new ConfigurableFluidPortPolicy(
+        var policy = new ConfigurablePortPolicy<FluidPortId, FluidPortMode>(
             Map.of(
                 INPUT,
                 Set.of(
@@ -622,6 +648,7 @@ class FluidPortConfigurationTest {
                     FluidPortMode.OUTPUT
                 )
             ),
+            FluidPortMode.DISABLED,
             configuration::getMode,
             portId -> false
         );
@@ -649,11 +676,12 @@ class FluidPortConfigurationTest {
     @Test
     void shouldSupportChangingToServiceMode() {
         AtomicInteger notifications = new AtomicInteger();
-        var configuration = new FluidPortConfiguration(
+        var configuration = new PortConfiguration<FluidPortId, FluidPortMode>(
             Map.of(
                 INPUT,
                 FluidPortMode.INPUT
             ),
+            FluidPortMode.DISABLED,
             ignored -> notifications.incrementAndGet()
         );
         var policy = createPolicy(
@@ -686,11 +714,12 @@ class FluidPortConfigurationTest {
 
     @Test
     void shouldRejectServiceModeIfNotAllowed() {
-        var configuration = new FluidPortConfiguration(
+        var configuration = new PortConfiguration<FluidPortId, FluidPortMode>(
             Map.of(
                 INPUT,
                 FluidPortMode.INPUT
             ),
+            FluidPortMode.DISABLED,
             ignored -> {
             }
         );
@@ -716,11 +745,12 @@ class FluidPortConfigurationTest {
     @Test
     void shouldRestoreAllowedModeWithoutNotification() {
         AtomicInteger notifications = new AtomicInteger();
-        var configuration = new FluidPortConfiguration(
+        var configuration = new PortConfiguration<FluidPortId, FluidPortMode>(
             Map.of(
                 INPUT,
                 FluidPortMode.INPUT
             ),
+            FluidPortMode.DISABLED,
             ignored -> notifications.incrementAndGet()
         );
         var policy = createPolicy(
@@ -753,11 +783,12 @@ class FluidPortConfigurationTest {
 
     @Test
     void shouldIgnoreForbiddenRestoredMode() {
-        var configuration = new FluidPortConfiguration(
+        var configuration = new PortConfiguration<FluidPortId, FluidPortMode>(
             Map.of(
                 INPUT,
                 FluidPortMode.INPUT
             ),
+            FluidPortMode.DISABLED,
             ignored -> {
             }
         );
@@ -784,11 +815,12 @@ class FluidPortConfigurationTest {
 
     @Test
     void shouldIgnoreUnknownRestoredPort() {
-        var configuration = new FluidPortConfiguration(
+        var configuration = new PortConfiguration<FluidPortId, FluidPortMode>(
             Map.of(
                 INPUT,
                 FluidPortMode.INPUT
             ),
+            FluidPortMode.DISABLED,
             ignored -> {
             }
         );
@@ -820,8 +852,9 @@ class FluidPortConfigurationTest {
 
     @Test
     void shouldRestoreRegisteredPortMissingFromInitialModes() {
-        var configuration = new FluidPortConfiguration(
+        var configuration = new PortConfiguration<FluidPortId, FluidPortMode>(
             Map.of(),
+            FluidPortMode.DISABLED,
             ignored -> {
             }
         );
@@ -848,11 +881,12 @@ class FluidPortConfigurationTest {
 
     @Test
     void shouldKeepInitialModesWhenRestoredMapIsEmpty() {
-        var configuration = new FluidPortConfiguration(
+        var configuration = new PortConfiguration<FluidPortId, FluidPortMode>(
             Map.of(
                 INPUT,
                 FluidPortMode.INPUT
             ),
+            FluidPortMode.DISABLED,
             ignored -> {
             }
         );
@@ -876,13 +910,14 @@ class FluidPortConfigurationTest {
 
     @Test
     void shouldKeepPortsOmittedFromPartialRestore() {
-        var configuration = new FluidPortConfiguration(
+        var configuration = new PortConfiguration<FluidPortId, FluidPortMode>(
             Map.of(
                 INPUT,
                 FluidPortMode.INPUT,
                 OUTPUT,
                 FluidPortMode.OUTPUT
             ),
+            FluidPortMode.DISABLED,
             ignored -> {
             }
         );
@@ -916,11 +951,12 @@ class FluidPortConfigurationTest {
 
     @Test
     void shouldRestoreServiceModeWhenAllowed() {
-        var configuration = new FluidPortConfiguration(
+        var configuration = new PortConfiguration<FluidPortId, FluidPortMode>(
             Map.of(
                 INPUT,
                 FluidPortMode.INPUT
             ),
+            FluidPortMode.DISABLED,
             ignored -> {
             }
         );
@@ -947,11 +983,12 @@ class FluidPortConfigurationTest {
 
     @Test
     void shouldRejectNullRestoreArguments() {
-        var configuration = new FluidPortConfiguration(
+        var configuration = new PortConfiguration<FluidPortId, FluidPortMode>(
             Map.of(
                 INPUT,
                 FluidPortMode.INPUT
             ),
+            FluidPortMode.DISABLED,
             ignored -> {
             }
         );
@@ -983,11 +1020,12 @@ class FluidPortConfigurationTest {
 
     @Test
     void shouldRejectMalformedMapBeforeChangingState() {
-        var configuration = new FluidPortConfiguration(
+        var configuration = new PortConfiguration<FluidPortId, FluidPortMode>(
             Map.of(
                 INPUT,
                 FluidPortMode.INPUT
             ),
+            FluidPortMode.DISABLED,
             ignored -> {
             }
         );
@@ -1023,11 +1061,12 @@ class FluidPortConfigurationTest {
 
     @Test
     void shouldRejectNullKeyBeforeChangingState() {
-        var configuration = new FluidPortConfiguration(
+        var configuration = new PortConfiguration<FluidPortId, FluidPortMode>(
             Map.of(
                 INPUT,
                 FluidPortMode.INPUT
             ),
+            FluidPortMode.DISABLED,
             ignored -> {
             }
         );
@@ -1064,16 +1103,17 @@ class FluidPortConfigurationTest {
     @Test
     void shouldNotNotifyWhenRestoringMultiplePorts() {
         AtomicInteger notifications = new AtomicInteger();
-        var configuration = new FluidPortConfiguration(
+        var configuration = new PortConfiguration<FluidPortId, FluidPortMode>(
             Map.of(
                 INPUT,
                 FluidPortMode.INPUT,
                 OUTPUT,
                 FluidPortMode.DISABLED
             ),
+            FluidPortMode.DISABLED,
             ignored -> notifications.incrementAndGet()
         );
-        var policy = new ConfigurableFluidPortPolicy(
+        var policy = new ConfigurablePortPolicy<FluidPortId, FluidPortMode>(
             Map.of(
                 INPUT,
                 Set.of(
@@ -1086,6 +1126,7 @@ class FluidPortConfigurationTest {
                     FluidPortMode.OUTPUT
                 )
             ),
+            FluidPortMode.DISABLED,
             configuration::getMode,
             portId -> true
         );
@@ -1119,18 +1160,20 @@ class FluidPortConfigurationTest {
     @Test
     void shouldRejectChangesUsingFixedPolicy() {
         AtomicInteger notifications = new AtomicInteger();
-        var configuration = new FluidPortConfiguration(
+        var configuration = new PortConfiguration<FluidPortId, FluidPortMode>(
             Map.of(
                 INPUT,
                 FluidPortMode.INPUT
             ),
+            FluidPortMode.DISABLED,
             ignored -> notifications.incrementAndGet()
         );
-        var policy = new FixedFluidPortPolicy(
+        var policy = new FixedPortPolicy<FluidPortId, FluidPortMode>(
             Map.of(
                 INPUT,
                 FluidPortMode.INPUT
             ),
+            FluidPortMode.DISABLED,
             portId -> true
         );
 
@@ -1162,15 +1205,17 @@ class FluidPortConfigurationTest {
     @Test
     void shouldNotifyOnlyChangedPortsInChangeOrder() {
         List<FluidPortId> notifications = new ArrayList<>();
-        var configuration = new FluidPortConfiguration(
+        var configuration = new PortConfiguration<FluidPortId, FluidPortMode>(
             Map.of(INPUT, FluidPortMode.INPUT, OUTPUT, FluidPortMode.OUTPUT),
+            FluidPortMode.DISABLED,
             notifications::add
         );
-        var policy = new ConfigurableFluidPortPolicy(
+        var policy = new ConfigurablePortPolicy<FluidPortId, FluidPortMode>(
             Map.of(
                 INPUT, Set.of(FluidPortMode.INPUT, FluidPortMode.SERVICE, FluidPortMode.DISABLED),
                 OUTPUT, Set.of(FluidPortMode.OUTPUT, FluidPortMode.DISABLED)
             ),
+            FluidPortMode.DISABLED,
             configuration::getMode,
             portId -> true
         );
@@ -1191,10 +1236,11 @@ class FluidPortConfigurationTest {
 
     @Test
     void shouldNotifyAfterNewModeIsStored() {
-        AtomicReference<FluidPortConfiguration> reference = new AtomicReference<>();
+        AtomicReference<PortConfiguration<FluidPortId, FluidPortMode>> reference = new AtomicReference<>();
         List<FluidPortId> notifications = new ArrayList<>();
-        var configuration = new FluidPortConfiguration(
+        var configuration = new PortConfiguration<FluidPortId, FluidPortMode>(
             Map.of(INPUT, FluidPortMode.INPUT),
+            FluidPortMode.DISABLED,
             portId -> {
                 assertEquals(INPUT, portId);
                 assertEquals(FluidPortMode.SERVICE, reference.get().getMode(portId));
@@ -1215,8 +1261,9 @@ class FluidPortConfigurationTest {
     void shouldKeepNewModeWhenCallbackThrows() {
         RuntimeException failure = new IllegalStateException("Callback failure");
         List<FluidPortId> notifications = new ArrayList<>();
-        var configuration = new FluidPortConfiguration(
+        var configuration = new PortConfiguration<FluidPortId, FluidPortMode>(
             Map.of(INPUT, FluidPortMode.INPUT),
+            FluidPortMode.DISABLED,
             portId -> {
                 notifications.add(portId);
                 throw failure;

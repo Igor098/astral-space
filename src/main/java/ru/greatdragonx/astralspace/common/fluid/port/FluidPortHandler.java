@@ -8,6 +8,7 @@ import org.jetbrains.annotations.Unmodifiable;
 import org.jspecify.annotations.NonNull;
 import ru.greatdragonx.astralspace.common.fluid.storage.FluidTankId;
 import ru.greatdragonx.astralspace.common.fluid.storage.MachineFluidStorage;
+import ru.greatdragonx.astralspace.common.machine.port.PortPolicy;
 
 import java.util.*;
 
@@ -23,7 +24,7 @@ import java.util.*;
  *
  * <ul>
  *     <li>{@link FluidPortId} — идентификатор обслуживаемого порта.</li>
- *     <li>{@link FluidPortPolicy} — правила доступа и текущий режим порта.</li>
+ *     <li>{@link PortPolicy} — правила доступа и текущий режим порта.</li>
  *     <li>{@link FluidPortRouting} — конфигурацию маршрутов к резервуарам.</li>
  *     <li>{@link MachineFluidStorage} — фактическое хранилище жидкости.</li>
  * </ul>
@@ -73,7 +74,7 @@ import java.util.*;
  * не распределяет её автоматически между резервуарами
  * и не управляет настройками режимов портов.</p>
  *
- * @see FluidPortPolicy
+ * @see PortPolicy
  * @see FluidPortRouting
  * @see FluidPortRoute
  * @see MachineFluidStorage
@@ -81,7 +82,7 @@ import java.util.*;
  */
 public final class FluidPortHandler implements ResourceHandler<FluidResource> {
     private final FluidPortId portId;
-    private final FluidPortPolicy policy;
+    private final PortPolicy<FluidPortId, FluidPortMode> policy;
     private final MachineFluidStorage storage;
     private final FluidPortRoute route;
     private final List<FluidTankId> tankIds;
@@ -129,7 +130,7 @@ public final class FluidPortHandler implements ResourceHandler<FluidResource> {
      */
     public FluidPortHandler(
         @NonNull FluidPortId portId,
-        @NonNull FluidPortPolicy policy,
+        @NonNull PortPolicy<FluidPortId, FluidPortMode> policy,
         @NonNull FluidPortRouting routing,
         @NonNull MachineFluidStorage storage
     )
@@ -254,10 +255,7 @@ public final class FluidPortHandler implements ResourceHandler<FluidResource> {
      *                                   внешних ячеек
      */
     @Override
-    public long getCapacityAsLong(
-        int index,
-        @NonNull FluidResource resource
-    )
+    public long getCapacityAsLong(int index, @NonNull FluidResource resource)
     {
         int storageIndex = this.toStorageIndex(index);
         return this.storage.getCapacityAsLong(storageIndex, resource);
@@ -289,10 +287,7 @@ public final class FluidPortHandler implements ResourceHandler<FluidResource> {
      *                                   внешних ячеек
      */
     @Override
-    public boolean isValid(
-        int index,
-        @NonNull FluidResource resource
-    )
+    public boolean isValid(int index, @NonNull FluidResource resource)
     {
         int storageIndex = this.toStorageIndex(index);
         return this.storage.isValid(storageIndex, resource);
@@ -586,8 +581,8 @@ public final class FluidPortHandler implements ResourceHandler<FluidResource> {
     )
     {
         if (externalIndex < 0 || externalIndex >= this.tankIndices.length) {
-            throw new IndexOutOfBoundsException(
-                "Invalid external fluid tank index: " + externalIndex);
+            throw new IndexOutOfBoundsException("Invalid external fluid tank index: " +
+                externalIndex);
         }
 
         return this.tankIndices[externalIndex];

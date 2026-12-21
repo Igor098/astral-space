@@ -6,7 +6,11 @@ import net.neoforged.neoforge.transfer.transaction.TransactionContext;
 import org.jspecify.annotations.NonNull;
 import org.junit.jupiter.api.Test;
 import ru.greatdragonx.astralspace.common.energy.component.EnergyComponent;
-import ru.greatdragonx.astralspace.common.energy.port.*;
+import ru.greatdragonx.astralspace.common.energy.port.EnergyPortHandler;
+import ru.greatdragonx.astralspace.common.energy.port.EnergyPortId;
+import ru.greatdragonx.astralspace.common.energy.port.EnergyPortMode;
+import ru.greatdragonx.astralspace.common.machine.port.FixedPortPolicy;
+import ru.greatdragonx.astralspace.common.machine.port.PortPolicy;
 
 import java.util.List;
 import java.util.Map;
@@ -34,7 +38,7 @@ class EnergyPushTransferTest {
         private final EnergyTransferBudget budget = new EnergyTransferBudget(LIMIT);
         private final EnergyDistributionManager distribution = new EnergyDistributionManager(LIMIT);
         private final EnergyTransferTracker tracker = new EnergyTransferTracker();
-        private final EnergyPortPolicy policy;
+        private final PortPolicy<EnergyPortId, EnergyPortMode> policy;
         private final EnergyOutputController output;
         private final EnergyPortDispatcher dispatcher;
         private final EnergyPushTransfer push;
@@ -43,7 +47,7 @@ class EnergyPushTransferTest {
         private Fixture(long capacity, long stored, List<EnergyPortId> ports) {
             source = new EnergyComponent(capacity, sourceChanges::incrementAndGet);
             source.restoreStoredEnergy(stored);
-            policy = new FixedEnergyPortPolicy(
+            policy = new FixedPortPolicy<EnergyPortId, EnergyPortMode>(
                 Map.of(
                     OUT,
                     EnergyPortMode.OUTPUT,
@@ -55,7 +59,7 @@ class EnergyPushTransferTest {
                     EnergyPortMode.DISABLED,
                     PHANTOM,
                     EnergyPortMode.OUTPUT
-                ), ignored -> {
+                ), EnergyPortMode.DISABLED, ignored -> {
                 policyReads.incrementAndGet();
                 return available.get();
             }
@@ -565,9 +569,11 @@ class EnergyPushTransferTest {
         AtomicInteger targetChanges = new AtomicInteger();
         EnergyComponent targetEnergy = new EnergyComponent(1000, targetChanges::incrementAndGet);
         targetEnergy.restoreStoredEnergy(100);
-        EnergyPortPolicy targetPolicy = new FixedEnergyPortPolicy(
-            Map.of(IN, EnergyPortMode.INPUT),
-            ignored -> true
+        PortPolicy<EnergyPortId, EnergyPortMode> targetPolicy = new FixedPortPolicy<>(
+            Map.of(
+                IN,
+                EnergyPortMode.INPUT
+            ), EnergyPortMode.DISABLED, ignored -> true
         );
         EnergyTransferBudget targetBudget = new EnergyTransferBudget(30);
         EnergyInputController input = new EnergyInputController(

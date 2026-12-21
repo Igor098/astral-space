@@ -15,6 +15,8 @@ import ru.greatdragonx.astralspace.common.item.storage.ItemSlotDefinition;
 import ru.greatdragonx.astralspace.common.item.storage.ItemSlotId;
 import ru.greatdragonx.astralspace.common.item.storage.ItemSlotRole;
 import ru.greatdragonx.astralspace.common.item.storage.MachineItemStorage;
+import ru.greatdragonx.astralspace.common.machine.port.ConfigurablePortPolicy;
+import ru.greatdragonx.astralspace.common.machine.port.PortPolicy;
 import ru.greatdragonx.astralspace.common.machine.port.PortRule;
 import ru.greatdragonx.astralspace.common.machine.port.PortRules;
 
@@ -758,8 +760,9 @@ class ItemEndpointHandlerTest {
                 definitions,
                 rules
             );
-            ItemPortPolicy policy = new ConfigurableItemPortPolicy(
+            PortPolicy<ItemPortId, ItemPortMode> policy = new ConfigurablePortPolicy<>(
                 rules.allowedModes(),
+                DISABLED,
                 id -> mode.get(),
                 id -> true
             );

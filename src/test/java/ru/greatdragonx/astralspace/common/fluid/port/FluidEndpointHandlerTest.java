@@ -15,6 +15,8 @@ import ru.greatdragonx.astralspace.common.fluid.storage.FluidTankDefinition;
 import ru.greatdragonx.astralspace.common.fluid.storage.FluidTankId;
 import ru.greatdragonx.astralspace.common.fluid.storage.FluidTankRole;
 import ru.greatdragonx.astralspace.common.fluid.storage.MachineFluidStorage;
+import ru.greatdragonx.astralspace.common.machine.port.ConfigurablePortPolicy;
+import ru.greatdragonx.astralspace.common.machine.port.PortPolicy;
 import ru.greatdragonx.astralspace.common.machine.port.PortRule;
 import ru.greatdragonx.astralspace.common.machine.port.PortRules;
 
@@ -780,8 +782,9 @@ class FluidEndpointHandlerTest {
                 definitions,
                 rules
             );
-            FluidPortPolicy policy = new ConfigurableFluidPortPolicy(
+            PortPolicy<FluidPortId, FluidPortMode> policy = new ConfigurablePortPolicy<>(
                 rules.allowedModes(),
+                DISABLED,
                 id -> mode.get(),
                 id -> true
             );

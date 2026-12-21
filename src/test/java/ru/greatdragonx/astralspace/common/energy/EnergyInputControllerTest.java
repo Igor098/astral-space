@@ -6,7 +6,7 @@ import org.junit.jupiter.api.Test;
 import ru.greatdragonx.astralspace.common.energy.component.EnergyComponent;
 import ru.greatdragonx.astralspace.common.energy.port.EnergyPortId;
 import ru.greatdragonx.astralspace.common.energy.port.EnergyPortMode;
-import ru.greatdragonx.astralspace.common.energy.port.EnergyPortPolicy;
+import ru.greatdragonx.astralspace.common.machine.port.PortPolicy;
 
 import java.util.*;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -21,7 +21,7 @@ class EnergyInputControllerTest {
     private static final long TICK = 100L;
     private static final int LIMIT = 100;
 
-    private static final class TestPolicy implements EnergyPortPolicy {
+    private static final class TestPolicy implements PortPolicy<EnergyPortId, EnergyPortMode> {
         private final Map<EnergyPortId, EnergyPortMode> modes = new HashMap<>();
         private final Set<EnergyPortId> available = new HashSet<>();
         private final List<EnergyPortId> checks = new ArrayList<>();
@@ -42,10 +42,7 @@ class EnergyInputControllerTest {
         }
 
         @Override
-        public boolean canChangeMode(
-            @NonNull EnergyPortId portId,
-            @NonNull EnergyPortMode newMode
-        )
+        public boolean canChangeMode(@NonNull EnergyPortId portId, @NonNull EnergyPortMode newMode)
         {
             return false;
         }
@@ -53,7 +50,7 @@ class EnergyInputControllerTest {
         @Override
         public boolean allowsInsert(@NonNull EnergyPortId portId) {
             checks.add(portId);
-            return EnergyPortPolicy.super.allowsInsert(portId);
+            return PortPolicy.super.allowsInsert(portId);
         }
     }
 
@@ -112,20 +109,16 @@ class EnergyInputControllerTest {
             () -> assertThrows(
                 NullPointerException.class,
                 () -> new EnergyInputController(null, List.of(A), f.policy, f.budget, f.clock)
-            ),
-            () -> assertThrows(
+            ), () -> assertThrows(
                 NullPointerException.class,
                 () -> new EnergyInputController(f.energy, null, f.policy, f.budget, f.clock)
-            ),
-            () -> assertThrows(
+            ), () -> assertThrows(
                 NullPointerException.class,
                 () -> new EnergyInputController(f.energy, List.of(A), null, f.budget, f.clock)
-            ),
-            () -> assertThrows(
+            ), () -> assertThrows(
                 NullPointerException.class,
                 () -> new EnergyInputController(f.energy, List.of(A), f.policy, null, f.clock)
-            ),
-            () -> assertThrows(
+            ), () -> assertThrows(
                 NullPointerException.class,
                 () -> new EnergyInputController(f.energy, List.of(A), f.policy, f.budget, null)
             )
@@ -297,13 +290,9 @@ class EnergyInputControllerTest {
         Fixture f = fixture(500, A);
         f.policy.available.remove(A);
         EnergyInputController controller = new EnergyInputController(
-            f.energy,
-            List.of(A),
-            f.policy,
-            f.budget,
-            () -> {
-                throw new AssertionError("Серверный мир не готов");
-            }
+            f.energy, List.of(A), f.policy, f.budget, () -> {
+            throw new AssertionError("Серверный мир не готов");
+        }
         );
         try (Transaction tx = Transaction.openRoot()) {
             assertEquals(0, controller.insert(A, 40, tx));

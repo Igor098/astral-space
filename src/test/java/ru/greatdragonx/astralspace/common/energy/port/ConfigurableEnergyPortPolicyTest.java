@@ -2,6 +2,7 @@ package ru.greatdragonx.astralspace.common.energy.port;
 
 import org.jspecify.annotations.NonNull;
 import org.junit.jupiter.api.Test;
+import ru.greatdragonx.astralspace.common.machine.port.ConfigurablePortPolicy;
 
 import java.util.HashMap;
 import java.util.HashSet;
@@ -24,13 +25,14 @@ class ConfigurableEnergyPortPolicyTest {
         EnergyPortMode.DISABLED
     );
 
-    private @NonNull ConfigurableEnergyPortPolicy createPolicy(
+    private @NonNull ConfigurablePortPolicy<EnergyPortId, EnergyPortMode> createPolicy(
         Map<EnergyPortId, Set<EnergyPortMode>> allowed,
         @NonNull Map<EnergyPortId, EnergyPortMode> current
     )
     {
-        return new ConfigurableEnergyPortPolicy(
+        return new ConfigurablePortPolicy<>(
             allowed,
+            EnergyPortMode.DISABLED,
             current::get,
             id -> true
         );
@@ -42,8 +44,9 @@ class ConfigurableEnergyPortPolicyTest {
         assertAll(
             () -> assertThrows(
                 NullPointerException.class,
-                () -> new ConfigurableEnergyPortPolicy(
+                () -> new ConfigurablePortPolicy<EnergyPortId, EnergyPortMode>(
                     null,
+                    EnergyPortMode.DISABLED,
                     id -> EnergyPortMode.INPUT,
                     id -> true
                 )
@@ -51,11 +54,12 @@ class ConfigurableEnergyPortPolicyTest {
 
             () -> assertThrows(
                 NullPointerException.class,
-                () -> new ConfigurableEnergyPortPolicy(
+                () -> new ConfigurablePortPolicy<EnergyPortId, EnergyPortMode>(
                     Map.of(
                         PORT,
                         ALL_MODES
                     ),
+                    EnergyPortMode.DISABLED,
                     null,
                     id -> true
                 )
@@ -63,11 +67,12 @@ class ConfigurableEnergyPortPolicyTest {
 
             () -> assertThrows(
                 NullPointerException.class,
-                () -> new ConfigurableEnergyPortPolicy(
+                () -> new ConfigurablePortPolicy<EnergyPortId, EnergyPortMode>(
                     Map.of(
                         PORT,
                         ALL_MODES
                     ),
+                    EnergyPortMode.DISABLED,
                     id -> EnergyPortMode.INPUT,
                     null
                 )
@@ -270,11 +275,12 @@ class ConfigurableEnergyPortPolicyTest {
         AtomicInteger modeChecks = new AtomicInteger();
         AtomicInteger availabilityChecks = new AtomicInteger();
 
-        var policy = new ConfigurableEnergyPortPolicy(
+        var policy = new ConfigurablePortPolicy<EnergyPortId, EnergyPortMode>(
             Map.of(
                 PORT,
                 ALL_MODES
             ),
+            EnergyPortMode.DISABLED,
             id -> {
                 modeChecks.incrementAndGet();
                 return EnergyPortMode.OUTPUT;
@@ -310,11 +316,12 @@ class ConfigurableEnergyPortPolicyTest {
     void shouldRespectDynamicAvailability() {
         AtomicBoolean available = new AtomicBoolean(false);
 
-        var policy = new ConfigurableEnergyPortPolicy(
+        var policy = new ConfigurablePortPolicy<EnergyPortId, EnergyPortMode>(
             Map.of(
                 PORT,
                 ALL_MODES
             ),
+            EnergyPortMode.DISABLED,
             id -> EnergyPortMode.OUTPUT,
             id -> available.get()
         );

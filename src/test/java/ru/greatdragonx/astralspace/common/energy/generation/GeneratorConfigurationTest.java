@@ -4,6 +4,8 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import org.junit.jupiter.api.Test;
 import ru.greatdragonx.astralspace.common.energy.port.*;
+import ru.greatdragonx.astralspace.common.machine.port.ConfigurablePortPolicy;
+import ru.greatdragonx.astralspace.common.machine.port.PortConfiguration;
 import ru.greatdragonx.astralspace.common.machine.port.PortRule;
 import ru.greatdragonx.astralspace.common.machine.port.PortRules;
 
@@ -469,13 +471,13 @@ class GeneratorConfigurationTest {
             configurable(LEFT, DISABLED, OUTPUT, DISABLED)
         ), twoPortTopology()
         );
-        EnergyPortConfiguration runtime = new EnergyPortConfiguration(
-            generator.portRules().defaultModes(), ignored -> {
+        PortConfiguration<EnergyPortId, EnergyPortMode> runtime = new PortConfiguration<>(
+            generator.portRules().defaultModes(), DISABLED, ignored -> {
         }
         );
-        ConfigurableEnergyPortPolicy policy = new ConfigurableEnergyPortPolicy(
+        ConfigurablePortPolicy<EnergyPortId, EnergyPortMode> policy = new ConfigurablePortPolicy<>(
             generator.portRules()
-                .allowedModes(), runtime::getMode, ignored -> true
+                .allowedModes(), DISABLED, runtime::getMode, ignored -> true
         );
 
         assertFalse(policy.canChangeMode(BACK, INPUT));

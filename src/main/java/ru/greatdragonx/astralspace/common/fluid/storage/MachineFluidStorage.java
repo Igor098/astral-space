@@ -65,7 +65,7 @@ import java.util.*;
  * между жидкостными портами и резервуарами,
  * не применяет {@link FluidTankRole} как ограничение
  * внешнего доступа и не управляет настройками
- * {@link ru.greatdragonx.astralspace.common.fluid.port.FluidPortPolicy}.</p>
+ * {@link ru.greatdragonx.astralspace.common.machine.port.PortPolicy}.</p>
  *
  * <p>Компонент не определяет расположение
  * сохранённых данных в общей структуре NBT

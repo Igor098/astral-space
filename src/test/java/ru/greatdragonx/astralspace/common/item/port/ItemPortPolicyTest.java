@@ -2,6 +2,7 @@ package ru.greatdragonx.astralspace.common.item.port;
 
 import org.jspecify.annotations.NonNull;
 import org.junit.jupiter.api.Test;
+import ru.greatdragonx.astralspace.common.machine.port.PortPolicy;
 
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
@@ -13,12 +14,12 @@ class ItemPortPolicyTest {
     private static final ItemPortId PORT = new ItemPortId("test_port");
     private static final ItemPortId UNKNOWN = new ItemPortId("unknown");
 
-    private @NonNull ItemPortPolicy createPolicy(
+    private @NonNull PortPolicy<ItemPortId, ItemPortMode> createPolicy(
         AtomicReference<ItemPortMode> mode,
         AtomicBoolean available
     )
     {
-        return new ItemPortPolicy() {
+        return new PortPolicy<>() {
             @Override
             public ItemPortMode getMode(@NonNull ItemPortId portId) {
                 return PORT.equals(portId) ? mode.get() : DISABLED;
@@ -44,7 +45,7 @@ class ItemPortPolicyTest {
     void shouldRespectAllModesAndAvailability() {
         for (ItemPortMode mode : ItemPortMode.values()) {
             for (boolean available : new boolean[]{true, false}) {
-                ItemPortPolicy policy = createPolicy(
+                PortPolicy<ItemPortId, ItemPortMode> policy = createPolicy(
                     new AtomicReference<>(mode),
                     new AtomicBoolean(available)
                 );
@@ -62,7 +63,7 @@ class ItemPortPolicyTest {
 
     @Test
     void shouldSkipModeLookupWhenUnavailable() {
-        ItemPortPolicy policy = new ItemPortPolicy() {
+        PortPolicy<ItemPortId, ItemPortMode> policy = new PortPolicy<ItemPortId, ItemPortMode>() {
             @Override
             public ItemPortMode getMode(@NonNull ItemPortId portId) {
                 throw new AssertionError("Mode must not be queried");
@@ -91,7 +92,7 @@ class ItemPortPolicyTest {
 
     @Test
     void shouldDenyOperationsForUnknownPort() {
-        ItemPortPolicy policy = createPolicy(
+        PortPolicy<ItemPortId, ItemPortMode> policy = createPolicy(
             new AtomicReference<>(OUTPUT),
             new AtomicBoolean(true)
         );
@@ -104,14 +105,14 @@ class ItemPortPolicyTest {
 
     @Test
     void shouldRejectNullPortInAllowsInsert() {
-        ItemPortPolicy policy = createPolicy(new AtomicReference<>(INPUT), new AtomicBoolean(true));
+        PortPolicy<ItemPortId, ItemPortMode> policy = createPolicy(new AtomicReference<>(INPUT), new AtomicBoolean(true));
 
         assertThrows(NullPointerException.class, () -> policy.allowsInsert(null));
     }
 
     @Test
     void shouldRejectNullPortInAllowsExtract() {
-        ItemPortPolicy policy = createPolicy(
+        PortPolicy<ItemPortId, ItemPortMode> policy = createPolicy(
             new AtomicReference<>(OUTPUT),
             new AtomicBoolean(true)
         );
@@ -122,7 +123,7 @@ class ItemPortPolicyTest {
     @Test
     void shouldObserveCurrentModeOnEveryCall() {
         AtomicReference<ItemPortMode> mode = new AtomicReference<>(INPUT);
-        ItemPortPolicy policy = createPolicy(mode, new AtomicBoolean(true));
+        PortPolicy<ItemPortId, ItemPortMode> policy = createPolicy(mode, new AtomicBoolean(true));
 
         assertTrue(policy.allowsInsert(PORT));
         assertFalse(policy.allowsExtract(PORT));
@@ -139,7 +140,7 @@ class ItemPortPolicyTest {
     void shouldObserveCurrentAvailabilityOnEveryCall() {
         AtomicBoolean available = new AtomicBoolean(true);
         AtomicReference<ItemPortMode> mode = new AtomicReference<>(INPUT);
-        ItemPortPolicy policy = createPolicy(mode, available);
+        PortPolicy<ItemPortId, ItemPortMode> policy = createPolicy(mode, available);
 
         assertTrue(policy.allowsInsert(PORT));
         available.set(false);

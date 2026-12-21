@@ -1,6 +1,10 @@
 package ru.greatdragonx.astralspace.common.item.port;
 
 import org.junit.jupiter.api.Test;
+import ru.greatdragonx.astralspace.common.machine.port.ConfigurablePortPolicy;
+import ru.greatdragonx.astralspace.common.machine.port.FixedPortPolicy;
+import ru.greatdragonx.astralspace.common.machine.port.PortConfiguration;
+import ru.greatdragonx.astralspace.common.machine.port.PortPolicy;
 
 import java.util.*;
 import java.util.concurrent.atomic.AtomicReference;
@@ -14,15 +18,18 @@ class ItemPortConfigurationTest {
     private static final ItemPortId THIRD = new ItemPortId("service");
     private static final ItemPortId UNKNOWN = new ItemPortId("unknown");
 
-    private ItemPortConfiguration createConfiguration() {
-        return new ItemPortConfiguration(
-            Map.of(FIRST, INPUT, SECOND, OUTPUT), ignored -> {
+    private PortConfiguration<ItemPortId, ItemPortMode> createConfiguration() {
+        return new PortConfiguration<>(
+            Map.of(FIRST, INPUT, SECOND, OUTPUT), DISABLED, ignored -> {
         }
         );
     }
 
-    private ItemPortPolicy createPolicy(ItemPortConfiguration configuration) {
-        return new ConfigurableItemPortPolicy(
+    private PortPolicy<ItemPortId, ItemPortMode> createPolicy(
+        PortConfiguration<ItemPortId, ItemPortMode> configuration
+    )
+    {
+        return new ConfigurablePortPolicy<>(
             Map.of(
                 FIRST,
                 Set.of(INPUT, SERVICE, DISABLED),
@@ -30,13 +37,13 @@ class ItemPortConfigurationTest {
                 Set.of(OUTPUT, DISABLED),
                 THIRD,
                 Set.of(SERVICE, DISABLED)
-            ), configuration::getMode, id -> true
+            ), DISABLED, configuration::getMode, id -> true
         );
     }
 
     @Test
     void shouldReturnInitialPortModes() {
-        ItemPortConfiguration configuration = createConfiguration();
+        PortConfiguration<ItemPortId, ItemPortMode> configuration = createConfiguration();
 
         assertAll(
             () -> assertEquals(INPUT, configuration.getMode(FIRST)),
@@ -47,8 +54,8 @@ class ItemPortConfigurationTest {
 
     @Test
     void shouldAcceptEmptyInitialModesAndNotAddMissingPort() {
-        ItemPortConfiguration configuration = new ItemPortConfiguration(
-            Map.of(), ignored -> {
+        PortConfiguration<ItemPortId, ItemPortMode> configuration = new PortConfiguration<>(
+            Map.of(), DISABLED, ignored -> {
         }
         );
 
@@ -66,14 +73,14 @@ class ItemPortConfigurationTest {
         assertAll(
             () -> assertThrows(
                 NullPointerException.class,
-                () -> new ItemPortConfiguration(
-                    null, ignored -> {
+                () -> new PortConfiguration<ItemPortId, ItemPortMode>(
+                    null, DISABLED, ignored -> {
                 }
                 )
             ),
             () -> assertThrows(
                 NullPointerException.class,
-                () -> new ItemPortConfiguration(Map.of(), null)
+                () -> new PortConfiguration<ItemPortId, ItemPortMode>(Map.of(), DISABLED, null)
             )
         );
     }
@@ -88,15 +95,15 @@ class ItemPortConfigurationTest {
         assertAll(
             () -> assertThrows(
                 NullPointerException.class,
-                () -> new ItemPortConfiguration(
-                    nullKey, ignored -> {
+                () -> new PortConfiguration<ItemPortId, ItemPortMode>(
+                    nullKey, DISABLED, ignored -> {
                 }
                 )
             ),
             () -> assertThrows(
                 NullPointerException.class,
-                () -> new ItemPortConfiguration(
-                    nullValue, ignored -> {
+                () -> new PortConfiguration<ItemPortId, ItemPortMode>(
+                    nullValue, DISABLED, ignored -> {
                 }
                 )
             )
@@ -106,8 +113,8 @@ class ItemPortConfigurationTest {
     @Test
     void shouldDefensivelyCopyInitialModes() {
         Map<ItemPortId, ItemPortMode> source = new HashMap<>(Map.of(FIRST, INPUT));
-        ItemPortConfiguration configuration = new ItemPortConfiguration(
-            source, ignored -> {
+        PortConfiguration<ItemPortId, ItemPortMode> configuration = new PortConfiguration<>(
+            source, DISABLED, ignored -> {
         }
         );
         source.put(FIRST, SERVICE);
@@ -119,8 +126,9 @@ class ItemPortConfigurationTest {
     @Test
     void shouldNotNotifyOnConstructionOrReads() {
         List<ItemPortId> changes = new ArrayList<>();
-        ItemPortConfiguration configuration = new ItemPortConfiguration(
+        PortConfiguration<ItemPortId, ItemPortMode> configuration = new PortConfiguration<>(
             Map.of(FIRST, INPUT),
+            DISABLED,
             changes::add
         );
 
@@ -146,7 +154,7 @@ class ItemPortConfigurationTest {
 
     @Test
     void shouldKeepPreviousSnapshotsUnchanged() {
-        ItemPortConfiguration configuration = createConfiguration();
+        PortConfiguration<ItemPortId, ItemPortMode> configuration = createConfiguration();
         Map<ItemPortId, ItemPortMode> previous = configuration.snapshot();
 
         assertTrue(configuration.changeMode(FIRST, SERVICE, createPolicy(configuration)));
@@ -157,13 +165,13 @@ class ItemPortConfigurationTest {
     @Test
     void shouldChangeAllowedModeAndNotify() {
         List<ItemPortId> changes = new ArrayList<>();
-        ItemPortConfiguration configuration = new ItemPortConfiguration(
+        PortConfiguration<ItemPortId, ItemPortMode> configuration = new PortConfiguration<>(
             Map.of(
                 FIRST,
                 INPUT,
                 SECOND,
                 OUTPUT
-            ), changes::add
+            ), DISABLED, changes::add
         );
 
         assertTrue(configuration.changeMode(FIRST, SERVICE, createPolicy(configuration)));
@@ -177,8 +185,9 @@ class ItemPortConfigurationTest {
     @Test
     void shouldRejectForbiddenModeWithoutChanges() {
         List<ItemPortId> changes = new ArrayList<>();
-        ItemPortConfiguration configuration = new ItemPortConfiguration(
+        PortConfiguration<ItemPortId, ItemPortMode> configuration = new PortConfiguration<>(
             Map.of(FIRST, INPUT),
+            DISABLED,
             changes::add
         );
 
@@ -190,8 +199,9 @@ class ItemPortConfigurationTest {
     @Test
     void shouldNotNotifyWhenModeAlreadySelected() {
         List<ItemPortId> changes = new ArrayList<>();
-        ItemPortConfiguration configuration = new ItemPortConfiguration(
+        PortConfiguration<ItemPortId, ItemPortMode> configuration = new PortConfiguration<>(
             Map.of(FIRST, INPUT),
+            DISABLED,
             changes::add
         );
 
@@ -203,8 +213,9 @@ class ItemPortConfigurationTest {
     @Test
     void shouldRejectUnknownPort() {
         List<ItemPortId> changes = new ArrayList<>();
-        ItemPortConfiguration configuration = new ItemPortConfiguration(
+        PortConfiguration<ItemPortId, ItemPortMode> configuration = new PortConfiguration<>(
             Map.of(FIRST, INPUT),
+            DISABLED,
             changes::add
         );
 
@@ -216,11 +227,12 @@ class ItemPortConfigurationTest {
     @Test
     void shouldRejectChangesWithFixedPolicy() {
         List<ItemPortId> changes = new ArrayList<>();
-        ItemPortConfiguration configuration = new ItemPortConfiguration(
+        PortConfiguration<ItemPortId, ItemPortMode> configuration = new PortConfiguration<>(
             Map.of(FIRST, INPUT),
+            DISABLED,
             changes::add
         );
-        ItemPortPolicy policy = new FixedItemPortPolicy(Map.of(FIRST, INPUT), id -> true);
+        PortPolicy<ItemPortId, ItemPortMode> policy = new FixedPortPolicy<>(Map.of(FIRST, INPUT), DISABLED, id -> true);
 
         assertFalse(configuration.changeMode(FIRST, SERVICE, policy));
         assertFalse(configuration.changeMode(FIRST, INPUT, policy));
@@ -230,12 +242,12 @@ class ItemPortConfigurationTest {
 
     @Test
     void shouldAllowConfigurationWhilePortIsUnavailable() {
-        ItemPortConfiguration configuration = createConfiguration();
-        ItemPortPolicy policy = new ConfigurableItemPortPolicy(
+        PortConfiguration<ItemPortId, ItemPortMode> configuration = createConfiguration();
+        PortPolicy<ItemPortId, ItemPortMode> policy = new ConfigurablePortPolicy<>(
             Map.of(
                 FIRST,
                 Set.of(INPUT, SERVICE)
-            ), configuration::getMode, id -> false
+            ), DISABLED, configuration::getMode, id -> false
         );
 
         assertFalse(policy.isAvailable(FIRST));
@@ -246,11 +258,12 @@ class ItemPortConfigurationTest {
     @Test
     void shouldRejectNullChangeArguments() {
         List<ItemPortId> changes = new ArrayList<>();
-        ItemPortConfiguration configuration = new ItemPortConfiguration(
+        PortConfiguration<ItemPortId, ItemPortMode> configuration = new PortConfiguration<>(
             Map.of(FIRST, INPUT),
+            DISABLED,
             changes::add
         );
-        ItemPortPolicy policy = createPolicy(configuration);
+        PortPolicy<ItemPortId, ItemPortMode> policy = createPolicy(configuration);
 
         assertAll(
             () -> assertThrows(
@@ -273,7 +286,9 @@ class ItemPortConfigurationTest {
     @Test
     void shouldConfigureRegisteredPortMissingFromInitialModes() {
         List<ItemPortId> changes = new ArrayList<>();
-        ItemPortConfiguration configuration = new ItemPortConfiguration(Map.of(), changes::add);
+        PortConfiguration<ItemPortId, ItemPortMode> configuration = new PortConfiguration<>(
+            Map.of(), DISABLED, changes::add
+        );
 
         assertTrue(configuration.changeMode(THIRD, SERVICE, createPolicy(configuration)));
         assertEquals(Map.of(THIRD, SERVICE), configuration.snapshot());
@@ -283,7 +298,9 @@ class ItemPortConfigurationTest {
     @Test
     void shouldTreatMissingPortDisabledModeAsNoChange() {
         List<ItemPortId> changes = new ArrayList<>();
-        ItemPortConfiguration configuration = new ItemPortConfiguration(Map.of(), changes::add);
+        PortConfiguration<ItemPortId, ItemPortMode> configuration = new PortConfiguration<>(
+            Map.of(), DISABLED, changes::add
+        );
 
         assertFalse(configuration.changeMode(THIRD, DISABLED, createPolicy(configuration)));
         assertTrue(configuration.snapshot().isEmpty());
@@ -293,15 +310,15 @@ class ItemPortConfigurationTest {
     @Test
     void shouldNotifyOnlyChangedPortsInChangeOrder() {
         List<ItemPortId> changes = new ArrayList<>();
-        ItemPortConfiguration configuration = new ItemPortConfiguration(
+        PortConfiguration<ItemPortId, ItemPortMode> configuration = new PortConfiguration<>(
             Map.of(
                 FIRST,
                 INPUT,
                 SECOND,
                 OUTPUT
-            ), changes::add
+            ), DISABLED, changes::add
         );
-        ItemPortPolicy policy = createPolicy(configuration);
+        PortPolicy<ItemPortId, ItemPortMode> policy = createPolicy(configuration);
 
         assertTrue(configuration.changeMode(FIRST, SERVICE, policy));
         assertTrue(configuration.changeMode(SECOND, DISABLED, policy));
@@ -314,10 +331,11 @@ class ItemPortConfigurationTest {
 
     @Test
     void shouldNotifyAfterNewModeIsStored() {
-        AtomicReference<ItemPortConfiguration> reference = new AtomicReference<>();
+        AtomicReference<PortConfiguration<ItemPortId, ItemPortMode>> reference = new AtomicReference<>();
         List<ItemPortMode> observed = new ArrayList<>();
-        ItemPortConfiguration configuration = new ItemPortConfiguration(
+        PortConfiguration<ItemPortId, ItemPortMode> configuration = new PortConfiguration<>(
             Map.of(FIRST, INPUT),
+            DISABLED,
             id -> observed.add(reference.get().getMode(id))
         );
         reference.set(configuration);
@@ -330,13 +348,13 @@ class ItemPortConfigurationTest {
     void shouldKeepNewModeWhenCallbackThrows() {
         RuntimeException failure = new IllegalStateException("callback failed");
         List<ItemPortId> changes = new ArrayList<>();
-        ItemPortConfiguration configuration = new ItemPortConfiguration(
-            Map.of(FIRST, INPUT), id -> {
+        PortConfiguration<ItemPortId, ItemPortMode> configuration = new PortConfiguration<>(
+            Map.of(FIRST, INPUT), DISABLED, id -> {
             changes.add(id);
             throw failure;
         }
         );
-        ItemPortPolicy policy = createPolicy(configuration);
+        PortPolicy<ItemPortId, ItemPortMode> policy = createPolicy(configuration);
 
         assertSame(
             failure,
@@ -354,13 +372,13 @@ class ItemPortConfigurationTest {
     @Test
     void shouldRestoreAllowedModesWithoutNotification() {
         List<ItemPortId> changes = new ArrayList<>();
-        ItemPortConfiguration configuration = new ItemPortConfiguration(
+        PortConfiguration<ItemPortId, ItemPortMode> configuration = new PortConfiguration<>(
             Map.of(
                 FIRST,
                 INPUT,
                 SECOND,
                 OUTPUT
-            ), changes::add
+            ), DISABLED, changes::add
         );
 
         configuration.restoreModes(Map.of(FIRST, SERVICE), createPolicy(configuration));
@@ -372,13 +390,13 @@ class ItemPortConfigurationTest {
     @Test
     void shouldIgnoreForbiddenAndUnknownRestoredModes() {
         List<ItemPortId> changes = new ArrayList<>();
-        ItemPortConfiguration configuration = new ItemPortConfiguration(
+        PortConfiguration<ItemPortId, ItemPortMode> configuration = new PortConfiguration<>(
             Map.of(
                 FIRST,
                 INPUT,
                 SECOND,
                 OUTPUT
-            ), changes::add
+            ), DISABLED, changes::add
         );
 
         configuration.restoreModes(
@@ -393,8 +411,9 @@ class ItemPortConfigurationTest {
     @Test
     void shouldKeepModesWhenRestoredMapIsEmpty() {
         List<ItemPortId> changes = new ArrayList<>();
-        ItemPortConfiguration configuration = new ItemPortConfiguration(
+        PortConfiguration<ItemPortId, ItemPortMode> configuration = new PortConfiguration<>(
             Map.of(FIRST, INPUT),
+            DISABLED,
             changes::add
         );
 
@@ -407,7 +426,9 @@ class ItemPortConfigurationTest {
     @Test
     void shouldRestoreRegisteredPortMissingFromInitialModes() {
         List<ItemPortId> changes = new ArrayList<>();
-        ItemPortConfiguration configuration = new ItemPortConfiguration(Map.of(), changes::add);
+        PortConfiguration<ItemPortId, ItemPortMode> configuration = new PortConfiguration<>(
+            Map.of(), DISABLED, changes::add
+        );
 
         configuration.restoreModes(Map.of(THIRD, SERVICE), createPolicy(configuration));
 
@@ -418,8 +439,9 @@ class ItemPortConfigurationTest {
     @Test
     void shouldExplicitlyRestoreDisabledForKnownPorts() {
         List<ItemPortId> changes = new ArrayList<>();
-        ItemPortConfiguration configuration = new ItemPortConfiguration(
+        PortConfiguration<ItemPortId, ItemPortMode> configuration = new PortConfiguration<>(
             Map.of(FIRST, INPUT),
+            DISABLED,
             changes::add
         );
 
@@ -435,13 +457,13 @@ class ItemPortConfigurationTest {
     @Test
     void shouldRestoreMultiplePortsIndependently() {
         List<ItemPortId> changes = new ArrayList<>();
-        ItemPortConfiguration configuration = new ItemPortConfiguration(
+        PortConfiguration<ItemPortId, ItemPortMode> configuration = new PortConfiguration<>(
             Map.of(
                 FIRST,
                 INPUT,
                 SECOND,
                 OUTPUT
-            ), changes::add
+            ), DISABLED, changes::add
         );
 
         configuration.restoreModes(
@@ -464,8 +486,9 @@ class ItemPortConfigurationTest {
     @Test
     void shouldRejectNullRestoreArguments() {
         List<ItemPortId> changes = new ArrayList<>();
-        ItemPortConfiguration configuration = new ItemPortConfiguration(
+        PortConfiguration<ItemPortId, ItemPortMode> configuration = new PortConfiguration<>(
             Map.of(FIRST, INPUT),
+            DISABLED,
             changes::add
         );
 
@@ -486,11 +509,12 @@ class ItemPortConfigurationTest {
     @Test
     void shouldRejectMalformedMapBeforeChangingState() {
         List<ItemPortId> changes = new ArrayList<>();
-        ItemPortConfiguration configuration = new ItemPortConfiguration(
+        PortConfiguration<ItemPortId, ItemPortMode> configuration = new PortConfiguration<>(
             Map.of(FIRST, INPUT),
+            DISABLED,
             changes::add
         );
-        ItemPortPolicy policy = createPolicy(configuration);
+        PortPolicy<ItemPortId, ItemPortMode> policy = createPolicy(configuration);
         Map<ItemPortId, ItemPortMode> nullKey = new LinkedHashMap<>();
         nullKey.put(FIRST, SERVICE);
         nullKey.put(null, INPUT);

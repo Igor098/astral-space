@@ -8,6 +8,7 @@ import org.jetbrains.annotations.Unmodifiable;
 import org.jspecify.annotations.NonNull;
 import ru.greatdragonx.astralspace.common.item.storage.ItemSlotId;
 import ru.greatdragonx.astralspace.common.item.storage.MachineItemStorage;
+import ru.greatdragonx.astralspace.common.machine.port.PortPolicy;
 
 import java.util.*;
 
@@ -47,7 +48,7 @@ import java.util.*;
  */
 public final class ItemPortHandler implements ResourceHandler<ItemResource> {
     private final ItemPortId portId;
-    private final ItemPortPolicy policy;
+    private final PortPolicy<ItemPortId, ItemPortMode> policy;
     private final MachineItemStorage storage;
     private final ItemPortRoute route;
     private final List<ItemSlotId> slotIds;
@@ -83,7 +84,7 @@ public final class ItemPortHandler implements ResourceHandler<ItemResource> {
      */
     public ItemPortHandler(
         @NonNull ItemPortId portId,
-        @NonNull ItemPortPolicy policy,
+        @NonNull PortPolicy<ItemPortId, ItemPortMode> policy,
         @NonNull ItemPortRouting routing,
         @NonNull MachineItemStorage storage
     )
@@ -177,10 +178,7 @@ public final class ItemPortHandler implements ResourceHandler<ItemResource> {
      *                                   находится за допустимыми границами
      */
     @Override
-    public long getCapacityAsLong(
-        int index,
-        @NonNull ItemResource resource
-    )
+    public long getCapacityAsLong(int index, @NonNull ItemResource resource)
     {
         int storageIndex = this.toStorageIndex(index);
         return this.storage.getCapacityAsLong(storageIndex, resource);
@@ -209,10 +207,7 @@ public final class ItemPortHandler implements ResourceHandler<ItemResource> {
      *                                   находится за допустимыми границами
      */
     @Override
-    public boolean isValid(
-        int index,
-        @NonNull ItemResource resource
-    )
+    public boolean isValid(int index, @NonNull ItemResource resource)
     {
         int storageIndex = this.toStorageIndex(index);
         return this.storage.isValid(storageIndex, resource);
@@ -435,8 +430,8 @@ public final class ItemPortHandler implements ResourceHandler<ItemResource> {
      */
     private int toStorageIndex(int externalIndex) {
         if (externalIndex < 0 || externalIndex >= this.slotIndices.length) {
-            throw new IndexOutOfBoundsException(
-                "Invalid external item slot index: " + externalIndex);
+            throw new IndexOutOfBoundsException("Invalid external item slot index: " +
+                externalIndex);
         }
 
         return this.slotIndices[externalIndex];

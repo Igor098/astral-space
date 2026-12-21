@@ -1,6 +1,10 @@
 package ru.greatdragonx.astralspace.common.energy.port;
 
 import org.junit.jupiter.api.Test;
+import ru.greatdragonx.astralspace.common.machine.port.ConfigurablePortPolicy;
+import ru.greatdragonx.astralspace.common.machine.port.FixedPortPolicy;
+import ru.greatdragonx.astralspace.common.machine.port.PortConfiguration;
+import ru.greatdragonx.astralspace.common.machine.port.PortPolicy;
 import ru.greatdragonx.astralspace.common.machine.port.PortRule;
 import ru.greatdragonx.astralspace.common.machine.port.PortRules;
 
@@ -353,8 +357,9 @@ class EnergyPortRulesTest {
             List.of(fixed(BACK, OUTPUT), fixed(LEFT, INPUT), fixed(RIGHT, DISABLED))
         );
         AtomicBoolean available = new AtomicBoolean(true);
-        EnergyPortPolicy policy = new FixedEnergyPortPolicy(
+        PortPolicy<EnergyPortId, EnergyPortMode> policy = new FixedPortPolicy<>(
             rules.defaultModes(),
+            DISABLED,
             ignored -> available.get()
         );
 
@@ -376,13 +381,15 @@ class EnergyPortRulesTest {
     void shouldProvideDefaultsAndAllowedModesForConfigurablePolicy() {
         PortRules<EnergyPortId, EnergyPortMode> rules = configurableRules();
         AtomicInteger changes = new AtomicInteger();
-        EnergyPortConfiguration configuration = new EnergyPortConfiguration(
+        PortConfiguration<EnergyPortId, EnergyPortMode> configuration = new PortConfiguration<>(
             rules.defaultModes(),
+            DISABLED,
             ignored -> changes.incrementAndGet()
         );
         AtomicBoolean available = new AtomicBoolean(true);
-        EnergyPortPolicy policy = new ConfigurableEnergyPortPolicy(
+        PortPolicy<EnergyPortId, EnergyPortMode> policy = new ConfigurablePortPolicy<>(
             rules.allowedModes(),
+            DISABLED,
             configuration::getMode,
             ignored -> available.get()
         );

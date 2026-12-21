@@ -5,7 +5,8 @@ import net.neoforged.neoforge.transfer.transaction.TransactionContext;
 import org.jspecify.annotations.NonNull;
 import ru.greatdragonx.astralspace.common.energy.component.EnergyComponent;
 import ru.greatdragonx.astralspace.common.energy.port.EnergyPortId;
-import ru.greatdragonx.astralspace.common.energy.port.EnergyPortPolicy;
+import ru.greatdragonx.astralspace.common.energy.port.EnergyPortMode;
+import ru.greatdragonx.astralspace.common.machine.port.PortPolicy;
 
 import java.util.List;
 import java.util.Objects;
@@ -25,7 +26,7 @@ import java.util.function.LongSupplier;
  * <ul>
  *   <li>{@link EnergyComponent} — хранение и транзакционная
  *       вставка энергии;</li>
- *   <li>{@link EnergyPortPolicy} — проверка актуальных
+ *   <li>{@link PortPolicy} — проверка актуальных
  *       разрешений и физической доступности портов;</li>
  *   <li>{@link EnergyTransferBudget} — ограничение общего
  *       объёма принимаемой энергии за игровой тик.</li>
@@ -59,7 +60,7 @@ import java.util.function.LongSupplier;
  * Не является потокобезопасным.</p>
  *
  * @see EnergyComponent
- * @see EnergyPortPolicy
+ * @see PortPolicy
  * @see EnergyTransferBudget
  * @see EnergyOutputController
  */
@@ -68,7 +69,7 @@ public final class EnergyInputController {
 
     private final Set<EnergyPortId> knownPorts;
 
-    private final EnergyPortPolicy policy;
+    private final PortPolicy<EnergyPortId, EnergyPortMode> policy;
     private final EnergyTransferBudget inputBudget;
     private final LongSupplier currentTickSupplier;
 
@@ -116,7 +117,7 @@ public final class EnergyInputController {
     public EnergyInputController(
         @NonNull EnergyComponent energy,
         @NonNull List<EnergyPortId> ports,
-        @NonNull EnergyPortPolicy policy,
+        @NonNull PortPolicy<EnergyPortId, EnergyPortMode> policy,
         @NonNull EnergyTransferBudget inputBudget,
         @NonNull LongSupplier currentTickSupplier
     )
