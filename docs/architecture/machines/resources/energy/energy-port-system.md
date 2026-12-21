@@ -7,7 +7,7 @@
 
 ## Разделение ответственности
 
-Статическое правило определяет допустимые режимы, конфигурация хранит пользовательский выбор, политика вычисляет актуальное разрешение операции. Физическая топология независима от них. Наличие EnergyComponent или визуального порта само по себе не предоставляет capability. Общие компоненты FE-портов не ограничены генераторами; правила конкретной машины задаются её определением. Ниже описан действующий FE API; базовые контракты и декларативные правила [общих портов](../../core/resource-port-system.md) уже используются без изменения ресурсной семантики; остальные общие компоненты остаются целевыми.
+Статическое правило определяет допустимые режимы, конфигурация хранит пользовательский выбор, политика вычисляет актуальное разрешение операции. Физическая топология независима от них. Наличие EnergyComponent или визуального порта само по себе не предоставляет capability. Общие компоненты FE-портов не ограничены генераторами; правила конкретной машины задаются её определением. Ниже описан действующий FE API; базовые контракты, декларативные правила, политики, конфигурация и фабрика [общих портов](../../core/resource-port-system.md) используются непосредственно без изменения ресурсной семантики; остальные общие компоненты остаются целевыми.
 
 ## EnergyPortId и EnergyPortMode
 
@@ -32,90 +32,31 @@ INPUT разрешает только вставку, OUTPUT — только и
 
 Правила сами по себе не требуют DISABLED и не запрещают INPUT, не проверяют топологию, состояние мира или функциональную роль машины. Наличие DISABLED у конфигурируемых портов проверяется при сборке FE-контура; генераторная CONFIGURABLE-модель с двумя допустимыми FE-режимами требует OUTPUT и DISABLED.
 
-## EnergyPortPolicy
+<a id="energyportpolicy"></a>
 
-```java
-public interface EnergyPortPolicy {
-    EnergyPortMode getMode(@NonNull EnergyPortId portId);
-    boolean isAvailable(@NonNull EnergyPortId portId);
-    boolean canChangeMode(@NonNull EnergyPortId portId, @NonNull EnergyPortMode newMode);
-    default boolean allowsInsert(@NonNull EnergyPortId portId);
-    default boolean allowsExtract(@NonNull EnergyPortId portId);
-}
-```
+## Политика FE-портов
 
-Default-методы валидируют ID и вычисляют isAvailable(id) && getMode(id).allowsInsert()/allowsExtract() с коротким замыканием. При недоступности getMode не вызывается. Реальные операции проверяют живую политику, а не кэшируют разрешения. getMode независимо от доступности; недоступный OUTPUT не превращается в DISABLED. isAvailable не означает разрешение операции (DISABLED может быть физически доступен). canChangeMode — допустимость настройки, не фактическое изменение и не проверка runtime.
+Применяется общий `PortPolicy<EnergyPortId, EnergyPortMode>`. [Контракт политики](../../core/resource-port-system.md#portpolicy) определяет живую проверку доступности, эффективного режима и разрешённости изменения; default-методы проверяют доступность перед режимом. Для FE передаётся `EnergyPortMode.DISABLED` как нейтральный режим отказа. Недоступный OUTPUT не превращается в DISABLED: режим не заменяет проверку физической доступности и действительности привязки.
 
-## FixedEnergyPortPolicy
+<a id="fixedenergyportpolicy"></a>
 
-```java
-public FixedEnergyPortPolicy(
-    Map<EnergyPortId, EnergyPortMode> modes,
-    Predicate<EnergyPortId> availability
-);
-```
+<a id="configurableenergyportpolicy"></a>
 
-Final-класс, обязательные аргументы; Map.copyOf защищает карту и отклоняет null ключа/значения. Пустая карта допустима. Конструктор не вызывает предикат. getMode возвращает заданный режим или DISABLED для неизвестного ID. isAvailable для неизвестного ID возвращает false без вызова предиката, иначе вызывает переданный предикат каждый раз. canChangeMode после проверки обоих аргументов всегда false, даже для неизменного режима. Все методы отклоняют null аргументы. Изменяемая конфигурация не требуется.
+## Фиксированная и настраиваемая политики FE
 
-## ConfigurableEnergyPortPolicy
+Используются `FixedPortPolicy<EnergyPortId, EnergyPortMode>` и `ConfigurablePortPolicy<EnergyPortId, EnergyPortMode>`; сигнатуры, копирование, режим отказа, динамическое чтение и проверки — [общий контракт](../../core/resource-port-system.md#fixedportpolicy-и-configurableportpolicy). На уровне политики допустимы INPUT, OUTPUT и DISABLED; ограничения функциональной роли и обязательность DISABLED у CONFIGURABLE-портов определяются правилами и сборкой владельца.
 
-```java
-public ConfigurableEnergyPortPolicy(
-    Map<EnergyPortId, Set<EnergyPortMode>> allowedModes,
-    Function<EnergyPortId, EnergyPortMode> modeProvider,
-    Predicate<EnergyPortId> availability
-);
-```
+<a id="energyportconfiguration"></a>
 
-Final-класс, обязательные аргументы и элементы. Глубокая защитная копия неизменяемой карты и Set.copyOf каждого множества. Null — NPE, пустое множество — IAE. Пустая карта и одноэлементные множества допустимы на уровне политики: проверка cardinality FIXED/CONFIGURABLE принадлежит Rules. Конструктор не вызывает переданные функции.
+## Конфигурация FE-портов
 
-- getMode для неизвестного порта — DISABLED без обращения к provider. Для известного читает provider заново; null или недопустимый результат даёт безопасный эффективный DISABLED, даже если его нет в разрешённом множестве. Не изменяет сохранённый режим.
-- isAvailable для неизвестного порта false без предиката, для известного — живой предикат независимо от режима.
-- canChangeMode проверяет принадлежность разрешённому множеству, независимо от availability и provider; неизвестный ID — false. При одинаковом режиме допустимость остаётся true, если он разрешён.
-- Null аргументов методов — NPE. Исключения переданных функций не перехватываются. Нет обращения к миру или управления lifecycle внутри политики.
+`PortConfiguration<EnergyPortId, EnergyPortMode>` хранит пользовательские режимы при CONFIGURABLE; режим отказа — `EnergyPortMode.DISABLED`. Снимок, адресный callback после записи, no-op и тихое восстановление определены [общим контрактом](../../core/resource-port-system.md#portconfiguration). Выбор defaultMode или DISABLED при повреждении NBT — обязанность владельца; [формат сохранения](../../core/persistence-and-networking.md). Политика не хранится конфигурацией.
 
-## EnergyPortConfiguration
+<a id="energyportpolicyfactory"></a>
 
-```java
-public EnergyPortConfiguration(
-    Map<EnergyPortId, EnergyPortMode> initialModes,
-    Consumer<EnergyPortId> onConfigurationChanged
-);
-public EnergyPortMode getMode(EnergyPortId portId);
-public @NonNull @Unmodifiable Map<EnergyPortId, EnergyPortMode> snapshot();
-public boolean changeMode(@NonNull EnergyPortId portId, @NonNull EnergyPortMode newMode,
-                          @NonNull EnergyPortPolicy policy);
-public void restoreModes(@NonNull Map<EnergyPortId, EnergyPortMode> restoredModes,
-                         @NonNull EnergyPortPolicy policy);
-```
+## Фабрика политик FE
 
-- Final-класс владеет mutable HashMap, созданной из Map.copyOf(initialModes), и обязательным Consumer<EnergyPortId>. Null карты, ключа, значения или callback — NPE. Пустая карта допустима; конструктор не проверяет правила и не уведомляет.
-- getMode читает сохранённое значение или DISABLED для отсутствующего ID. snapshot() — отдельная неизменяемая копия.
-- changeMode валидирует аргументы, сначала спрашивает policy.canChangeMode. При запрете или равенстве с текущим режимом возвращает false без записи и callback. Иначе записывает новый режим, синхронно вызывает callback с ID ровно один раз, возвращает true. При исключении callback уже записанный режим не откатывается, повторного вызова нет. Проверка физической доступности не входит в этот метод.
-- restoreModes валидирует всю карту через Map.copyOf до мутации; null элементы не приводят к частичной записи. Для каждого допустимого по policy.canChangeMode значения обновляет запись; запрещённые пропускает. Не удаляет остальные записи, не вызывает callback, даже если значения изменились. Нет гарантии атомарности при исключении самой policy посреди обхода.
-- Компонент не хранит policy как поле, не владеет NBT, topology, world, capability или dirty-маркировкой. Допускает неполную карту; фабрика создаёт полную defaultModes. Выбор defaultMode или DISABLED при повреждении NBT — обязанность владельца, не restoreModes. Точные правила — [persistence-and-networking.md](../../core/persistence-and-networking.md).
-
-## EnergyPortPolicyFactory
-
-```java
-public record Result(
-    @NonNull EnergyPortPolicy policy,
-    @Nullable EnergyPortConfiguration configuration
-) {}
-public static @NonNull Result create(
-    @NonNull PortRules<EnergyPortId, EnergyPortMode> rules,
-    @NonNull Predicate<EnergyPortId> availability,
-    @NonNull Consumer<EnergyPortId> onConfigurationChanged
-);
-```
-
-Public final utility-класс с приватным конструктором, без состояния, кэширования и отдельного интерфейса. Result вложен в фабрику: требует ненулевую policy, допускает null configuration. Согласованность пары гарантирует create, не прямое создание Result.
-
-- Все три аргумента обязательны, в том числе callback для FIXED.
-- FIXED: new FixedEnergyPortPolicy(rules.defaultModes(), availability), configuration=null.
-- CONFIGURABLE: new EnergyPortConfiguration(rules.defaultModes(), callback), new ConfigurableEnergyPortPolicy(rules.allowedModes(), configuration::getMode, availability). Возвращается именно та конфигурация, которую читает policy.
-- Каждый вызов создаёт независимые компоненты; пустые правила обоих типов допустимы. Не запрещает INPUT и не добавляет ограничений конкретной машины.
-- При создании нет вызова availability/callback, обращения к миру, изменения режима, NBT restore или refreshAvailablePorts. Фабрика не собирает FE-контроллеры. Владелец отвечает за доступность и последствия смены режима. Контракты Fluid и топливных callbacks этим не изменяются.
+`PortPolicyFactory.create(rules, EnergyPortMode.DISABLED, availability, onConfigurationChanged)` возвращает `PortPolicyFactory.Result<EnergyPortId, EnergyPortMode>`. Для FIXED изменяемая конфигурация отсутствует; CONFIGURABLE получает связанный набор из политики и конфигурации, инициализированной из defaultModes. [Общий контракт фабрики](../../core/resource-port-system.md#portpolicyfactory). Фабрика не собирает FE-контроллеры, не выполняет refreshAvailablePorts или NBT-восстановление. Владелец определяет доступность и последствия смены режима.
 
 ## GeneratorEnergySpec и GeneratorConfiguration
 
@@ -250,7 +191,7 @@ LEFT/RIGHT соответствуют принятой ориентации ма
 public final class EnergyPortHandler implements EnergyHandler {
     public EnergyPortHandler(
         EnergyPortId portId,
-        EnergyPortPolicy policy,
+        PortPolicy<EnergyPortId, EnergyPortMode> policy,
         EnergyPortOperations operations
     );
     public long getAmountAsLong();
@@ -316,8 +257,8 @@ private final MachineRuntimeContext context;
 private final EnergyComponent energy;
 private final PortRules<EnergyPortId, EnergyPortMode> portRules;
 private final EnergyPortTopology portTopology;
-private final EnergyPortPolicy portPolicy;
-private final @Nullable EnergyPortConfiguration portConfiguration;
+private final PortPolicy<EnergyPortId, EnergyPortMode> portPolicy;
+private final @Nullable PortConfiguration<EnergyPortId, EnergyPortMode> portConfiguration;
 private @Nullable Map<EnergyPortId, EnergyPortHandler> portHandlers;
 private final Map<EnergyPortId, EnergyEndpointBinding> endpointBindings;
 private Map<EnergyPortId, WorldPortPoint> exposedPorts;
@@ -330,7 +271,7 @@ private boolean runtimePrepared = false;
 public @NonNull EnergyComponent getEnergyComponent();
 public @NonNull PortRules<EnergyPortId, EnergyPortMode> getPortRules();
 public @NonNull EnergyPortTopology getPortTopology();
-public @NonNull EnergyPortPolicy getPortPolicy();
+public @NonNull PortPolicy<EnergyPortId, EnergyPortMode> getPortPolicy();
 public boolean isRuntimeReady();
 public void bindPortOperations(@NonNull EnergyPortOperations operations);
 public void validateRuntimeDependencies();

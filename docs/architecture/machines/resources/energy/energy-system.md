@@ -41,7 +41,7 @@
 public EnergyInputController(
     @NonNull EnergyComponent energy,
     @NonNull List<EnergyPortId> ports,
-    @NonNull EnergyPortPolicy policy,
+    @NonNull PortPolicy<EnergyPortId, EnergyPortMode> policy,
     @NonNull EnergyTransferBudget inputBudget,
     @NonNull LongSupplier currentTickSupplier
 );

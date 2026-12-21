@@ -1,7 +1,7 @@
 # Матрица проектных и регрессионных тестов
 
 **Актуализировано:** 2026-12-21.  
-**Сверка:** `e17276933493f48ed8660134ebf8cbec84e22b5b` — исходная регрессия (265/265) и состав unit-покрытия Fluid; [55a8bda](https://github.com/Igor098/astral-space/commit/55a8bdae92355b14a05c7cf8be1374d0dba87abc) — реализация общих декларативных правил после удаления прежних типов; локальная регрессия подтверждена, точное число тестов последнего прогона не зафиксировано. Прежние источники результатов сохранены.  
+**Сверка:** `e17276933493f48ed8660134ebf8cbec84e22b5b` — исходная регрессия (265/265) и состав unit-покрытия Fluid; [a27625a](https://github.com/Igor098/astral-space/commit/a27625ad5eb4d039354f3c4b573eb780a3bcd928) — реализация общих политик и конфигураций после удаления прежних типов; локальная полная регрессия подтверждена, точное число тестов последнего прогона не зафиксировано. Прежние источники результатов сохранены.  
 **Область:** требования и фактическое покрытие Machine Runtime, FE, Item, Fluid, общей инфраструктуры ресурсных портов, общей генераторной базы и существующих машин; реализованные и целевые интеграции конкретных владельцев.
 
 Матрица сохраняет стабильные ID архитектурных сценариев. ID требований (например GEN-01) не является ID исполнения (например G33). Состояние требований определяет раздел покрытия, а не дата их первичного согласования.
@@ -392,7 +392,7 @@ FRP-01–02 — сборка и декларативные инварианты;
 | PORT-02 | INPUT + OUTPUT одного типа на грани запрещено для всех четырёх ресурсов | 001, 002, 018 |
 | PORT-03 | SERVICE взаимоисключает INPUT и OUTPUT того же ресурса и грани | 020 |
 | PORT-04 | Закэшированная внешняя capability учитывает смену режима | 002, 003 |
-| PORT-05 | `GeneratorEnergySpec` содержит строго положительные `energyCapacity` (`long`), `maxOutputPerTick` (`int`) и `generationPerTick` (`int`); в той же спецификации проверяется `generationPerTick <= energyCapacity`, без ограничения соотношения генерации и исходящего лимита; `GeneratorConfiguration` сохраняет три компонента; признак FIXED/CONFIGURABLE хранится в `PortRules<EnergyPortId, EnergyPortMode>` на уровне машины; `FIXED`/`CONFIGURABLE` проверяет `allowedModes` и `defaultMode`; только CONFIGURABLE создаёт изменяемую `EnergyPortConfiguration` и сохраняет пользовательские режимы; `EnergyPortPolicyFactory` проверяет обязательные аргументы, собирает правильную пару FIXED/CONFIGURABLE (включая пустые правила и INPUT для потребителей и накопителей), сохраняет живую связь политики с возвращаемой конфигурацией и предикатом, не вызывает предикат/callback при создании и не разделяет изменяемое состояние между вызовами | [024](decisions/AS-MACHINE-024.md) |
+| PORT-05 | `GeneratorEnergySpec` содержит строго положительные `energyCapacity` (`long`), `maxOutputPerTick` (`int`) и `generationPerTick` (`int`); в той же спецификации проверяется `generationPerTick <= energyCapacity`, без ограничения соотношения генерации и исходящего лимита; `GeneratorConfiguration` сохраняет три компонента; признак FIXED/CONFIGURABLE хранится в `PortRules<EnergyPortId, EnergyPortMode>` на уровне машины; `FIXED`/`CONFIGURABLE` проверяет `allowedModes` и `defaultMode`; только CONFIGURABLE создаёт изменяемую `PortConfiguration<EnergyPortId, EnergyPortMode>` и сохраняет пользовательские режимы; `PortPolicyFactory` проверяет обязательные аргументы, собирает правильную пару FIXED/CONFIGURABLE (включая пустые правила и INPUT для потребителей и накопителей), сохраняет живую связь политики с возвращаемой конфигурацией и предикатом, не вызывает предикат/callback при создании и не разделяет изменяемое состояние между вызовами | [024](decisions/AS-MACHINE-024.md) |
 | PORT-06 | NORTH/EAST/SOUTH/WEST вращают local offset и face согласованно; `MachineSide.LEFT` при NORTH — EAST; одноблочная опорная позиция — его BlockEntity; после фактического поворота обновляются физические точки и доступность, при необходимости инвалидируются затронутые позиции; режимы и ID сохраняются, обратный поиск возвращает правильный логический ID и кэшированный handler | [024](decisions/AS-MACHINE-024.md) |
 | PORT-07 | CONFIGURABLE: `Consumer<EnergyPortId>` получает изменённый ID ровно один раз после записи; новый режим уже виден политике; последовательные изменения разных портов сохраняют порядок ID. При запрещённом, неизвестном или неизменном режиме, чтении, создании и тихом восстановлении нет callback; FIXED пользователь не изменяет. В базовом генераторе при отказе нет пересчёта, `setChanged`, инвалидации или hook; адресная реакция не требует снимка режимов. | [024](decisions/AS-MACHINE-024.md), [023](decisions/AS-MACHINE-023.md) |
 
@@ -1070,7 +1070,7 @@ GEN-STRUCT-01–06 проверены в части тестового насл�
 
 | ID | Проверка | ADR / источник |
 |---|---|---|
-| CONFIG-01 | ItemPortConfiguration возвращает заданные начальные режимы известных ID. | 030 |
+| CONFIG-01 | `PortConfiguration<ItemPortId, ItemPortMode>` возвращает заданные начальные режимы известных ID. | 030 |
 | CONFIG-02 | Пустая начальная карта допустима. | 030 |
 | CONFIG-03 | getMode для отсутствующего в карте ID возвращает DISABLED. | 030 |
 | CONFIG-04 | Чтение отсутствующего ID не добавляет запись в конфигурацию. | 030 |
@@ -1152,8 +1152,8 @@ GEN-STRUCT-01–06 проверены в части тестового насл�
 | CPOL-04 | Null элемент вложенного множества режимов отклоняется с NullPointerException. | 030 |
 | CPOL-05 | Пустое множество разрешённых режимов отклоняется с IllegalArgumentException. | 030 |
 | CPOL-06 | Пустая карта allowedModes допустима. | 030 |
-| CPOL-07 | Множество из одного разрешённого режима допустимо для низкоуровневой ConfigurableItemPortPolicy. | 030 |
-| CPOL-08 | Набор разрешённых режимов без DISABLED допустим для низкоуровневой ConfigurableItemPortPolicy. | 030 |
+| CPOL-07 | Множество из одного разрешённого режима допустимо для низкоуровневой `ConfigurablePortPolicy<ItemPortId, ItemPortMode>`. | 030 |
+| CPOL-08 | Набор разрешённых режимов без DISABLED допустим для низкоуровневой `ConfigurablePortPolicy<ItemPortId, ItemPortMode>`. | 030 |
 | CPOL-09 | Изменение исходной карты или её вложенных множеств после создания политики не меняет разрешённые режимы. | 030 |
 | CPOL-10 | Конструктор не вызывает modeProvider или предикат доступности. | 030 |
 | CPOL-11 | getMode возвращает каждое из четырёх значений ItemPortMode, если provider возвращает этот разрешённый режим. | 030 |
@@ -1186,10 +1186,10 @@ GEN-STRUCT-01–06 проверены в части тестового насл�
 | FACTORY-02 | Null availability отклоняется с NullPointerException. | 030 |
 | FACTORY-03 | Null callback отклоняется с NullPointerException для FIXED и CONFIGURABLE. | 030 |
 | FACTORY-04 | Создание Result с null policy отклоняется с NullPointerException. | 030 |
-| FACTORY-05 | Фабрика для FIXED rules возвращает FixedItemPortPolicy. | 030 |
+| FACTORY-05 | Фабрика для FIXED rules возвращает `FixedPortPolicy<ItemPortId, ItemPortMode>`. | 030 |
 | FACTORY-06 | Result для FIXED содержит configuration == null. | 030 |
-| FACTORY-07 | Фабрика для CONFIGURABLE rules возвращает ConfigurableItemPortPolicy. | 030 |
-| FACTORY-08 | Result для CONFIGURABLE содержит созданную ItemPortConfiguration. | 030 |
+| FACTORY-07 | Фабрика для CONFIGURABLE rules возвращает `ConfigurablePortPolicy<ItemPortId, ItemPortMode>`. | 030 |
+| FACTORY-08 | Result для CONFIGURABLE содержит созданную `PortConfiguration<ItemPortId, ItemPortMode>`. | 030 |
 | FACTORY-09 | FIXED policy использует defaultModes переданных правил. | 030 |
 | FACTORY-10 | CONFIGURABLE configuration и связанная policy используют defaultModes переданных правил. | 030 |
 | FACTORY-11 | CONFIGURABLE policy учитывает собственный набор allowedModes каждого порта. | 030 |
@@ -1678,8 +1678,8 @@ GEN-STRUCT-01–06 проверены в части тестового насл�
 | ID | Проверка | ADR / источник |
 |---|---|---|
 | FFACTORY-01 | Null rules, availability, callback или policy результата отклоняется с NullPointerException, включая FIXED. | [Fluid](resources/fluid-system.md#правила-и-фабрика-политик) |
-| FFACTORY-02 | FIXED создаёт FixedFluidPortPolicy с заданными defaults и null configuration. | [Fluid](resources/fluid-system.md#правила-и-фабрика-политик) |
-| FFACTORY-03 | CONFIGURABLE создаёт FluidPortConfiguration с defaults и живую ConfigurableFluidPortPolicy, наблюдающую её изменения. | [Fluid](resources/fluid-system.md#правила-и-фабрика-политик) |
+| FFACTORY-02 | FIXED создаёт `FixedPortPolicy<FluidPortId, FluidPortMode>` с заданными defaults и null configuration. | [Fluid](resources/fluid-system.md#правила-и-фабрика-политик) |
+| FFACTORY-03 | CONFIGURABLE создаёт `PortConfiguration<FluidPortId, FluidPortMode>` с defaults и живую `ConfigurablePortPolicy<FluidPortId, FluidPortMode>`, наблюдающую её изменения. | [Fluid](resources/fluid-system.md#правила-и-фабрика-политик) |
 | FFACTORY-04 | Фабрика поддерживает пустые правила обоих типов и CONFIGURABLE без DISABLED. | [Fluid](resources/fluid-system.md#правила-и-фабрика-политик) |
 | FFACTORY-05 | Сборка не вызывает availability или callback. | [Fluid](resources/fluid-system.md#правила-и-фабрика-политик) |
 | FFACTORY-06 | Правила и разрешённые режимы каждого порта используются без изменения исходных определений. | [Fluid](resources/fluid-system.md#правила-и-фабрика-политик) |
@@ -1886,11 +1886,11 @@ GEN-STRUCT-01–06 проверены в части тестового насл�
 | RPID-02 | Общий валидатор отклоняет null, пустые/пробельные строки и краевые Unicode-пробелы; конструкторы всех специализированных ID сохраняют корректную строку без нормализации. | [Общие порты](core/resource-port-system.md#portid-и-portmode) |
 | RPID-03 | После реализации общего PortId равенство/hashCode records сохраняют различие типов при одинаковом value; общие компоненты используют типизированный ID, не строку как ключ. | [Общие порты](core/resource-port-system.md#portid-и-portmode) |
 
-**Фактическое покрытие:** `PortIdValidatorTest` (5 методов) и `PortIdContractTest` (2 метода) проверяют общий валидатор, сохранение исходной строки, равенство специализированных ID и корректные пары PortId/M. `PortRuleTypeSafetyTest` (5 методов) проверяет компиляцию корректных пар Energy/Item/Fluid для обоих records и отклонение несовместимых явных и выведенных типов, включая чужое правило в типизированном списке. RPID-01 и RPID-02 покрыты; RPID-03 проверен для специализированных ID, общие правила используют типизированные ключи; покрытие остальных общих компонентов уточняется при реализации. Ресурсные тесты `EnergyPortRuleTest`, `EnergyPortRulesTest`, `ItemPortRuleTest`, `ItemPortRulesTest`, `FluidPortRuleTest` и `FluidPortRulesTest` сохранены и проверяют общие records с соответствующими ресурсными типами. На [4907b44](https://github.com/Igor098/astral-space/commit/4907b4492cfceb91e39691c5eb7edea8e3136f35) адаптированы 24 файла unit-тестов и fixtures и 5 файлов GameTests, добавлен тест типизации; на [55a8bda](https://github.com/Igor098/astral-space/commit/55a8bdae92355b14a05c7cf8be1374d0dba87abc) удалены прежние шесть классов. Локальная полная регрессия (`./gradlew clean build javadoc runGameTestServer`) после удаления подтверждена успешной 2026-12-19; точные числа исполненных тестов и отдельный лог последнего прогона не зафиксированы, независимый повторный запуск не проводился. Исходная контрольная точка остаётся 265/265 GameTests.
+**Фактическое покрытие:** `PortIdValidatorTest` (5 методов) и `PortIdContractTest` (2 метода) проверяют общий валидатор, сохранение исходной строки, равенство специализированных ID и корректные пары PortId/M. `PortRuleTypeSafetyTest` (5 методов) проверяет компиляцию корректных пар Energy/Item/Fluid для обоих records и отклонение несовместимых явных и выведенных типов, включая чужое правило в типизированном списке. RPID-01 и RPID-02 покрыты; RPID-03 проверен для специализированных ID; общие правила, политики и конфигурации используют типизированные ключи, независимость контуров при одинаковой строке ID проверена в RPFACTORY-02. Покрытие остальных общих компонентов уточняется при реализации. Ресурсные тесты `EnergyPortRuleTest`, `EnergyPortRulesTest`, `ItemPortRuleTest`, `ItemPortRulesTest`, `FluidPortRuleTest` и `FluidPortRulesTest` сохранены и проверяют общие records с соответствующими ресурсными типами. На [4907b44](https://github.com/Igor098/astral-space/commit/4907b4492cfceb91e39691c5eb7edea8e3136f35) адаптированы 24 файла unit-тестов и fixtures и 5 файлов GameTests, добавлен тест типизации; на [55a8bda](https://github.com/Igor098/astral-space/commit/55a8bdae92355b14a05c7cf8be1374d0dba87abc) удалены прежние шесть классов. Локальная полная регрессия (`./gradlew clean build javadoc runGameTestServer`) после удаления подтверждена успешной 2026-12-19; точные числа исполненных тестов и отдельный лог последнего прогона не зафиксированы, независимый повторный запуск не проводился. Исходная контрольная точка остаётся 265/265 GameTests.
 
 ### RPDISABLED (3)
 
-**FixedPortPolicyTest, ConfigurablePortPolicyTest и PortConfigurationTest.**
+**PortPolicyContractTest (5 методов по требованиям RPDISABLED).**
 
 | ID | Проверка | ADR / источник |
 |---|---|---|
@@ -1898,14 +1898,20 @@ GEN-STRUCT-01–06 проверены в части тестового насл�
 | RPDISABLED-02 | Внешний тестовый enum с нейтральной константой произвольного имени допускается; неизвестный ID и отсутствующий/запрещённый режим возвращают именно переданную константу даже при пустой карте и без её наличия в allowedModes. | [Общие порты](core/resource-port-system.md#fixedportpolicy-и-configurableportpolicy) |
 | RPDISABLED-03 | getDisabledMode возвращает переданный экземпляр M; его чтение не изменяет настройки и не вызывает callback, getDeclaringClass сохраняет тип enum. | [Общие порты](core/resource-port-system.md#portconfiguration) |
 
+**Фактическое покрытие:** RPDISABLED-01 проверен для всех трёх прямых конструкторов и обоих типов фабрики с null и режимами, разрешающими вставку, извлечение или оба направления. RPDISABLED-02 проверен с двумя нейтральными константами тестового enum, включая пустые карты, неизвестные ID, null и запрещённый режим поставщика. RPDISABLED-03 проверяет идентичность переданного enum, getDeclaringClass, неизменность snapshot и отсутствие callback.
+
 ### RPFACTORY (2)
 
-**PortPolicyFactoryTest.**
+**PortPolicyContractTest (3 метода по требованиям RPFACTORY).**
 
 | ID | Проверка | ADR / источник |
 |---|---|---|
 | RPFACTORY-01 | Фабрика передаёт typed disabledMode созданным компонентам, включая пустые FIXED/CONFIGURABLE rules и декларацию CONFIGURABLE без отключённого режима в разрешённом наборе. | [Общие порты](core/resource-port-system.md#portpolicyfactory) |
 | RPFACTORY-02 | Разные вызовы общего API, в том числе для разных типизированных контуров на одинаковых строковых ID, создают независимые политики и конфигурации; изменение или восстановление одного экземпляра не затрагивает другой. | [Общие порты](core/resource-port-system.md#portpolicyfactory) |
+
+**Фактическое покрытие:** RPFACTORY-01 проверяет передачу явно заданной константы в FIXED/CONFIGURABLE с пустыми правилами и CONFIGURABLE без режима отказа в allowedModes, а также живую связь политики с конфигурацией. RPFACTORY-02 проверяет независимость двух FE-экземпляров, Item и Fluid при одинаковой строке ID, изменение и тихое восстановление одного экземпляра без изменения режима и уведомлений других.
+
+На [a27625a](https://github.com/Igor098/astral-space/commit/a27625ad5eb4d039354f3c4b573eb780a3bcd928) реализованы пять общих компонентов; 30 файлов прежних unit-тестов адаптированы к общим классам, все 700 тестовых методов этих файлов сохранены, добавлено 8 методов PortPolicyContractTest. GameTests не изменены. Локальная полная регрессия (`./gradlew clean build javadoc runGameTestServer`) после удаления 15 прежних классов подтверждена успешной 2026-12-21; точное число исполненных тестов и отдельный лог не зафиксированы, независимый повторный запуск не проводился. Контрольная точка исходной поставки — 265/265 обязательных GameTests.
 
 ### RPTOP (1)
 
@@ -1969,7 +1975,7 @@ GEN-STRUCT-01–06 проверены в части тестового насл�
 | RPNBT-02 | load выводит тип перечисления из явного disabledMode, включая тестовый enum с нейтральной константой иного имени, и не читает тип из первой записи. Пустая CONFIGURABLE-конфигурация сохраняет пустую секцию и тихо восстанавливается; FIXED не вызывает helper режимов. | [Общие порты](core/resource-port-system.md#portconfigurationserializer) |
 | RPNBT-03 | Общий load начинает с defaults при каждом чтении, строго различает отсутствующий/повреждённый ключ или секцию, неподдерживаемый режим заменяет переданным fallback, игнорирует неизвестный ID и вызывает restoreModes один раз без callback. Допустимость при restoreModes сохраняется; прежние форматы не переключаются автоматически. | [Общие порты](core/resource-port-system.md#portconfigurationserializer) |
 
-**Итого дополнительные требования общей инфраструктуры:** 28 уникальных ID в 9 группах; все прежние 967 ID сохранены, всего 995 требований. Покрытие базовых контрактов приведено в RPID; прочие требования остаются целевыми.
+**Итого дополнительные требования общей инфраструктуры:** 28 уникальных ID в 9 группах; все прежние 967 ID сохранены, всего 995 требований. Покрытие базовых контрактов приведено в RPID, политик и конфигураций — в RPDISABLED и RPFACTORY; RPTOP и последующие группы остаются целевыми.
 
 ## Рекомендуемые уровни
 

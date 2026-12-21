@@ -7,7 +7,7 @@
 
 ## Назначение и границы
 
-Каноническая техническая спецификация [предметной подсистемы](item-system.md#целевая-архитектура-предметной-подсистемы). Сигнатуры описывают действующий API; базовые контракты и декларативные правила [общих портов](../../core/resource-port-system.md) уже используются, остальные общие компоненты остаются целевыми; предметная семантика сохраняется. Порядок жизненного цикла — [machine-lifecycle.md](../../core/machine-lifecycle.md), хранилище — [item-storage-system.md](item-storage-system.md).
+Каноническая техническая спецификация [предметной подсистемы](item-system.md#целевая-архитектура-предметной-подсистемы). Сигнатуры описывают действующий API; базовые контракты, декларативные правила, политики, конфигурация и фабрика [общих портов](../../core/resource-port-system.md) используются непосредственно, остальные общие компоненты остаются целевыми; предметная семантика сохраняется. Порядок жизненного цикла — [machine-lifecycle.md](../../core/machine-lifecycle.md), хранилище — [item-storage-system.md](item-storage-system.md).
 
 <a id="a41-itemportid-и-itemportmode"></a>
 
@@ -46,124 +46,35 @@ DISABLED у каждого CONFIGURABLE-порта обязателен при �
 
 <a id="a43-itemportpolicy"></a>
 
-## ItemPortPolicy
+<a id="itemportpolicy"></a>
 
-```java
-public interface ItemPortPolicy {
-    ItemPortMode getMode(@NonNull ItemPortId portId);
-    boolean isAvailable(@NonNull ItemPortId portId);
-    boolean canChangeMode(@NonNull ItemPortId portId, @NonNull ItemPortMode newMode);
-    default boolean allowsInsert(@NonNull ItemPortId portId);
-    default boolean allowsExtract(@NonNull ItemPortId portId);
-}
-```
+## Политика Item-портов
 
-- getMode не зависит от доступности; неизвестный ID → DISABLED; isAvailable/canChangeMode → false. Null всех обязательных аргументов NPE.
-- isAvailable независимо от режима (DISABLED может быть физически доступен). canChangeMode независимо от доступности: FIXED всегда false, CONFIGURABLE membership, включая текущий режим.
-- Default-методы после проверки ID используют `isAvailable && getMode().allowsInsert/allowsExtract` с коротким замыканием. Политика не мутирует настройки, не передаёт ресурсы, не выбирает маршрут, не владеет миром/runtime/инвалидацией. Проверять динамически при каждой операции, не кешировать разрешения.
-- Нет hasPort/allowsService; политика принадлежит отдельному ресурсному контуру и не объединяет его состояние с другими контурами. Предикат доступности использует подготовленность Item-runtime, не исключительно OPEN; внешний endpoint проверяет полный допуск по [общему lifecycle](../../core/machine-lifecycle.md). Предикат определён в [сборке владельца](#сборка-владельца-и-item-runtime).
+Применяется `PortPolicy<ItemPortId, ItemPortMode>`. [Общий контракт](../../core/resource-port-system.md#portpolicy) разделяет эффективный режим, доступность и разрешённость изменения. Item передаёт `ItemPortMode.DISABLED` как режим отказа. SERVICE разрешает извлечение и отличается от OUTPUT выбором маршрута в логическом обработчике, а не дополнительным методом политики. Предикат доступности использует подготовленность Item-runtime, не исключительно OPEN; внешний endpoint проверяет полный допуск по [общему lifecycle](../../core/machine-lifecycle.md). Предикат определён в [сборке владельца](#сборка-владельца-и-item-runtime).
 
 <a id="a44-itemportconfiguration"></a>
 
-## ItemPortConfiguration
+<a id="itemportconfiguration"></a>
 
-```java
-public final class ItemPortConfiguration {
-    private final Map<ItemPortId, ItemPortMode> currentModes;
-    private final Consumer<ItemPortId> onConfigurationChanged;
+## Конфигурация Item-портов
 
-    public ItemPortConfiguration(
-        @NonNull Map<ItemPortId, ItemPortMode> initialModes,
-        @NonNull Consumer<ItemPortId> onConfigurationChanged
-    );
-    public @NonNull ItemPortMode getMode(@NonNull ItemPortId portId);
-    @Contract(pure = true)
-    public @NonNull @Unmodifiable Map<ItemPortId, ItemPortMode> snapshot();
-    public boolean changeMode(@NonNull ItemPortId portId,
-        @NonNull ItemPortMode newMode, @NonNull ItemPortPolicy policy);
-    public void restoreModes(@NonNull Map<ItemPortId, ItemPortMode> restoredModes,
-        @NonNull ItemPortPolicy policy);
-}
-```
-
-Конструктор: HashMap из защитной Map.copyOf; пустая карта допустима; null карты, ключа, значения, callback → NPE. Нет внешних эффектов конструктора/чтения. getMode отсутствующего ID → DISABLED без добавления. snapshot независимая неизменяемая копия, не live view. Политика передаётся при изменении, не в конструкторе (избегаем цикла зависимостей).
-
-changeMode:
-
-1. Проверить аргументы.
-2. Проверить policy.canChangeMode.
-3. Сравнить с текущим. Запрещённый/повторный → false без побочных эффектов.
-4. Записать новый режим.
-5. Синхронно вызвать адресный callback ровно один раз после записи, затем true.
-
-При исключении callback проброс, режим остаётся записан, автоматический откат/повтор отсутствуют. Обработка несогласованности инфраструктуры — владелец; реакции определены в [контракте событий](#обычные-события-и-ошибки-callbacks). Недоступность не запрещает допустимое изменение на уровне конфигурации (владелец проверяет runtime). Известный политике, но отсутствующий в карте ID можно добавить; установка ему DISABLED — no-op. Неизвестный политике ID отклоняется.
-
-restoreModes:
-
-- Предварительная Map.copyOf всей карты (null отклоняется до изменений).
-- Применить допустимые записи, игнорировать неизвестные/запрещённые, сохранить остальные (частичное обновление, пустая карта no-op); может явно добавить DISABLED.
-- Без callback, NBT, dirty, мира, lifecycle; исключение политики пробрасывается, общая атомарность всех записей при таком исключении не обещается.
-- Владелец NBT каждый раз формирует полную карту с defaults, повреждённые/запрещённые заменяет DISABLED; [формат сохранения](../../core/persistence-and-networking.md#сохранение-предметного-контура).
-- Не добавлять setMode/reset/clear/remove/serialize/deserialize и конкурентные коллекции; последовательный игровой поток, сетевой владелец обеспечивает контекст.
+`PortConfiguration<ItemPortId, ItemPortMode>` хранит изменяемые режимы при CONFIGURABLE; используется `ItemPortMode.DISABLED`. Снимок, адресный callback после записи, no-op и тихое восстановление — [общий контракт конфигурации](../../core/resource-port-system.md#portconfiguration). Обработка несогласованности инфраструктуры при исключении callback принадлежит владельцу; реакции определены в [контракте событий](#обычные-события-и-ошибки-callbacks). Владелец NBT каждый раз формирует полную карту с defaults, повреждённые/запрещённые значения заменяет DISABLED; [формат сохранения](../../core/persistence-and-networking.md#сохранение-предметного-контура). Последовательный игровой поток и сетевой владелец обеспечивают контекст изменения.
 
 <a id="a45-fixeditemportpolicy-и-configurableitemportpolicy"></a>
 
-## FixedItemPortPolicy и ConfigurableItemPortPolicy
+<a id="fixeditemportpolicy-и-configurableitemportpolicy"></a>
 
-```java
-public final class FixedItemPortPolicy implements ItemPortPolicy {
-    private final Map<ItemPortId, ItemPortMode> modes;
-    private final Predicate<ItemPortId> availability;
-    public FixedItemPortPolicy(@NonNull Map<ItemPortId, ItemPortMode> modes,
-        @NonNull Predicate<ItemPortId> availability);
-    // overrides getMode, isAvailable, canChangeMode
-}
+## Фиксированная и настраиваемая политики Item
 
-public final class ConfigurableItemPortPolicy implements ItemPortPolicy {
-    private final Map<ItemPortId, Set<ItemPortMode>> allowedModes;
-    private final Function<ItemPortId, ItemPortMode> modeProvider;
-    private final Predicate<ItemPortId> availability;
-    public ConfigurableItemPortPolicy(
-        @NonNull Map<ItemPortId, Set<ItemPortMode>> allowedModes,
-        @NonNull Function<ItemPortId, ItemPortMode> modeProvider,
-        @NonNull Predicate<ItemPortId> availability
-    );
-    // overrides getMode, isAvailable, canChangeMode
-}
-```
-
-Обе final, без общей абстрактной базы; наследуют default-методы. Защитные неизменяемые карты, для configurable глубокая копия sets. Пустая карта допустима; null аргументы/ключи/значения/элементы NPE; пустой allowedModes set IAE, singleton и набор без DISABLED допустимы у низкоуровневой политики. Конструкторы не вызывают зависимости.
-
-**Fixed:** getMode из modes или DISABLED, не вызывает availability; isAvailable сначала containsKey, затем predicate; canChangeMode после null-check всегда false. Все четыре одиночных режима допустимы.
-
-**Configurable:** getMode сначала ищет allowedModes; неизвестный → DISABLED без вызова provider. Иначе provider динамически; null/недопустимый → эффективный DISABLED даже если сам DISABLED не входит в набор (не меняет конфигурацию и не разрешает change). isAvailable только known + predicate, не provider. canChangeMode только membership, без provider/availability. Неизвестные порты не вызывают внешних зависимостей. Исключения provider/predicate пробрасываются, не заменяются DISABLED/false. Function ограничивает зависимость чтением; не передавать полную mutable configuration.
+Применяются `FixedPortPolicy<ItemPortId, ItemPortMode>` и `ConfigurablePortPolicy<ItemPortId, ItemPortMode>`. [Общий контракт](../../core/resource-port-system.md#fixedportpolicy-и-configurableportpolicy) определяет защитное копирование, режим отказа, живые проверки и ограничения конструкторов. Все четыре одиночных режима допустимы у FIXED; у низкоуровневой CONFIGURABLE-политики допустимы singleton и набор без DISABLED. Function ограничивает зависимость поставщиком чтения; не передавать полную mutable configuration.
 
 <a id="a46-itemportpolicyfactory"></a>
 
-## ItemPortPolicyFactory
+<a id="itemportpolicyfactory"></a>
 
-```java
-public final class ItemPortPolicyFactory {
-    private ItemPortPolicyFactory();
+## Фабрика политик Item
 
-    public record Result(
-        @NonNull ItemPortPolicy policy,
-        @Nullable ItemPortConfiguration configuration
-    ) {}
-
-    public static @NonNull Result create(
-        @NonNull PortRules<ItemPortId, ItemPortMode> rules,
-        @NonNull Predicate<ItemPortId> availability,
-        @NonNull Consumer<ItemPortId> onConfigurationChanged
-    );
-}
-```
-
-- Все аргументы обязательны, включая callback для FIXED (можно no-op). Result проверяет non-null policy, не instanceof/соответствие вручную собранной пары.
-- FIXED: FixedItemPortPolicy(defaultModes, availability), configuration=null.
-- CONFIGURABLE: новая ItemPortConfiguration(defaultModes, callback), ConfigurableItemPortPolicy(allowedModes, configuration::getMode, availability), вернуть именно связанную пару.
-- Пустые правила поддерживаются обоих типов (для configurable — пустая конфигурация). Каждый вызов создаёт независимые экземпляры; shared immutable rules допустимы, кеш результата нет.
-- Не вызывать callback/availability при создании. Не проверять DISABLED (ответственность владельца), не создавать storage/handlers/топологию, не регистрировать участников, не открывать runtime, не читать NBT.
+`PortPolicyFactory.create(rules, ItemPortMode.DISABLED, availability, onConfigurationChanged)` возвращает `PortPolicyFactory.Result<ItemPortId, ItemPortMode>`. Для FIXED конфигурация отсутствует; для CONFIGURABLE создаётся конфигурация с defaultModes и политика, наблюдающая её изменения. [Общий контракт фабрики](../../core/resource-port-system.md#portpolicyfactory). Фабрика не создаёт storage, handlers, топологию, не регистрирует участников, не открывает runtime и не читает NBT. Наличие DISABLED в allowedModes у CONFIGURABLE проверяется владельцем.
 
 ## ItemPortRoute
 
@@ -252,7 +163,7 @@ SERVICE требует явного указания слота в serviceSlots;
 
 Null обязательного аргумента, ключа/значения маршрутов или элемента определений → NullPointerException; нарушения семантических требований → IllegalArgumentException. Валидация не исправляет конфигурацию, не удаляет повторы и не переставляет ID, не изменяет входные структуры. При нескольких одновременно некорректных данных порядок обнаружения ошибок не является отдельным контрактом.
 
-**Границы.** Проверка маршрутизации статическая; она не вызывает предикаты слотов, провайдеры режима, проверки доступности или callback, не открывает транзакции, не знает о мире, runtime и фактических ресурсах. ItemPortPolicy отвечает за текущий режим и доступность, ItemPortHandler — за живые проверки, внешние индексы и передачу в переданном контексте. Владелец передаёт согласованные определения слотов и правила при сборке.
+**Границы.** Проверка маршрутизации статическая; она не вызывает предикаты слотов, провайдеры режима, проверки доступности или callback, не открывает транзакции, не знает о мире, runtime и фактических ресурсах. `PortPolicy<ItemPortId, ItemPortMode>` отвечает за текущий режим и доступность, ItemPortHandler — за живые проверки, внешние индексы и передачу в переданном контексте. Владелец передаёт согласованные определения слотов и правила при сборке.
 
 Маршруты определяются множеством разрешённых режимов, а не текущим или начальным режимом. Например, для порта с allowedModes INPUT/SERVICE/DISABLED и defaultMode DISABLED необходимы непустые inputSlots и serviceSlots, а outputSlots остаётся пустым.
 
@@ -263,7 +174,7 @@ Null обязательного аргумента, ключа/значения 
 ```java
 public final class ItemPortHandler implements ResourceHandler<ItemResource> {
     private final ItemPortId portId;
-    private final ItemPortPolicy policy;
+    private final PortPolicy<ItemPortId, ItemPortMode> policy;
     private final MachineItemStorage storage;
     private final ItemPortRoute route;
     private final List<ItemSlotId> slotIds;
@@ -271,7 +182,7 @@ public final class ItemPortHandler implements ResourceHandler<ItemResource> {
 
     public ItemPortHandler(
         @NonNull ItemPortId portId,
-        @NonNull ItemPortPolicy policy,
+        @NonNull PortPolicy<ItemPortId, ItemPortMode> policy,
         @NonNull ItemPortRouting routing,
         @NonNull MachineItemStorage storage
     );
@@ -438,8 +349,8 @@ private final MachineItemStorage storage;
 private final PortRules<ItemPortId, ItemPortMode> portRules;
 private final ItemPortTopology portTopology;
 private final ItemPortRouting portRouting;
-private final ItemPortPolicy portPolicy;
-private final @Nullable ItemPortConfiguration portConfiguration;
+private final PortPolicy<ItemPortId, ItemPortMode> portPolicy;
+private final @Nullable PortConfiguration<ItemPortId, ItemPortMode> portConfiguration;
 private final Map<ItemPortId, ItemPortHandler> portHandlers;
 private final Map<ItemPortId, ItemEndpointBinding> endpointBindings;
 private Map<ItemPortId, WorldPortPoint> exposedPorts;
@@ -510,7 +421,7 @@ private final class ItemEndpointBinding {
 }
 ```
 
-Чтение режима через policy не требует OPEN. Изменение требует ready и конфигурируемой политики; обязательные аргументы проверяются на null, фактическое изменение определяется контрактом ItemPortConfiguration. getHandlerForSide делегирует getHandlerAt(context.origin().get(), side). Проверить worldPos на null, ready, side, обратный поиск в топологии и живое предоставление. Штатный отказ — null. При успехе переиспользовать binding с равной мировой точкой либо создать новый с логическим delegate (отсутствие ожидаемого handler — ISE). Само создание binding не инвалидирует мир.
+Чтение режима через policy не требует OPEN. Изменение требует ready и конфигурируемой политики; обязательные аргументы проверяются на null, фактическое изменение определяется контрактом `PortConfiguration<ItemPortId, ItemPortMode>`. getHandlerForSide делегирует getHandlerAt(context.origin().get(), side). Проверить worldPos на null, ready, side, обратный поиск в топологии и живое предоставление. Штатный отказ — null. При успехе переиспользовать binding с равной мировой точкой либо создать новый с логическим delegate (отсутствие ожидаемого handler — ISE). Само создание binding не инвалидирует мир.
 
 BooleanSupplier физического обработчика замыкает конкретный binding; проверка `endpointBindings.get(binding.portId) == binding` обязательна наряду с остальными проверками [ItemEndpointHandler](#itemendpointhandler). Удаление/замена записи навсегда отзывает старую ссылку. Не смешивать идентичность binding с равенством WorldPortPoint.
 

@@ -1,6 +1,6 @@
 # Общая инфраструктура ресурсных портов
 
-**Статус:** PortId, PortMode, PortIdValidator, PortRule и PortRules реализованы и непосредственно используются Energy, Item и Fluid; остальные общие компоненты описывают согласованные целевые контракты.  
+**Статус:** PortId, PortMode, PortIdValidator, PortRule, PortRules, PortPolicy, FixedPortPolicy, ConfigurablePortPolicy, PortConfiguration и PortPolicyFactory реализованы и непосредственно используются Energy, Item и Fluid; остальные общие компоненты описывают согласованные целевые контракты.  
 **Область:** common.machine.port.  
 **Связанные решения:** [AS-MACHINE-029](../decisions/AS-MACHINE-029.md), [AS-MACHINE-030](../decisions/AS-MACHINE-030.md).  
 **Проверки:** [матрица тестирования](../test-matrix.md#общая-инфраструктура-ресурсных-портов).
@@ -79,6 +79,8 @@ public record PortRules<I extends PortId<M>, M extends Enum<M> & PortMode>(
 
 ## PortPolicy
 
+**Реализация:** Общий интерфейс используется тремя контурами без специализированных обёрток.
+
 ```java
 public interface PortPolicy<I extends PortId<M>, M extends Enum<M> & PortMode> {
     @NonNull M getMode(@NonNull I portId);
@@ -94,6 +96,8 @@ getMode возвращает эффективный режим независи�
 Default-методы проверяют ID, затем используют `isAvailable(portId) && getMode(portId).allowsInsert()` / allowsExtract() с коротким замыканием; при недоступности режим не читается. Политика не мутирует настройки, не выбирает маршрут, не передаёт ресурс, не инициирует инвалидацию. Разрешения не кешируются; предикат доступности и полный runtime-допуск определяет участник.
 
 ## FixedPortPolicy и ConfigurablePortPolicy
+
+**Реализация:** Обе общие политики используются непосредственно с типизированным режимом отказа каждого контура.
 
 ```java
 public final class FixedPortPolicy<I extends PortId<M>, M extends Enum<M> & PortMode>
@@ -112,12 +116,14 @@ public final class ConfigurablePortPolicy<I extends PortId<M>, M extends Enum<M>
 
 **Режим отказа.** disabledMode — явная константа собственного M, неизменная для экземпляра; текущие контуры передают свой DISABLED. Во всех конструкторах и фабрике null → NPE, разрешение хотя бы одного направления → IAE. Не искать константу по имени, не определять тип M по первому порту; допустимы пустые правила и карты. Fallback не обязан входить в allowedModes, его чтение не изменяет настройки.
 
-Обе политики защитно копируют карты, ConfigurablePortPolicy — также вложенные множества; null ключ/значение/элемент → NPE, пустое множество порта → IAE. Пустая карта допустима. Конструкторы не вызывают availability/modeProvider. isAvailable известного порта каждый раз вызывает availability, не читает режим; неизвестного — false без зависимости.
+Обе политики защитно копируют карты, ConfigurablePortPolicy — также вложенные множества; null ключ/значение/элемент → NPE, пустое множество порта → IAE. Пустая карта и одноэлементное множество разрешённых режимов допустимы. Конструкторы не вызывают availability/modeProvider. isAvailable известного порта каждый раз вызывает availability, не читает режим; неизвестного — false без зависимости.
 
 - FixedPortPolicy: getMode известного порта → фиксированный режим, неизвестного → disabledMode. canChangeMode всегда false, даже для текущего режима, без вызова доступности.
-- ConfigurablePortPolicy: getMode неизвестного ID → disabledMode без modeProvider; известного — текущее значение modeProvider, если оно не null и входит в allowedModes, иначе disabledMode. canChangeMode проверяет membership, неизвестный ID → false; не вызывает modeProvider/availability.
+- ConfigurablePortPolicy: getMode неизвестного ID → disabledMode без modeProvider; известного — текущее значение modeProvider, если оно не null и входит в allowedModes, иначе disabledMode. canChangeMode проверяет membership, неизвестный ID → false; не вызывает modeProvider/availability. Исключения переданных предиката и поставщика режима пробрасываются, не заменяются режимом отказа или false.
 
 ## PortConfiguration
+
+**Реализация:** Общая изменяемая конфигурация используется независимо в каждом ресурсном контуре.
 
 ```java
 public final class PortConfiguration<I extends PortId<M>, M extends Enum<M> & PortMode> {
@@ -140,6 +146,8 @@ changeMode: проверить все аргументы, затем policy.canC
 restoreModes: Map.copyOf всей входной карты до первой записи; null карты, ключа, значения или policy → NPE без частичной мутации. Применить только разрешённые policy.canChangeMode записи, игнорировать запрещённые/неизвестные, сохранить отсутствующие; пустая карта — no-op. Допустимая запись disabledMode может быть добавлена явно. Не вызывать callback, dirty, NBT или lifecycle; исключение политики пробрасывается, атомарность всех записей при таком исключении не обещается.
 
 ## PortPolicyFactory
+
+**Реализация:** Общая фабрика используется при сборке самостоятельных ресурсных участников; типизированный режим отказа передаётся явно.
 
 ```java
 public final class PortPolicyFactory {

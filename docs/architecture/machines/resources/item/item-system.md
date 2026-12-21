@@ -69,11 +69,6 @@ common/item/
 ├── port/
 │   ├── ItemPortId
 │   ├── ItemPortMode
-│   ├── ItemPortPolicy
-│   ├── FixedItemPortPolicy
-│   ├── ConfigurableItemPortPolicy
-│   ├── ItemPortConfiguration
-│   ├── ItemPortPolicyFactory
 │   ├── ItemPortRoute
 │   ├── ItemPortRouting
 │   ├── ItemPortRoutingValidator
@@ -90,13 +85,13 @@ common/item/
     └── MachineItemStorage
 ```
 
-Подсистема включает специализированные политики, маршрутизацию, логические и физические обработчики, топологию, runtime и хранилище в `common/item`. Декларативные правила `PortRule<ItemPortId, ItemPortMode>` и `PortRules<ItemPortId, ItemPortMode>` используются непосредственно из `common.machine.port`; общие WorldPortPoint и MachineRuntimeContext также находятся вне предметного пакета. Точные API — [Item-порты](item-port-system.md) и [хранилище](item-storage-system.md).
+Подсистема включает маршрутизацию, логические и физические обработчики, топологию, runtime и хранилище в `common/item`. Декларативные правила, политики, конфигурация и фабрика используются непосредственно из `common.machine.port` с парой `ItemPortId, ItemPortMode`; общие WorldPortPoint и MachineRuntimeContext также находятся вне предметного пакета. Точные API — [Item-порты](item-port-system.md) и [хранилище](item-storage-system.md).
 
 | Группа | Компоненты | Состояние |
 |---|---|---|
 | Идентичность и режимы | ItemPortId, ItemPortMode | Реализовано |
 | Правила | `PortRule<ItemPortId, ItemPortMode>`, `PortRules<ItemPortId, ItemPortMode>` | [Общие правила](../../core/resource-port-system.md#portrule-и-portrules): реализовано |
-| Политики и конфигурация | ItemPortPolicy, FixedItemPortPolicy, ConfigurableItemPortPolicy, ItemPortConfiguration, ItemPortPolicyFactory | Реализовано |
+| Политики и конфигурация | `PortPolicy<ItemPortId, ItemPortMode>`, `FixedPortPolicy`, `ConfigurablePortPolicy`, `PortConfiguration<ItemPortId, ItemPortMode>`, `PortPolicyFactory` | [Общие компоненты](../../core/resource-port-system.md#portpolicy): реализовано |
 | Хранилище | ItemSlotId, ItemSlotRole, ItemSlotDefinition, MachineItemStorage | [спецификации хранилища](item-storage-system.md): реализовано |
 | Маршруты | ItemPortRoute, ItemPortRouting, ItemPortRoutingValidator | [Контракты маршрутизации](item-port-system.md#itemportroute) реализованы |
 | Дополнительная инфраструктура | ItemPortPoint, ItemPortTopology, ItemRuntimeParticipant; общие WorldPortPoint и MachineRuntimeContext | [Топология](item-port-system.md#itemportpoint-и-itemporttopology) и [участник](item-port-system.md#сборка-владельца-и-item-runtime) реализованы; два общих типа не являются Item-компонентами |

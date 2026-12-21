@@ -2,7 +2,7 @@
 
 **Ветка:** `feature/resource-port-refactoring`.  
 **База:** [a13e7cb](https://github.com/Igor098/astral-space/commit/a13e7cbee6788ca894401ede4bc6975b86132a60), Fluid System слит в main.  
-**Статус:** R1 и R2 реализованы и прошли регрессию; актуализация R2 подготовлена для ревью. Следующий блок после ревью — R3 (общие политики, конфигурация и фабрика).
+**Статус:** R1–R3 реализованы и прошли регрессию; актуализация R3 подготовлена для ревью. Следующий блок после ревью — R4 (общая топология и runtime-валидация).
 
 ## Цель и границы
 
@@ -12,7 +12,7 @@
 
 ## Канонические источники
 
-- [Общая инфраструктура ресурсных портов](../../architecture/machines/core/resource-port-system.md) — канонический целевой API и контракты.
+- [Общая инфраструктура ресурсных портов](../../architecture/machines/core/resource-port-system.md) — канонический API и реализованные/целевые контракты.
 - [AS-MACHINE-029](../../architecture/machines/decisions/AS-MACHINE-029.md), [AS-MACHINE-030](../../architecture/machines/decisions/AS-MACHINE-030.md).
 - [Machine Core](../../architecture/machines/core/machine-lifecycle.md), [Energy](../../architecture/machines/resources/energy/energy-port-system.md), [Item](../../architecture/machines/resources/item/item-port-system.md), [Fluid](../../architecture/machines/resources/fluid-system.md).
 - [Сохранение и сеть](../../architecture/machines/core/persistence-and-networking.md), [план внедрения](../../architecture/machines/implementation-plan.md), [матрица тестирования](../../architecture/machines/test-matrix.md).

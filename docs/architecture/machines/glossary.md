@@ -72,8 +72,8 @@
 | `GeneratorConfiguration` | Неизменяемое агрегирующее описание энергетических характеристик, правил FE-портов и физической топологии |
 | `PortRules<EnergyPortId, EnergyPortMode>` | Декларативные допустимые/начальные режимы известных логических `EnergyPortId`; не текущее состояние пользователя |
 | `EnergyPortTopology` | Фиксированное расположение физических точек портов относительно опорной позиции и правила поворота |
-| `EnergyPortConfiguration` | Изменяемый источник текущего пользовательского режима у CONFIGURABLE-портов |
-| `EnergyPortPolicy` | Живой контроль режима и доступности при FE-операции; не подменяет проверку физической идентичности |
+| `PortConfiguration<EnergyPortId, EnergyPortMode>` | Изменяемый источник текущего пользовательского режима у CONFIGURABLE-портов |
+| `PortPolicy<EnergyPortId, EnergyPortMode>` | Живой контроль режима и доступности при FE-операции; не подменяет проверку физической идентичности |
 | `EnergyPortHandler` | Логический FE-handler, делегирующий разрешённые операции через общую политику и диспетчер |
 | `EnergyEndpointHandler` | Физический wrapper FE-handler, проверяющий действительность привязки при чтении и передаче |
 | `exposedEnergyPorts` | Снимок предоставляемых мировых точек для вычисления позиций инвалидации, не источник права передачи |
@@ -123,8 +123,8 @@
 |---|---|
 | `ItemPortId` | Согласованный логический ID Item-порта, независимый от EnergyPortId и FluidPortId |
 | `ItemPortMode` | INPUT, OUTPUT, DISABLED, SERVICE — взаимоисключающие режимы предметного порта |
-| `PortRules<ItemPortId, ItemPortMode>` / `ItemPortPolicy` | Неизменяемые правила и живое определение режима/доступности, не хранение предметов |
-| `ItemPortConfiguration` | Изменяемые режимы CONFIGURABLE-портов; не физическая привязка |
+| `PortRules<ItemPortId, ItemPortMode>` / `PortPolicy<ItemPortId, ItemPortMode>` | Неизменяемые правила и живое определение режима/доступности, не хранение предметов |
+| `PortConfiguration<ItemPortId, ItemPortMode>` | Изменяемые режимы CONFIGURABLE-портов; не физическая привязка |
 | `ItemSlotId` / `ItemSlotRole` | Устойчивая логическая идентичность и производственное назначение внутреннего слота; SERVICE не роль слота |
 | `MachineItemStorage` | Хранилище фактических предметных ресурсов, независимое от внешней маршрутизации и runtime; фиксированные определения слотов |
 
