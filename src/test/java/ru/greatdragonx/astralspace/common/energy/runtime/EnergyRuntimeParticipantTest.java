@@ -20,9 +20,11 @@ import ru.greatdragonx.astralspace.common.energy.port.*;
 import ru.greatdragonx.astralspace.common.machine.WorldPortPoint;
 import ru.greatdragonx.astralspace.common.machine.lifecycle.MachineResourceChanges;
 import ru.greatdragonx.astralspace.common.machine.lifecycle.MachineRuntimeContext;
+import ru.greatdragonx.astralspace.common.machine.port.PortPoint;
 import ru.greatdragonx.astralspace.common.machine.port.PortPolicy;
 import ru.greatdragonx.astralspace.common.machine.port.PortRule;
 import ru.greatdragonx.astralspace.common.machine.port.PortRules;
+import ru.greatdragonx.astralspace.common.machine.port.PortTopology;
 
 import java.util.*;
 import java.util.stream.Stream;
@@ -42,9 +44,9 @@ class EnergyRuntimeParticipantTest {
     private static final BlockPos BACK_POS = new BlockPos(100, 64, 201);
     private static final BlockPos ROTATED_BACK_POS = new BlockPos(99, 64, 200);
     private static final Set<EnergyPortMode> ALL_MODES = Set.of(INPUT, OUTPUT, DISABLED);
-    private static final EnergyPortTopology TOPOLOGY = new EnergyPortTopology(List.of(
-        new EnergyPortPoint(BACK, new BlockPos(0, 0, 1), SOUTH),
-        new EnergyPortPoint(TOP, BlockPos.ZERO, UP)
+    private static final PortTopology<EnergyPortId> TOPOLOGY = new PortTopology<>(List.of(
+        new PortPoint<>(BACK, new BlockPos(0, 0, 1), SOUTH),
+        new PortPoint<>(TOP, BlockPos.ZERO, UP)
     ));
     private static final PortRules<EnergyPortId, EnergyPortMode> RULES = new PortRules<>(
         CONFIGURABLE, List.of(
@@ -77,7 +79,7 @@ class EnergyRuntimeParticipantTest {
         assertThrows(IllegalArgumentException.class, () -> f.create(-1L, RULES, TOPOLOGY));
         assertThrows(
             IllegalArgumentException.class,
-            () -> f.create(CAPACITY, RULES, new EnergyPortTopology(List.of()))
+            () -> f.create(CAPACITY, RULES, new PortTopology<>(List.of()))
         );
         assertThrows(
             IllegalArgumentException.class,
@@ -224,7 +226,7 @@ class EnergyRuntimeParticipantTest {
     void shouldOpenAndCloseEmptyFixedContourWithoutBinding() {
         Fixture f = new Fixture(
             new PortRules<EnergyPortId, EnergyPortMode>(FIXED, List.of()),
-            new EnergyPortTopology(List.of())
+            new PortTopology<>(List.of())
         );
         assertDoesNotThrow(f.participant::validateRuntimeDependencies);
         assertThrows(IllegalStateException.class, f::bind);
@@ -623,7 +625,7 @@ class EnergyRuntimeParticipantTest {
                 FIXED,
                 List.of(new PortRule<>(BACK, OUTPUT, Set.of(OUTPUT)))
             ),
-            new EnergyPortTopology(List.of(new EnergyPortPoint(BACK, BlockPos.ZERO, SOUTH)))
+            new PortTopology<>(List.of(new PortPoint<>(BACK, BlockPos.ZERO, SOUTH)))
         );
         f.bind();
         f.open();
@@ -639,9 +641,9 @@ class EnergyRuntimeParticipantTest {
     @Test
     void shouldDeduplicateChangedPositionsAcrossDifferentPorts() {
         Fixture f = new Fixture(
-            RULES, new EnergyPortTopology(List.of(
-            new EnergyPortPoint(BACK, BlockPos.ZERO, SOUTH),
-            new EnergyPortPoint(TOP, BlockPos.ZERO, UP)
+            RULES, new PortTopology<>(List.of(
+            new PortPoint<>(BACK, BlockPos.ZERO, SOUTH),
+            new PortPoint<>(TOP, BlockPos.ZERO, UP)
         ))
         );
         f.bind();
@@ -1000,7 +1002,7 @@ class EnergyRuntimeParticipantTest {
             this(RULES, TOPOLOGY);
         }
 
-        Fixture(PortRules<EnergyPortId, EnergyPortMode> rules, EnergyPortTopology topology) {
+        Fixture(PortRules<EnergyPortId, EnergyPortMode> rules, PortTopology<EnergyPortId> topology) {
             participant = create(CAPACITY, rules, topology);
             operations = new ComponentOperations(participant.getEnergyComponent());
         }
@@ -1008,7 +1010,7 @@ class EnergyRuntimeParticipantTest {
         EnergyRuntimeParticipant create(
             long capacity,
             PortRules<EnergyPortId, EnergyPortMode> rules,
-            EnergyPortTopology topology
+            PortTopology<EnergyPortId> topology
         )
         {
             return new EnergyRuntimeParticipant(

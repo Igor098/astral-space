@@ -48,17 +48,24 @@ import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import ru.greatdragonx.astralspace.AstralSpace;
 import ru.greatdragonx.astralspace.common.energy.blockentities.AbstractEnergyMachineBlockEntity;
-import ru.greatdragonx.astralspace.common.energy.port.*;
-import ru.greatdragonx.astralspace.common.item.port.*;
+import ru.greatdragonx.astralspace.common.energy.port.EnergyPortId;
+import ru.greatdragonx.astralspace.common.energy.port.EnergyPortMode;
+import ru.greatdragonx.astralspace.common.energy.port.EnergyPortOperations;
+import ru.greatdragonx.astralspace.common.item.port.ItemEndpointHandler;
+import ru.greatdragonx.astralspace.common.item.port.ItemPortId;
+import ru.greatdragonx.astralspace.common.item.port.ItemPortMode;
+import ru.greatdragonx.astralspace.common.item.port.ItemPortRoute;
 import ru.greatdragonx.astralspace.common.item.runtime.ItemRuntimeParticipant;
 import ru.greatdragonx.astralspace.common.item.storage.ItemSlotDefinition;
 import ru.greatdragonx.astralspace.common.item.storage.ItemSlotId;
 import ru.greatdragonx.astralspace.common.item.storage.ItemSlotRole;
 import ru.greatdragonx.astralspace.common.machine.WorldPortPoint;
 import ru.greatdragonx.astralspace.common.machine.lifecycle.MachineRuntimeState;
-import ru.greatdragonx.astralspace.gametest.AstralSpaceGameTestMod;
+import ru.greatdragonx.astralspace.common.machine.port.PortPoint;
 import ru.greatdragonx.astralspace.common.machine.port.PortRule;
 import ru.greatdragonx.astralspace.common.machine.port.PortRules;
+import ru.greatdragonx.astralspace.common.machine.port.PortTopology;
+import ru.greatdragonx.astralspace.gametest.AstralSpaceGameTestMod;
 
 import java.lang.ref.Reference;
 import java.util.*;
@@ -102,10 +109,10 @@ public final class EnergyItemIntegrationGameTests {
         )
     )
     );
-    private static final EnergyPortTopology ENERGY_TOPOLOGY =
-        new EnergyPortTopology(List.of(
-            new EnergyPortPoint(FE_FRONT, BlockPos.ZERO, NORTH),
-            new EnergyPortPoint(FE_TOP, BlockPos.ZERO, UP)
+    private static final PortTopology<EnergyPortId> ENERGY_TOPOLOGY =
+        new PortTopology<>(List.of(
+            new PortPoint<>(FE_FRONT, BlockPos.ZERO, NORTH),
+            new PortPoint<>(FE_TOP, BlockPos.ZERO, UP)
         ));
     private static final PortRules<ItemPortId, ItemPortMode> ITEM_RULES = new PortRules<>(
         PortRules.ConfigurationType.CONFIGURABLE, List.of(
@@ -131,11 +138,11 @@ public final class EnergyItemIntegrationGameTests {
         )
     )
     );
-    private static final ItemPortTopology ITEM_TOPOLOGY = new ItemPortTopology(List.of(
-        new ItemPortPoint(ITEM_FRONT, BlockPos.ZERO, NORTH),
-        new ItemPortPoint(ITEM_TOP, BlockPos.ZERO, UP),
-        new ItemPortPoint(ITEM_BACK, BlockPos.ZERO, SOUTH),
-        new ItemPortPoint(ITEM_REMOTE, REMOTE_OFFSET, EAST)
+    private static final PortTopology<ItemPortId> ITEM_TOPOLOGY = new PortTopology<>(List.of(
+        new PortPoint<>(ITEM_FRONT, BlockPos.ZERO, NORTH),
+        new PortPoint<>(ITEM_TOP, BlockPos.ZERO, UP),
+        new PortPoint<>(ITEM_BACK, BlockPos.ZERO, SOUTH),
+        new PortPoint<>(ITEM_REMOTE, REMOTE_OFFSET, EAST)
     ));
     private static final Map<ItemPortId, ItemPortRoute> ROUTES = Map.of(
         ITEM_FRONT,
@@ -342,7 +349,7 @@ public final class EnergyItemIntegrationGameTests {
             return item.getHandlerForSide(side);
         }
 
-        private boolean itemAvailable(ItemPortPoint point) {
+        private boolean itemAvailable(PortPoint<ItemPortId> point) {
             GateObservation observation = observation();
             itemChecks.add(observation);
             // Direct providers are safe to inspect while the gate is closed; neither

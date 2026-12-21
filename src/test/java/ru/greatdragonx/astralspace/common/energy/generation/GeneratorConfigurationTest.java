@@ -6,8 +6,10 @@ import org.junit.jupiter.api.Test;
 import ru.greatdragonx.astralspace.common.energy.port.*;
 import ru.greatdragonx.astralspace.common.machine.port.ConfigurablePortPolicy;
 import ru.greatdragonx.astralspace.common.machine.port.PortConfiguration;
+import ru.greatdragonx.astralspace.common.machine.port.PortPoint;
 import ru.greatdragonx.astralspace.common.machine.port.PortRule;
 import ru.greatdragonx.astralspace.common.machine.port.PortRules;
+import ru.greatdragonx.astralspace.common.machine.port.PortTopology;
 
 import java.util.*;
 
@@ -44,19 +46,20 @@ class GeneratorConfigurationTest {
         return new PortRules<>(type, List.of(rules));
     }
 
-    private static EnergyPortPoint point(EnergyPortId id, Direction face) {
-        return new EnergyPortPoint(id, BlockPos.ZERO, face);
+    private static PortPoint<EnergyPortId> point(EnergyPortId id, Direction face) {
+        return new PortPoint<>(id, BlockPos.ZERO, face);
     }
 
-    private static EnergyPortTopology topology(EnergyPortPoint... points) {
-        return new EnergyPortTopology(List.of(points));
+    @SafeVarargs
+    private static PortTopology<EnergyPortId> topology(PortPoint<EnergyPortId>... points) {
+        return new PortTopology<>(List.of(points));
     }
 
     private static PortRules<EnergyPortId, EnergyPortMode> fixedRules() {
         return rules(FIXED, fixed(BACK, OUTPUT), fixed(LEFT, DISABLED));
     }
 
-    private static EnergyPortTopology twoPortTopology() {
+    private static PortTopology<EnergyPortId> twoPortTopology() {
         return topology(point(BACK, Direction.SOUTH), point(LEFT, Direction.EAST));
     }
 
@@ -67,7 +70,7 @@ class GeneratorConfigurationTest {
     @Test
     void shouldAcceptFixedOutputPort() {
         PortRules<EnergyPortId, EnergyPortMode> rules = rules(FIXED, fixed(BACK, OUTPUT));
-        EnergyPortTopology topology = topology(point(BACK, Direction.SOUTH));
+        PortTopology<EnergyPortId> topology = topology(point(BACK, Direction.SOUTH));
 
         GeneratorConfiguration configuration = new GeneratorConfiguration(ENERGY, rules, topology);
 
@@ -187,7 +190,7 @@ class GeneratorConfigurationTest {
 
     @Test
     void shouldAcceptMatchingIdsInDifferentOrdersWithoutReordering() {
-        EnergyPortTopology reversed = topology(
+        PortTopology<EnergyPortId> reversed = topology(
             point(LEFT, Direction.EAST),
             point(BACK, Direction.SOUTH)
         );
@@ -205,13 +208,13 @@ class GeneratorConfigurationTest {
 
     @Test
     void shouldAcceptMultiblockTopologyWithSameOutwardFace() {
-        EnergyPortTopology topology = topology(
-            new EnergyPortPoint(
+        PortTopology<EnergyPortId> topology = topology(
+            new PortPoint<>(
                 BACK,
                 new BlockPos(-1, 2, 3),
                 Direction.SOUTH
             ),
-            new EnergyPortPoint(LEFT, new BlockPos(1, 2, 3), Direction.SOUTH)
+            new PortPoint<>(LEFT, new BlockPos(1, 2, 3), Direction.SOUTH)
         );
 
         GeneratorConfiguration configuration = new GeneratorConfiguration(
@@ -261,7 +264,7 @@ class GeneratorConfigurationTest {
 
     @Test
     void shouldRejectRuleWithoutPhysicalPointEvenWhenDisabled() {
-        EnergyPortTopology topology = topology(point(BACK, Direction.SOUTH));
+        PortTopology<EnergyPortId> topology = topology(point(BACK, Direction.SOUTH));
 
         assertThrows(
             IllegalArgumentException.class,
@@ -281,7 +284,7 @@ class GeneratorConfigurationTest {
 
     @Test
     void shouldRejectDifferentIdSetsOfSameSize() {
-        EnergyPortTopology topology = topology(
+        PortTopology<EnergyPortId> topology = topology(
             point(BACK, Direction.SOUTH),
             point(RIGHT, Direction.WEST)
         );
@@ -311,7 +314,7 @@ class GeneratorConfigurationTest {
     @Test
     void shouldRejectFixedInputPort() {
         PortRules<EnergyPortId, EnergyPortMode> rules = rules(FIXED, fixed(BACK, INPUT));
-        EnergyPortTopology topology = topology(point(BACK, Direction.SOUTH));
+        PortTopology<EnergyPortId> topology = topology(point(BACK, Direction.SOUTH));
 
         assertThrows(
             IllegalArgumentException.class,
@@ -322,7 +325,7 @@ class GeneratorConfigurationTest {
     @Test
     void shouldRejectConfigurableInputDefault() {
         PortRules<EnergyPortId, EnergyPortMode> rules = rules(CONFIGURABLE, configurable(BACK, INPUT, INPUT, DISABLED));
-        EnergyPortTopology topology = topology(point(BACK, Direction.SOUTH));
+        PortTopology<EnergyPortId> topology = topology(point(BACK, Direction.SOUTH));
 
         assertThrows(
             IllegalArgumentException.class,
@@ -336,7 +339,7 @@ class GeneratorConfigurationTest {
             CONFIGURABLE,
             configurable(BACK, OUTPUT, INPUT, OUTPUT, DISABLED)
         );
-        EnergyPortTopology topology = topology(point(BACK, Direction.SOUTH));
+        PortTopology<EnergyPortId> topology = topology(point(BACK, Direction.SOUTH));
 
         assertThrows(
             IllegalArgumentException.class,
@@ -367,7 +370,7 @@ class GeneratorConfigurationTest {
             modes
         )));
         BlockPos.MutableBlockPos offset = new BlockPos.MutableBlockPos(-1, 2, 3);
-        List<EnergyPortPoint> sourcePoints = new ArrayList<>(List.of(new EnergyPortPoint(
+        List<PortPoint<EnergyPortId>> sourcePoints = new ArrayList<>(List.of(new PortPoint<>(
             BACK,
             offset,
             Direction.SOUTH
@@ -376,7 +379,7 @@ class GeneratorConfigurationTest {
         GeneratorConfiguration configuration = new GeneratorConfiguration(
             ENERGY,
             new PortRules<>(CONFIGURABLE, sourceRules),
-            new EnergyPortTopology(sourcePoints)
+            new PortTopology<>(sourcePoints)
         );
         int originalHash = configuration.hashCode();
 

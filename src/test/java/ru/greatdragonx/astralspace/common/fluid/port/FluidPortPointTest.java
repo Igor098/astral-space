@@ -3,6 +3,7 @@ package ru.greatdragonx.astralspace.common.fluid.port;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import org.junit.jupiter.api.Test;
+import ru.greatdragonx.astralspace.common.machine.port.PortPoint;
 
 import java.util.HashSet;
 import java.util.Set;
@@ -16,7 +17,7 @@ class FluidPortPointTest {
     @Test
     void shouldCreatePointWithProvidedValues() {
         BlockPos offset = new BlockPos(-2, 3, -4);
-        FluidPortPoint point = new FluidPortPoint(PORT, offset, Direction.SOUTH);
+        PortPoint<FluidPortId> point = new PortPoint<>(PORT, offset, Direction.SOUTH);
 
         assertAll(
             () -> assertEquals(PORT, point.portId()),
@@ -27,7 +28,7 @@ class FluidPortPointTest {
 
     @Test
     void shouldAcceptZeroOffsetForSingleBlockMachine() {
-        FluidPortPoint point = new FluidPortPoint(PORT, BlockPos.ZERO, Direction.SOUTH);
+        PortPoint<FluidPortId> point = new PortPoint<>(PORT, BlockPos.ZERO, Direction.SOUTH);
 
         assertEquals(BlockPos.ZERO, point.localOffset());
     }
@@ -35,7 +36,7 @@ class FluidPortPointTest {
     @Test
     void shouldAcceptNegativeCoordinatesAndNonZeroVerticalOffset() {
         BlockPos offset = new BlockPos(-2, -3, -4);
-        FluidPortPoint point = new FluidPortPoint(PORT, offset, Direction.DOWN);
+        PortPoint<FluidPortId> point = new PortPoint<>(PORT, offset, Direction.DOWN);
 
         assertEquals(offset, point.localOffset());
     }
@@ -43,7 +44,7 @@ class FluidPortPointTest {
     @Test
     void shouldAcceptAllSixOutwardFaces() {
         for (Direction face : Direction.values()) {
-            FluidPortPoint point = new FluidPortPoint(PORT, BlockPos.ZERO, face);
+            PortPoint<FluidPortId> point = new PortPoint<>(PORT, BlockPos.ZERO, face);
 
             assertEquals(face, point.localOutwardFace(), "Face: " + face);
         }
@@ -53,7 +54,7 @@ class FluidPortPointTest {
     void shouldRejectNullPortId() {
         assertThrows(
             NullPointerException.class,
-            () -> new FluidPortPoint(null, BlockPos.ZERO, Direction.SOUTH)
+            () -> new PortPoint<>(null, BlockPos.ZERO, Direction.SOUTH)
         );
     }
 
@@ -61,7 +62,7 @@ class FluidPortPointTest {
     void shouldRejectNullLocalOffset() {
         assertThrows(
             NullPointerException.class,
-            () -> new FluidPortPoint(PORT, null, Direction.SOUTH)
+            () -> new PortPoint<>(PORT, null, Direction.SOUTH)
         );
     }
 
@@ -69,14 +70,14 @@ class FluidPortPointTest {
     void shouldRejectNullLocalOutwardFace() {
         assertThrows(
             NullPointerException.class,
-            () -> new FluidPortPoint(PORT, BlockPos.ZERO, null)
+            () -> new PortPoint<>(PORT, BlockPos.ZERO, null)
         );
     }
 
     @Test
     void shouldDefensivelyCopyMutableBlockPos() {
         BlockPos.MutableBlockPos offset = new BlockPos.MutableBlockPos(1, 0, 2);
-        FluidPortPoint point = new FluidPortPoint(PORT, offset, Direction.SOUTH);
+        PortPoint<FluidPortId> point = new PortPoint<>(PORT, offset, Direction.SOUTH);
 
         offset.set(6, 3, -4);
 
@@ -90,13 +91,13 @@ class FluidPortPointTest {
     @Test
     void shouldPreserveHashAndSetMembershipAfterOriginalOffsetChanges() {
         BlockPos.MutableBlockPos offset = new BlockPos.MutableBlockPos(-1, 0, 2);
-        FluidPortPoint point = new FluidPortPoint(PORT, offset, Direction.SOUTH);
-        FluidPortPoint expected = new FluidPortPoint(
+        PortPoint<FluidPortId> point = new PortPoint<>(PORT, offset, Direction.SOUTH);
+        PortPoint<FluidPortId> expected = new PortPoint<>(
             new FluidPortId(PORT.value()),
             new BlockPos(-1, 0, 2),
             Direction.SOUTH
         );
-        Set<FluidPortPoint> points = new HashSet<>(Set.of(point));
+        Set<PortPoint<FluidPortId>> points = new HashSet<>(Set.of(point));
         int originalHash = point.hashCode();
 
         offset.set(5, 1, -7);
@@ -110,8 +111,8 @@ class FluidPortPointTest {
 
     @Test
     void shouldComparePointsByAllThreeValues() {
-        FluidPortPoint point = new FluidPortPoint(PORT, BlockPos.ZERO, Direction.SOUTH);
-        FluidPortPoint equal = new FluidPortPoint(
+        PortPoint<FluidPortId> point = new PortPoint<>(PORT, BlockPos.ZERO, Direction.SOUTH);
+        PortPoint<FluidPortId> equal = new PortPoint<>(
             new FluidPortId(PORT.value()),
             new BlockPos(0, 0, 0),
             Direction.SOUTH
@@ -122,13 +123,13 @@ class FluidPortPointTest {
             () -> assertEquals(point.hashCode(), equal.hashCode()),
             () -> assertNotEquals(
                 point,
-                new FluidPortPoint(OTHER_PORT, BlockPos.ZERO, Direction.SOUTH)
+                new PortPoint<>(OTHER_PORT, BlockPos.ZERO, Direction.SOUTH)
             ),
             () -> assertNotEquals(
                 point,
-                new FluidPortPoint(PORT, new BlockPos(1, 0, 0), Direction.SOUTH)
+                new PortPoint<>(PORT, new BlockPos(1, 0, 0), Direction.SOUTH)
             ),
-            () -> assertNotEquals(point, new FluidPortPoint(PORT, BlockPos.ZERO, Direction.EAST))
+            () -> assertNotEquals(point, new PortPoint<>(PORT, BlockPos.ZERO, Direction.EAST))
         );
     }
 }

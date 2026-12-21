@@ -20,10 +20,12 @@ import ru.greatdragonx.astralspace.common.energy.generation.GeneratorConfigurati
 import ru.greatdragonx.astralspace.common.energy.generation.GeneratorEnergySpec;
 import ru.greatdragonx.astralspace.common.energy.generation.PersistentGenerationProcess;
 import ru.greatdragonx.astralspace.common.energy.port.*;
-import ru.greatdragonx.astralspace.common.machine.redstone.RedstoneControlMode;
-import ru.greatdragonx.astralspace.common.serialization.StrictNbtReader;
+import ru.greatdragonx.astralspace.common.machine.port.PortPoint;
 import ru.greatdragonx.astralspace.common.machine.port.PortRule;
 import ru.greatdragonx.astralspace.common.machine.port.PortRules;
+import ru.greatdragonx.astralspace.common.machine.port.PortTopology;
+import ru.greatdragonx.astralspace.common.machine.redstone.RedstoneControlMode;
+import ru.greatdragonx.astralspace.common.serialization.StrictNbtReader;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -108,7 +110,7 @@ class AbstractGeneratorBlockEntityTest {
         }
 
         @Override
-        protected boolean isEnergyPortPhysicallyAvailable(@NonNull EnergyPortPoint point) {
+        protected boolean isEnergyPortPhysicallyAvailable(@NonNull PortPoint<EnergyPortId> point) {
             physicalChecks++;
             return super.isEnergyPortPhysicallyAvailable(point);
         }
@@ -177,7 +179,7 @@ class AbstractGeneratorBlockEntityTest {
                 new PortRule<>(TOP, OUTPUT, MODES)
             )
             ),
-            new EnergyPortTopology(List.of(
+            new PortTopology<>(List.of(
                 point(FRONT, Direction.NORTH),
                 point(BACK, Direction.SOUTH),
                 point(TOP, Direction.UP)
@@ -194,7 +196,7 @@ class AbstractGeneratorBlockEntityTest {
                 new PortRule<>(BACK, DISABLED, Set.of(DISABLED))
             )
             ),
-            new EnergyPortTopology(List.of(
+            new PortTopology<>(List.of(
                 point(FRONT, Direction.NORTH),
                 point(BACK, Direction.SOUTH)
             ))
@@ -205,12 +207,12 @@ class AbstractGeneratorBlockEntityTest {
         return new GeneratorConfiguration(
             SPEC,
             new PortRules<EnergyPortId, EnergyPortMode>(type, List.of()),
-            new EnergyPortTopology(List.of())
+            new PortTopology<>(List.of())
         );
     }
 
-    private static EnergyPortPoint point(EnergyPortId id, Direction direction) {
-        return new EnergyPortPoint(id, BlockPos.ZERO, direction);
+    private static PortPoint<EnergyPortId> point(EnergyPortId id, Direction direction) {
+        return new PortPoint<>(id, BlockPos.ZERO, direction);
     }
 
     private static TestGenerator generator() {
@@ -783,7 +785,7 @@ class AbstractGeneratorBlockEntityTest {
             new BlockPos(0, -1, 0),
             new BlockPos(0, 0, 1)
         )) {
-            assertFalse(g.isEnergyPortPhysicallyAvailable(new EnergyPortPoint(
+            assertFalse(g.isEnergyPortPhysicallyAvailable(new PortPoint<>(
                 FRONT,
                 offset,
                 Direction.NORTH

@@ -21,10 +21,7 @@ import ru.greatdragonx.astralspace.common.machine.WorldPortPoint;
 import ru.greatdragonx.astralspace.common.machine.lifecycle.MachineResourceChanges;
 import ru.greatdragonx.astralspace.common.machine.lifecycle.MachineRuntimeContext;
 import ru.greatdragonx.astralspace.common.machine.lifecycle.MachineRuntimeParticipant;
-import ru.greatdragonx.astralspace.common.machine.port.PortConfiguration;
-import ru.greatdragonx.astralspace.common.machine.port.PortPolicy;
-import ru.greatdragonx.astralspace.common.machine.port.PortPolicyFactory;
-import ru.greatdragonx.astralspace.common.machine.port.PortRules;
+import ru.greatdragonx.astralspace.common.machine.port.*;
 
 import java.util.*;
 import java.util.function.BiPredicate;
@@ -83,7 +80,7 @@ public final class ItemRuntimeParticipant implements MachineRuntimeParticipant {
 
     private final MachineItemStorage storage;
     private final PortRules<ItemPortId, ItemPortMode> portRules;
-    private final ItemPortTopology portTopology;
+    private final PortTopology<ItemPortId> portTopology;
     private final ItemPortRouting portRouting;
     private final PortPolicy<ItemPortId, ItemPortMode> portPolicy;
     private final @Nullable PortConfiguration<ItemPortId, ItemPortMode> portConfiguration;
@@ -95,7 +92,7 @@ public final class ItemRuntimeParticipant implements MachineRuntimeParticipant {
     private boolean runtimePrepared = false;
 
     private final BooleanSupplier structureReady;
-    private final Predicate<ItemPortPoint> portPhysicallyAvailable;
+    private final Predicate<PortPoint<ItemPortId>> portPhysicallyAvailable;
     private final BiPredicate<ItemPortId, WorldPortPoint> endpointPresent;
     private final Consumer<ItemPortId> onConfigurationChanged;
 
@@ -223,10 +220,10 @@ public final class ItemRuntimeParticipant implements MachineRuntimeParticipant {
         @NonNull MachineRuntimeContext context,
         @NonNull List<ItemSlotDefinition> slotDefinitions,
         @NonNull PortRules<ItemPortId, ItemPortMode> portRules,
-        @NonNull ItemPortTopology portTopology,
+        @NonNull PortTopology<ItemPortId> portTopology,
         @NonNull Map<ItemPortId, ItemPortRoute> routes,
         @NonNull BooleanSupplier structureReady,
-        @NonNull Predicate<ItemPortPoint> portPhysicallyAvailable,
+        @NonNull Predicate<PortPoint<ItemPortId>> portPhysicallyAvailable,
         @NonNull BiPredicate<ItemPortId, WorldPortPoint> endpointPresent,
         @NonNull Consumer<ItemPortId> onConfigurationChanged
     )
@@ -249,8 +246,7 @@ public final class ItemRuntimeParticipant implements MachineRuntimeParticipant {
             "onConfigurationChanged cannot be null"
         );
 
-        validatePortIds(portRules, portTopology);
-        validateAllowedPortModes(portRules);
+        PortRuntimeValidator.validate(portRules, portTopology, ItemPortMode.DISABLED);
         this.portRules = portRules;
         this.portTopology = portTopology;
 
@@ -944,8 +940,8 @@ public final class ItemRuntimeParticipant implements MachineRuntimeParticipant {
             return false;
         }
 
-        Optional<ItemPortPoint> point = this.portTopology.points().stream().filter(p -> p.portId()
-            .equals(portId)).findFirst();
+        Optional<PortPoint<ItemPortId>> point =
+            this.portTopology.points().stream().filter(p -> p.portId().equals(portId)).findFirst();
 
         return point.filter(this.portPhysicallyAvailable).isPresent();
     }
@@ -1636,74 +1632,6 @@ public final class ItemRuntimeParticipant implements MachineRuntimeParticipant {
         }
 
         this.portConfiguration.restoreModes(restoredModes, this.portPolicy);
-    }
-
-    /**
-     * Проверяет соответствие логических идентификаторов
-     * предметных портов в правилах и топологии.
-     *
-     * <p>Множества идентификаторов должны полностью
-     * совпадать независимо от порядка их объявления.</p>
-     *
-     * @param portRules    правила предметных портов
-     * @param portTopology топология предметных портов
-     * @throws NullPointerException     если любой аргумент
-     *                                  равен null
-     * @throws IllegalArgumentException если множества
-     *                                  идентификаторов
-     *                                  не совпадают
-     */
-    private static void validatePortIds(
-        @NonNull PortRules<ItemPortId, ItemPortMode> portRules,
-        @NonNull ItemPortTopology portTopology
-    )
-    {
-        Objects.requireNonNull(portRules, "portRules cannot be null");
-        Objects.requireNonNull(portTopology, "portTopology cannot be null");
-
-        Set<ItemPortId> rulesPortIds = new HashSet<>(portRules.portIds());
-        Set<ItemPortId> topologyPortIds = new HashSet<>(portTopology.portIds());
-
-        if (!rulesPortIds.equals(topologyPortIds)) {
-            throw new IllegalArgumentException(
-                "Item port rules and topology must contain the same port IDs");
-        }
-    }
-
-    /**
-     * Проверяет допустимые режимы предметных портов
-     * при сборке предметного участника.
-     *
-     * <p>Каждый порт изменяемой конфигурации должен
-     * поддерживать режим {@link ItemPortMode#DISABLED},
-     * используемый для отключения порта и безопасного
-     * восстановления повреждённых сохранённых настроек.</p>
-     *
-     * <p>Для фиксированной конфигурации дополнительная
-     * проверка допустимых режимов не выполняется.</p>
-     *
-     * @param portRules правила предметных портов
-     * @throws IllegalArgumentException если изменяемый
-     *                                  порт не поддерживает
-     *                                  режим DISABLED
-     */
-    private static void validateAllowedPortModes(
-        @NonNull PortRules<ItemPortId, ItemPortMode> portRules
-    )
-    {
-        if (portRules.configurationType() == PortRules.ConfigurationType.FIXED) {
-            return;
-        }
-
-        for (Map.Entry<ItemPortId, Set<ItemPortMode>> entry : portRules.allowedModes().entrySet()) {
-            ItemPortId portId = entry.getKey();
-            Set<ItemPortMode> modes = entry.getValue();
-
-            if (!modes.contains(ItemPortMode.DISABLED)) {
-                throw new IllegalArgumentException(
-                    "Configurable item port must allow DISABLED mode: " + portId.value());
-            }
-        }
     }
 
     /**

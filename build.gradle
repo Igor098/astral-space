@@ -182,6 +182,8 @@ dependencies {
 
 tasks.named('test', Test) {
     useJUnitPlatform()
+
+    systemProperty 'astralspace.test.compileClasspath', sourceSets.test.compileClasspath.asPath
 }
 
 // This block of code expands all declared replace properties in the specified resource targets.

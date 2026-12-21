@@ -1,4 +1,4 @@
-package ru.greatdragonx.astralspace.common.energy.port;
+package ru.greatdragonx.astralspace.common.machine.port;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -10,7 +10,7 @@ import java.util.*;
 
 /**
  * Неизменяемое описание физической топологии
- * энергетических портов механизма.
+ * ресурсных портов механизма.
  *
  * <p>Связывает логические идентификаторы портов
  * с их локальными физическими точками подключения.
@@ -23,23 +23,24 @@ import java.util.*;
  * а также обратный поиск логических портов.</p>
  *
  * <p>Идентификаторы портов и пары локального смещения
- * с внешней гранью должны быть уникальными.
+ * с внешней гранью должны быть уникальными
+ * в пределах одной топологии.
  * Порядок объявления точек сохраняется.</p>
  *
  * <p>Поддерживает как одноблочные, так и
  * мультиблочные механизмы.</p>
  *
- * <p>Не обращается к игровому миру, не проверяет
- * физическую доступность портов и не выполняет
- * передачу энергии.</p>
+ * <p>Не обращается к игровому миру, не определяет
+ * режимы и физическую доступность портов
+ * и не выполняет передачу ресурсов.</p>
  *
+ * @param <I>    тип идентификаторов ресурсных портов
  * @param points упорядоченный список локальных
  *               физических точек подключения
+ * @see PortPoint
+ * @see WorldPortPoint
  */
-public record EnergyPortTopology(
-    @NonNull List<EnergyPortPoint> points
-)
-{
+public record PortTopology<I extends PortId<?>>(@NonNull List<PortPoint<I>> points) {
     /**
      * Создаёт неизменяемую физическую топологию
      * и проверяет её инварианты.
@@ -47,24 +48,23 @@ public record EnergyPortTopology(
      * <p>Переданный список защитно копируется.
      * Пустая топология допускается.</p>
      *
-     * @throws NullPointerException     если список
-     *                                  или один из его
-     *                                  элементов равен
-     *                                  {@code null}
+     * @throws NullPointerException     если список или один
+     *                                  из его элементов
+     *                                  равен {@code null}
      * @throws IllegalArgumentException если повторяются
      *                                  идентификаторы портов
      *                                  или физические
      *                                  точки подключения
      */
-    public EnergyPortTopology {
+    public PortTopology {
         points = List.copyOf(Objects.requireNonNull(points, "points cannot be null"));
 
-        Set<EnergyPortId> knownPorts = new HashSet<>();
+        Set<I> knownPorts = new HashSet<>();
         Map<BlockPos, Set<Direction>> occupiedFaces = new HashMap<>();
-        for (EnergyPortPoint point : points) {
+
+        for (PortPoint<I> point : points) {
             if (!knownPorts.add(point.portId())) {
-                throw new IllegalArgumentException("Duplicate energy port ID: " +
-                    point.portId().value());
+                throw new IllegalArgumentException("Duplicate port ID: " + point.portId().value());
             }
 
             BlockPos offset = point.localOffset();
@@ -74,7 +74,7 @@ public record EnergyPortTopology(
             );
 
             if (!faces.add(point.localOutwardFace())) {
-                throw new IllegalArgumentException("Duplicate physical energy port point: offset=" +
+                throw new IllegalArgumentException("Duplicate physical port point: offset=" +
                     offset +
                     ", face=" +
                     point.localOutwardFace() +
@@ -91,8 +91,8 @@ public record EnergyPortTopology(
      * @return неизменяемый упорядоченный список
      * идентификаторов портов
      */
-    public @NonNull @Unmodifiable List<EnergyPortId> portIds() {
-        return this.points.stream().map(EnergyPortPoint::portId).toList();
+    public @NonNull @Unmodifiable List<I> portIds() {
+        return this.points.stream().map(PortPoint::portId).toList();
     }
 
     /**
@@ -105,8 +105,10 @@ public record EnergyPortTopology(
      * опорной мировой позиции.</p>
      *
      * <p>Возвращаемая позиция соответствует блоку,
-     * содержащему порт, а не соседнему блоку,
-     * подключённому к порту.</p>
+     * содержащему порт, а не соседнему блоку.</p>
+     *
+     * <p>Аргументы проверяются до поиска,
+     * в том числе при пустой топологии.</p>
      *
      * @param portId идентификатор искомого порта
      * @param origin опорная мировая позиция механизма
@@ -121,7 +123,7 @@ public record EnergyPortTopology(
      *                                  горизонтальной
      */
     public @NonNull Optional<WorldPortPoint> resolvePort(
-        @NonNull EnergyPortId portId,
+        @NonNull I portId,
         @NonNull BlockPos origin,
         @NonNull Direction facing
     )
@@ -145,6 +147,9 @@ public record EnergyPortTopology(
      * <p>Поиск выполняется с учётом опорной позиции
      * и текущей ориентации механизма.</p>
      *
+     * <p>Аргументы проверяются до поиска,
+     * в том числе при пустой топологии.</p>
+     *
      * @param worldPos    мировая позиция искомого порта
      * @param outwardFace внешняя грань искомого порта
      * @param origin      опорная мировая позиция механизма
@@ -158,7 +163,7 @@ public record EnergyPortTopology(
      *                                  не является
      *                                  горизонтальной
      */
-    public @NonNull Optional<EnergyPortId> findPort(
+    public @NonNull Optional<I> findPort(
         @NonNull BlockPos worldPos,
         @NonNull Direction outwardFace,
         @NonNull BlockPos origin,
@@ -175,7 +180,7 @@ public record EnergyPortTopology(
 
             return worldPortPoint.worldPos().equals(worldPos) &&
                 worldPortPoint.outwardFace() == outwardFace;
-        }).map(EnergyPortPoint::portId).findFirst();
+        }).map(PortPoint::portId).findFirst();
     }
 
     /**
@@ -188,7 +193,10 @@ public record EnergyPortTopology(
      * @throws IllegalArgumentException если facing
      *                                  является вертикальным
      */
-    private static void validateFacing(@NonNull Direction facing) {
+    private static void validateFacing(
+        @NonNull Direction facing
+    )
+    {
         Objects.requireNonNull(facing, "facing cannot be null");
         if (!facing.getAxis().isHorizontal()) {
             throw new IllegalArgumentException("Facing direction must be horizontal: " + facing);
@@ -271,7 +279,7 @@ public record EnergyPortTopology(
      * @return мировая физическая точка подключения
      */
     private static @NonNull WorldPortPoint toWorldPoint(
-        @NonNull EnergyPortPoint point,
+        @NonNull PortPoint<?> point,
         @NonNull BlockPos origin,
         @NonNull Direction facing
     )

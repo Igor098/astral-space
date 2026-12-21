@@ -23,8 +23,10 @@ import ru.greatdragonx.astralspace.common.item.storage.ItemSlotRole;
 import ru.greatdragonx.astralspace.common.item.storage.MachineItemStorage;
 import ru.greatdragonx.astralspace.common.machine.lifecycle.MachineResourceChanges;
 import ru.greatdragonx.astralspace.common.machine.lifecycle.MachineRuntimeContext;
+import ru.greatdragonx.astralspace.common.machine.port.PortPoint;
 import ru.greatdragonx.astralspace.common.machine.port.PortRule;
 import ru.greatdragonx.astralspace.common.machine.port.PortRules;
+import ru.greatdragonx.astralspace.common.machine.port.PortTopology;
 
 import java.util.*;
 
@@ -54,10 +56,10 @@ class ItemRuntimeParticipantPersistenceTest {
         new PortRule<>(BOTTOM, OUTPUT, Set.of(OUTPUT, DISABLED))
     )
     );
-    private static final ItemPortTopology TOPOLOGY = new ItemPortTopology(List.of(
-        new ItemPortPoint(BACK, new BlockPos(0, 0, 1), SOUTH),
-        new ItemPortPoint(TOP, BlockPos.ZERO, UP),
-        new ItemPortPoint(BOTTOM, BlockPos.ZERO, DOWN)
+    private static final PortTopology<ItemPortId> TOPOLOGY = new PortTopology<>(List.of(
+        new PortPoint<>(BACK, new BlockPos(0, 0, 1), SOUTH),
+        new PortPoint<>(TOP, BlockPos.ZERO, UP),
+        new PortPoint<>(BOTTOM, BlockPos.ZERO, DOWN)
     ));
     private static final Map<ItemPortId, ItemPortRoute> ROUTES = Map.of(
         BACK,
@@ -253,7 +255,7 @@ class ItemRuntimeParticipantPersistenceTest {
             FIXED,
             List.of(new PortRule<>(BACK, INPUT, Set.of(INPUT)))
         );
-        ItemPortTopology topology = new ItemPortTopology(List.of(new ItemPortPoint(
+        PortTopology<ItemPortId> topology = new PortTopology<>(List.of(new PortPoint<>(
             BACK,
             new BlockPos(0, 0, 1),
             SOUTH
@@ -286,7 +288,7 @@ class ItemRuntimeParticipantPersistenceTest {
     void shouldPersistStorageWithoutAnyDeclaredPorts() {
         for (var type : PortRules.ConfigurationType.values()) {
             PortRules<ItemPortId, ItemPortMode> rules = new PortRules<ItemPortId, ItemPortMode>(type, List.of());
-            ItemPortTopology topology = new ItemPortTopology(List.of());
+            PortTopology<ItemPortId> topology = new PortTopology<>(List.of());
             Fixture f = new Fixture(rules, topology, Map.of());
             f.storage().set(0, namedCoal(), 7);
             f.clearObservations();
@@ -539,7 +541,7 @@ class ItemRuntimeParticipantPersistenceTest {
 
         Fixture(
             PortRules<ItemPortId, ItemPortMode> rules,
-            ItemPortTopology topology,
+            PortTopology<ItemPortId> topology,
             Map<ItemPortId, ItemPortRoute> routes
         )
         {

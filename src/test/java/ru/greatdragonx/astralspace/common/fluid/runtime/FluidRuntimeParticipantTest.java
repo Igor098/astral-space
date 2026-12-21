@@ -18,8 +18,10 @@ import ru.greatdragonx.astralspace.common.fluid.storage.FluidTankRole;
 import ru.greatdragonx.astralspace.common.machine.WorldPortPoint;
 import ru.greatdragonx.astralspace.common.machine.lifecycle.MachineResourceChanges;
 import ru.greatdragonx.astralspace.common.machine.lifecycle.MachineRuntimeContext;
+import ru.greatdragonx.astralspace.common.machine.port.PortPoint;
 import ru.greatdragonx.astralspace.common.machine.port.PortRule;
 import ru.greatdragonx.astralspace.common.machine.port.PortRules;
+import ru.greatdragonx.astralspace.common.machine.port.PortTopology;
 
 import java.util.*;
 
@@ -48,10 +50,10 @@ class FluidRuntimeParticipantTest {
         new PortRule<>(BOTTOM, OUTPUT, Set.of(OUTPUT, DISABLED))
     )
     );
-    private static final FluidPortTopology TOPOLOGY = new FluidPortTopology(List.of(
-        new FluidPortPoint(BACK, new BlockPos(0, 0, 1), SOUTH),
-        new FluidPortPoint(TOP, BlockPos.ZERO, UP),
-        new FluidPortPoint(BOTTOM, BlockPos.ZERO, DOWN)
+    private static final PortTopology<FluidPortId> TOPOLOGY = new PortTopology<>(List.of(
+        new PortPoint<>(BACK, new BlockPos(0, 0, 1), SOUTH),
+        new PortPoint<>(TOP, BlockPos.ZERO, UP),
+        new PortPoint<>(BOTTOM, BlockPos.ZERO, DOWN)
     ));
     private static final Map<FluidPortId, FluidPortRoute> ROUTES = Map.of(
         BACK,
@@ -187,9 +189,9 @@ class FluidRuntimeParticipantTest {
     void shouldRejectMismatchedRuleRouteAndTopologyIds() {
         Fixture f = new Fixture();
         var definitions = f.definitions();
-        var missingPoint = new FluidPortTopology(TOPOLOGY.points().subList(0, 2));
+        var missingPoint = new PortTopology<>(TOPOLOGY.points().subList(0, 2));
         var extraPoint = new ArrayList<>(TOPOLOGY.points());
-        extraPoint.add(new FluidPortPoint(UNKNOWN, BlockPos.ZERO, NORTH));
+        extraPoint.add(new PortPoint<>(UNKNOWN, BlockPos.ZERO, NORTH));
         var missingRoute = new HashMap<>(ROUTES);
         missingRoute.remove(TOP);
         var extraRoute = new HashMap<>(ROUTES);
@@ -201,7 +203,7 @@ class FluidRuntimeParticipantTest {
             ),
             () -> assertThrows(
                 IllegalArgumentException.class,
-                () -> f.create(definitions, RULES, new FluidPortTopology(extraPoint), ROUTES)
+                () -> f.create(definitions, RULES, new PortTopology<>(extraPoint), ROUTES)
             ),
             () -> assertThrows(
                 IllegalArgumentException.class,
@@ -266,7 +268,7 @@ class FluidRuntimeParticipantTest {
         var routes = new HashMap<>(ROUTES);
         var points = new ArrayList<>(TOPOLOGY.points());
         Collections.reverse(points);
-        f.participant = f.create(definitions, RULES, new FluidPortTopology(points), routes);
+        f.participant = f.create(definitions, RULES, new PortTopology<>(points), routes);
         definitions.clear();
         routes.clear();
         f.open();
@@ -289,7 +291,7 @@ class FluidRuntimeParticipantTest {
     @Test
     void shouldSupportFixedPortsWithoutModeChanges() {
         var rules = new PortRules<>(FIXED, List.of(new PortRule<>(TOP, INPUT, Set.of(INPUT))));
-        var topology = new FluidPortTopology(List.of(new FluidPortPoint(TOP, BlockPos.ZERO, UP)));
+        var topology = new PortTopology<>(List.of(new PortPoint<>(TOP, BlockPos.ZERO, UP)));
         Fixture f = new Fixture(rules, topology, Map.of(TOP, ROUTES.get(TOP)));
         f.open();
         f.clearEvents();
@@ -305,7 +307,7 @@ class FluidRuntimeParticipantTest {
         for (var type : PortRules.ConfigurationType.values()) {
             Fixture f = new Fixture(
                 new PortRules<FluidPortId, FluidPortMode>(type, List.of()),
-                new FluidPortTopology(List.of()),
+                new PortTopology<>(List.of()),
                 Map.of()
             );
             f.open();
@@ -1017,8 +1019,8 @@ class FluidRuntimeParticipantTest {
         var rules = new PortRules<>(CONFIGURABLE, List.of(
             new PortRule<>(BACK, DISABLED, Set.of(INPUT, OUTPUT, SERVICE, DISABLED))
         ));
-        var topology = new FluidPortTopology(List.of(
-            new FluidPortPoint(BACK, new BlockPos(0, 0, 1), SOUTH)
+        var topology = new PortTopology<>(List.of(
+            new PortPoint<>(BACK, new BlockPos(0, 0, 1), SOUTH)
         ));
         f.participant = f.create(List.of(
             new FluidTankDefinition(RESULT, FluidTankRole.OUTPUT, 2_000, f::accept),
@@ -1083,8 +1085,8 @@ class FluidRuntimeParticipantTest {
         var rules = new PortRules<>(
             FIXED, List.of(new PortRule<>(BACK, INPUT, Set.of(INPUT)))
         );
-        var topology = new FluidPortTopology(List.of(
-            new FluidPortPoint(BACK, BlockPos.ZERO, SOUTH)
+        var topology = new PortTopology<>(List.of(
+            new PortPoint<>(BACK, BlockPos.ZERO, SOUTH)
         ));
         Fixture f = new Fixture(
             rules, topology, Map.of(BACK, new FluidPortRoute(List.of(FUEL), List.of(), List.of()))
@@ -1206,7 +1208,7 @@ class FluidRuntimeParticipantTest {
 
         Fixture(
             PortRules<FluidPortId, FluidPortMode> rules,
-            FluidPortTopology topology,
+            PortTopology<FluidPortId> topology,
             Map<FluidPortId, FluidPortRoute> routes
         )
         {
@@ -1232,7 +1234,7 @@ class FluidRuntimeParticipantTest {
             return structureReady;
         }
 
-        boolean available(FluidPortPoint point) {
+        boolean available(PortPoint<FluidPortId> point) {
             reads++;
             physicalReads++;
             duringAvailabilityCheck.run();
@@ -1253,7 +1255,7 @@ class FluidRuntimeParticipantTest {
         FluidRuntimeParticipant create(
             List<FluidTankDefinition> definitions,
             PortRules<FluidPortId, FluidPortMode> rules,
-            FluidPortTopology topology,
+            PortTopology<FluidPortId> topology,
             Map<FluidPortId, FluidPortRoute> routes
         )
         {

@@ -18,10 +18,7 @@ import ru.greatdragonx.astralspace.common.machine.WorldPortPoint;
 import ru.greatdragonx.astralspace.common.machine.lifecycle.MachineResourceChanges;
 import ru.greatdragonx.astralspace.common.machine.lifecycle.MachineRuntimeContext;
 import ru.greatdragonx.astralspace.common.machine.lifecycle.MachineRuntimeParticipant;
-import ru.greatdragonx.astralspace.common.machine.port.PortConfiguration;
-import ru.greatdragonx.astralspace.common.machine.port.PortPolicy;
-import ru.greatdragonx.astralspace.common.machine.port.PortPolicyFactory;
-import ru.greatdragonx.astralspace.common.machine.port.PortRules;
+import ru.greatdragonx.astralspace.common.machine.port.*;
 import ru.greatdragonx.astralspace.common.serialization.StrictNbtReader;
 
 import java.util.*;
@@ -80,7 +77,7 @@ public final class EnergyRuntimeParticipant implements MachineRuntimeParticipant
 
     private final EnergyComponent energy;
     private final PortRules<EnergyPortId, EnergyPortMode> portRules;
-    private final EnergyPortTopology portTopology;
+    private final PortTopology<EnergyPortId> portTopology;
     private final PortPolicy<EnergyPortId, EnergyPortMode> portPolicy;
     private final @Nullable PortConfiguration<EnergyPortId, EnergyPortMode> portConfiguration;
 
@@ -91,7 +88,7 @@ public final class EnergyRuntimeParticipant implements MachineRuntimeParticipant
     private boolean runtimePrepared = false;
 
     private final BooleanSupplier structureReady;
-    private final Predicate<EnergyPortPoint> portPhysicallyAvailable;
+    private final Predicate<PortPoint<EnergyPortId>> portPhysicallyAvailable;
     private final BiPredicate<EnergyPortId, WorldPortPoint> endpointPresent;
 
     private final Runnable onEnergyChanged;
@@ -204,9 +201,9 @@ public final class EnergyRuntimeParticipant implements MachineRuntimeParticipant
         @NonNull MachineRuntimeContext context,
         long capacity,
         @NonNull PortRules<EnergyPortId, EnergyPortMode> portRules,
-        @NonNull EnergyPortTopology portTopology,
+        @NonNull PortTopology<EnergyPortId> portTopology,
         @NonNull BooleanSupplier structureReady,
-        @NonNull Predicate<EnergyPortPoint> portPhysicallyAvailable,
+        @NonNull Predicate<PortPoint<EnergyPortId>> portPhysicallyAvailable,
         @NonNull BiPredicate<EnergyPortId, WorldPortPoint> endpointPresent,
         @NonNull Runnable onEnergyChanged,
         @NonNull Consumer<EnergyPortId> onConfigurationChanged,
@@ -239,8 +236,7 @@ public final class EnergyRuntimeParticipant implements MachineRuntimeParticipant
             "synchronizeTransferPorts cannot be null"
         );
 
-        validatePortIds(portRules, portTopology);
-        validateAllowedPortModes(portRules);
+        PortRuntimeValidator.validate(portRules, portTopology, EnergyPortMode.DISABLED);
         this.portRules = portRules;
         this.portTopology = portTopology;
 
@@ -434,7 +430,7 @@ public final class EnergyRuntimeParticipant implements MachineRuntimeParticipant
      *
      * @return топология энергетических портов
      */
-    public @NonNull EnergyPortTopology getPortTopology() {
+    public @NonNull PortTopology<EnergyPortId> getPortTopology() {
         return this.portTopology;
     }
 
@@ -927,8 +923,8 @@ public final class EnergyRuntimeParticipant implements MachineRuntimeParticipant
             return false;
         }
 
-        Optional<EnergyPortPoint> point = this.portTopology.points().stream().filter(p -> p.portId()
-            .equals(portId)).findFirst();
+        Optional<PortPoint<EnergyPortId>> point =
+            this.portTopology.points().stream().filter(p -> p.portId().equals(portId)).findFirst();
 
         return point.filter(this.portPhysicallyAvailable).isPresent();
     }
@@ -1571,75 +1567,6 @@ public final class EnergyRuntimeParticipant implements MachineRuntimeParticipant
         }
 
         this.portConfiguration.restoreModes(restoredModes, this.portPolicy);
-    }
-
-    /**
-     * Проверяет соответствие логических идентификаторов
-     * энергетических портов в правилах и топологии.
-     *
-     * <p>Множества идентификаторов должны полностью
-     * совпадать независимо от порядка их объявления.</p>
-     *
-     * @param portRules    правила энергетических портов
-     * @param portTopology топология энергетических портов
-     * @throws NullPointerException     если любой аргумент
-     *                                  равен null
-     * @throws IllegalArgumentException если множества
-     *                                  идентификаторов
-     *                                  не совпадают
-     */
-    private static void validatePortIds(
-        @NonNull PortRules<EnergyPortId, EnergyPortMode> portRules,
-        @NonNull EnergyPortTopology portTopology
-    )
-    {
-        Objects.requireNonNull(portRules, "portRules cannot be null");
-        Objects.requireNonNull(portTopology, "portTopology cannot be null");
-
-        Set<EnergyPortId> rulesPortIds = new HashSet<>(portRules.portIds());
-        Set<EnergyPortId> topologyPortIds = new HashSet<>(portTopology.portIds());
-
-        if (!rulesPortIds.equals(topologyPortIds)) {
-            throw new IllegalArgumentException(
-                "Energy port rules and topology must contain the same port IDs");
-        }
-    }
-
-    /**
-     * Проверяет допустимые режимы энергетических портов
-     * при сборке энергетического участника.
-     *
-     * <p>Каждый порт изменяемой конфигурации должен
-     * поддерживать режим {@link EnergyPortMode#DISABLED},
-     * используемый для отключения порта и безопасного
-     * восстановления повреждённых сохранённых настроек.</p>
-     *
-     * <p>Для фиксированной конфигурации дополнительная
-     * проверка допустимых режимов не выполняется.</p>
-     *
-     * @param portRules правила энергетических портов
-     * @throws IllegalArgumentException если изменяемый
-     *                                  порт не поддерживает
-     *                                  режим DISABLED
-     */
-    private static void validateAllowedPortModes(
-        @NonNull PortRules<EnergyPortId, EnergyPortMode> portRules
-    )
-    {
-        if (portRules.configurationType() == PortRules.ConfigurationType.FIXED) {
-            return;
-        }
-
-        for (Map.Entry<EnergyPortId, Set<EnergyPortMode>> entry : portRules.allowedModes()
-            .entrySet()) {
-            EnergyPortId portId = entry.getKey();
-            Set<EnergyPortMode> modes = entry.getValue();
-
-            if (!modes.contains(EnergyPortMode.DISABLED)) {
-                throw new IllegalArgumentException(
-                    "Configurable energy port must allow DISABLED mode: " + portId.value());
-            }
-        }
     }
 
     /**

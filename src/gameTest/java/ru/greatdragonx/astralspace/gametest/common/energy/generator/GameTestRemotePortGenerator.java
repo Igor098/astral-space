@@ -17,10 +17,13 @@ import ru.greatdragonx.astralspace.common.energy.blockentities.AbstractGenerator
 import ru.greatdragonx.astralspace.common.energy.generation.GenerationProcess;
 import ru.greatdragonx.astralspace.common.energy.generation.GeneratorConfiguration;
 import ru.greatdragonx.astralspace.common.energy.generation.GeneratorEnergySpec;
-import ru.greatdragonx.astralspace.common.energy.port.*;
-import ru.greatdragonx.astralspace.gametest.AstralSpaceGameTestMod;
+import ru.greatdragonx.astralspace.common.energy.port.EnergyPortId;
+import ru.greatdragonx.astralspace.common.energy.port.EnergyPortMode;
+import ru.greatdragonx.astralspace.common.machine.port.PortPoint;
 import ru.greatdragonx.astralspace.common.machine.port.PortRule;
 import ru.greatdragonx.astralspace.common.machine.port.PortRules;
+import ru.greatdragonx.astralspace.common.machine.port.PortTopology;
+import ru.greatdragonx.astralspace.gametest.AstralSpaceGameTestMod;
 
 import java.util.List;
 import java.util.Set;
@@ -56,19 +59,14 @@ final class GameTestRemotePortGenerator extends AbstractGeneratorBlockEntity {
     private GameTestRemotePortGenerator(BlockPos pos, BlockState state) {
         super(
             TYPE.get(), pos, state, new GeneratorConfiguration(
-                new GeneratorEnergySpec(10_000, 80, 40),
-                new PortRules<>(PortRules.ConfigurationType.FIXED,
-                    List.of(new PortRule<>(
-                        REMOTE,
-                        EnergyPortMode.OUTPUT,
-                        Set.of(EnergyPortMode.OUTPUT)
-                    ))
-                ),
-                new EnergyPortTopology(List.of(new EnergyPortPoint(
+                new GeneratorEnergySpec(10_000, 80, 40), new PortRules<>(
+                PortRules.ConfigurationType.FIXED,
+                List.of(new PortRule<>(
                     REMOTE,
-                    REMOTE_OFFSET,
-                    Direction.EAST
-                )))
+                    EnergyPortMode.OUTPUT,
+                    Set.of(EnergyPortMode.OUTPUT)
+                ))
+            ), new PortTopology<>(List.of(new PortPoint<>(REMOTE, REMOTE_OFFSET, Direction.EAST)))
             )
         );
         bindGenerationProcess(new GenerationProcess() {
@@ -83,7 +81,7 @@ final class GameTestRemotePortGenerator extends AbstractGeneratorBlockEntity {
     }
 
     @Override
-    protected boolean isEnergyPortPhysicallyAvailable(@NonNull EnergyPortPoint point) {
+    protected boolean isEnergyPortPhysicallyAvailable(@NonNull PortPoint<EnergyPortId> point) {
         return REMOTE.equals(point.portId());
     }
 

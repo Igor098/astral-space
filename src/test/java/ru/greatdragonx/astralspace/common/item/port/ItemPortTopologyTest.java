@@ -4,9 +4,9 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import org.junit.jupiter.api.Test;
 import ru.greatdragonx.astralspace.common.energy.port.EnergyPortId;
-import ru.greatdragonx.astralspace.common.energy.port.EnergyPortPoint;
-import ru.greatdragonx.astralspace.common.energy.port.EnergyPortTopology;
 import ru.greatdragonx.astralspace.common.machine.WorldPortPoint;
+import ru.greatdragonx.astralspace.common.machine.port.PortPoint;
+import ru.greatdragonx.astralspace.common.machine.port.PortTopology;
 
 import java.util.*;
 
@@ -24,7 +24,7 @@ class ItemPortTopologyTest {
     // ITOP-04
     @Test
     void shouldAcceptEmptyTopology() {
-        ItemPortTopology topology = topology();
+        PortTopology<ItemPortId> topology = topology();
 
         assertAll(
             () -> assertTrue(topology.points().isEmpty()),
@@ -34,23 +34,23 @@ class ItemPortTopologyTest {
 
     @Test
     void shouldRejectNullPointsListAndElement() {
-        List<ItemPortPoint> points = new ArrayList<>();
+        List<PortPoint<ItemPortId>> points = new ArrayList<>();
         points.add(point(A, BlockPos.ZERO, SOUTH));
         points.add(null);
 
         assertAll(
-            () -> assertThrows(NullPointerException.class, () -> new ItemPortTopology(null)),
-            () -> assertThrows(NullPointerException.class, () -> new ItemPortTopology(points))
+            () -> assertThrows(NullPointerException.class, () -> new PortTopology<>(null)),
+            () -> assertThrows(NullPointerException.class, () -> new PortTopology<>(points))
         );
     }
 
     @Test
     void shouldDefensivelyCopyPointsAndPreserveDeclarationOrder() {
-        ItemPortPoint c = point(C, BlockPos.ZERO, UP);
-        ItemPortPoint a = point(A, BlockPos.ZERO, SOUTH);
-        ItemPortPoint b = point(B, BlockPos.ZERO, EAST);
-        List<ItemPortPoint> source = new ArrayList<>(List.of(c, a, b));
-        ItemPortTopology topology = new ItemPortTopology(source);
+        PortPoint<ItemPortId> c = point(C, BlockPos.ZERO, UP);
+        PortPoint<ItemPortId> a = point(A, BlockPos.ZERO, SOUTH);
+        PortPoint<ItemPortId> b = point(B, BlockPos.ZERO, EAST);
+        List<PortPoint<ItemPortId>> source = new ArrayList<>(List.of(c, a, b));
+        PortTopology<ItemPortId> topology = new PortTopology<>(source);
 
         source.clear();
         source.add(point(A, new BlockPos(1, 2, 3), WEST));
@@ -63,9 +63,9 @@ class ItemPortTopologyTest {
 
     @Test
     void shouldExposeUnmodifiablePointsAndPortIds() {
-        ItemPortPoint a = point(A, BlockPos.ZERO, SOUTH);
-        ItemPortTopology topology = topology(a);
-        List<ItemPortPoint> points = topology.points();
+        PortPoint<ItemPortId> a = point(A, BlockPos.ZERO, SOUTH);
+        PortTopology<ItemPortId> topology = topology(a);
+        List<PortPoint<ItemPortId>> points = topology.points();
         List<ItemPortId> ids = topology.portIds();
 
         assertAll(
@@ -83,15 +83,15 @@ class ItemPortTopologyTest {
 
     @Test
     void shouldCompareTopologiesByOrderedPointValues() {
-        ItemPortTopology first = topology(
+        PortTopology<ItemPortId> first = topology(
             point(A, BlockPos.ZERO, SOUTH),
             point(B, BlockPos.ZERO, EAST)
         );
-        ItemPortTopology equal = topology(
+        PortTopology<ItemPortId> equal = topology(
             point(new ItemPortId(A.value()), new BlockPos(0, 0, 0), SOUTH),
             point(B, BlockPos.ZERO, EAST)
         );
-        ItemPortTopology reordered = topology(first.points().get(1), first.points().get(0));
+        PortTopology<ItemPortId> reordered = topology(first.points().get(1), first.points().get(0));
 
         assertAll(
             () -> assertEquals(first, equal),
@@ -103,24 +103,24 @@ class ItemPortTopologyTest {
     // ITOP-05
     @Test
     void shouldAcceptDifferentFacesAtSamePosition() {
-        ItemPortPoint a = point(A, BlockPos.ZERO, SOUTH);
-        ItemPortPoint b = point(B, BlockPos.ZERO, EAST);
+        PortPoint<ItemPortId> a = point(A, BlockPos.ZERO, SOUTH);
+        PortPoint<ItemPortId> b = point(B, BlockPos.ZERO, EAST);
 
         assertEquals(List.of(a, b), topology(a, b).points());
     }
 
     @Test
     void shouldAcceptSameFaceAtDifferentPositions() {
-        ItemPortPoint a = point(A, new BlockPos(-1, 0, 1), SOUTH);
-        ItemPortPoint b = point(B, new BlockPos(1, 0, 1), SOUTH);
+        PortPoint<ItemPortId> a = point(A, new BlockPos(-1, 0, 1), SOUTH);
+        PortPoint<ItemPortId> b = point(B, new BlockPos(1, 0, 1), SOUTH);
 
         assertEquals(List.of(a, b), topology(a, b).points());
     }
 
     @Test
     void shouldRejectRepeatedPointAndDuplicateIdAtDifferentPhysicalPoints() {
-        ItemPortPoint a = point(A, BlockPos.ZERO, SOUTH);
-        ItemPortPoint duplicate = point(new ItemPortId(A.value()), new BlockPos(1, 2, 3), EAST);
+        PortPoint<ItemPortId> a = point(A, BlockPos.ZERO, SOUTH);
+        PortPoint<ItemPortId> duplicate = point(new ItemPortId(A.value()), new BlockPos(1, 2, 3), EAST);
 
         assertAll(
             () -> assertThrows(IllegalArgumentException.class, () -> topology(a, a)),
@@ -130,9 +130,9 @@ class ItemPortTopologyTest {
 
     @Test
     void shouldRejectDuplicatePhysicalPointWithDifferentIdsAfterOtherValidPoints() {
-        ItemPortPoint a = point(A, new BlockPos(2, 3, 4), UP);
-        ItemPortPoint b = point(B, new BlockPos(2, 3, 4), EAST);
-        ItemPortPoint c = point(C, new BlockPos(2, 3, 4), UP);
+        PortPoint<ItemPortId> a = point(A, new BlockPos(2, 3, 4), UP);
+        PortPoint<ItemPortId> b = point(B, new BlockPos(2, 3, 4), EAST);
+        PortPoint<ItemPortId> c = point(C, new BlockPos(2, 3, 4), UP);
 
         assertThrows(IllegalArgumentException.class, () -> topology(a, b, c));
     }
@@ -153,7 +153,7 @@ class ItemPortTopologyTest {
 
         for (int i = 0; i < FACINGS.length; i++) {
             for (int j = 0; j < localFaces.length; j++) {
-                ItemPortTopology topology = topology(point(A, offset, localFaces[j]));
+                PortTopology<ItemPortId> topology = topology(point(A, offset, localFaces[j]));
                 String context = "Facing: " + FACINGS[i] + ", local face: " + localFaces[j];
 
                 assertEquals(
@@ -177,7 +177,7 @@ class ItemPortTopologyTest {
 
     @Test
     void shouldPreserveZeroAndPureVerticalOffsetsForAllFacings() {
-        ItemPortTopology topology = topology(
+        PortTopology<ItemPortId> topology = topology(
             point(A, BlockPos.ZERO, UP),
             point(B, new BlockPos(0, -5, 0), DOWN)
         );
@@ -191,7 +191,7 @@ class ItemPortTopologyTest {
     // ITOP-07
     @Test
     void shouldResolveTwoPortsWithSameLocalFaceIndependently() {
-        ItemPortTopology topology = twoOutputs();
+        PortTopology<ItemPortId> topology = twoOutputs();
 
         assertAll(
             () -> assertResolved(topology, A, ORIGIN, NORTH, new BlockPos(99, 64, 201), SOUTH),
@@ -207,8 +207,8 @@ class ItemPortTopologyTest {
 
     @Test
     void shouldUseRequestedOriginAndFacingWithoutChangingTopology() {
-        ItemPortTopology topology = twoOutputs();
-        List<ItemPortPoint> original = List.copyOf(topology.points());
+        PortTopology<ItemPortId> topology = twoOutputs();
+        List<PortPoint<ItemPortId>> original = List.copyOf(topology.points());
         BlockPos otherOrigin = new BlockPos(-10, 30, -20);
         ItemPortId equalA = new ItemPortId(A.value());
 
@@ -229,7 +229,7 @@ class ItemPortTopologyTest {
     @Test
     void shouldNotAliasMutableOriginEvenForZeroOffset() {
         BlockPos.MutableBlockPos origin = new BlockPos.MutableBlockPos(100, 64, 200);
-        ItemPortTopology topology = topology(point(A, BlockPos.ZERO, SOUTH));
+        PortTopology<ItemPortId> topology = topology(point(A, BlockPos.ZERO, SOUTH));
         WorldPortPoint resolved = topology.resolvePort(A, origin, NORTH).orElseThrow();
 
         origin.set(10, 20, 30);
@@ -243,7 +243,7 @@ class ItemPortTopologyTest {
 
     @Test
     void shouldRoundTripEveryPortAcrossAllFacingsAndMultipleOrigins() {
-        ItemPortTopology topology = topology(
+        PortTopology<ItemPortId> topology = topology(
             point(A, new BlockPos(-1, 0, 1), SOUTH),
             point(B, new BlockPos(1, 0, 1), SOUTH),
             point(C, new BlockPos(-1, 0, 1), UP),
@@ -274,7 +274,7 @@ class ItemPortTopologyTest {
     // ITOP-08
     @Test
     void shouldDistinguishDifferentFacesAtSameWorldPosition() {
-        ItemPortTopology topology = topology(
+        PortTopology<ItemPortId> topology = topology(
             point(A, new BlockPos(2, 1, 3), SOUTH),
             point(B, new BlockPos(2, 1, 3), EAST),
             point(C, new BlockPos(2, 1, 3), UP)
@@ -291,7 +291,7 @@ class ItemPortTopologyTest {
 
     @Test
     void shouldReturnEmptyWhenOnlyPositionOrOnlyFaceMatches() {
-        ItemPortTopology topology = twoOutputs();
+        PortTopology<ItemPortId> topology = twoOutputs();
 
         assertAll(
             () -> assertEquals(
@@ -304,7 +304,7 @@ class ItemPortTopologyTest {
 
     @Test
     void shouldNotTreatNeighborPositionAsPortPosition() {
-        ItemPortTopology topology = topology(point(A, BlockPos.ZERO, SOUTH));
+        PortTopology<ItemPortId> topology = topology(point(A, BlockPos.ZERO, SOUTH));
 
         assertEquals(
             Optional.empty(),
@@ -324,7 +324,7 @@ class ItemPortTopologyTest {
     // ITOP-09
     @Test
     void shouldRejectNullResolveArgumentsBeforeSearching() {
-        for (ItemPortTopology topology : List.of(topology(), twoOutputs())) {
+        for (PortTopology<ItemPortId> topology : List.of(topology(), twoOutputs())) {
             assertAll(
                 () -> assertThrows(
                     NullPointerException.class,
@@ -344,7 +344,7 @@ class ItemPortTopologyTest {
 
     @Test
     void shouldRejectNullFindArgumentsBeforeSearching() {
-        for (ItemPortTopology topology : List.of(topology(), twoOutputs())) {
+        for (PortTopology<ItemPortId> topology : List.of(topology(), twoOutputs())) {
             assertAll(
                 () -> assertThrows(
                     NullPointerException.class,
@@ -365,7 +365,7 @@ class ItemPortTopologyTest {
 
     @Test
     void shouldRejectVerticalFacingBeforeSearchingEvenWithVerticalOutwardFace() {
-        for (ItemPortTopology topology : List.of(
+        for (PortTopology<ItemPortId> topology : List.of(
             topology(),
             twoOutputs(),
             topology(point(A, BlockPos.ZERO, UP))
@@ -396,8 +396,8 @@ class ItemPortTopologyTest {
         ItemPortId itemId = new ItemPortId("test.shared");
         EnergyPortId energyId = new EnergyPortId("test.shared");
         BlockPos offset = new BlockPos(-2, 1, 3);
-        ItemPortTopology item = topology(point(itemId, offset, SOUTH));
-        EnergyPortTopology energy = new EnergyPortTopology(List.of(new EnergyPortPoint(
+        PortTopology<ItemPortId> item = topology(point(itemId, offset, SOUTH));
+        PortTopology<EnergyPortId> energy = new PortTopology<>(List.of(new PortPoint<>(
             energyId,
             offset,
             SOUTH
@@ -414,15 +414,16 @@ class ItemPortTopologyTest {
         );
     }
 
-    private static ItemPortPoint point(ItemPortId id, BlockPos offset, Direction face) {
-        return new ItemPortPoint(id, offset, face);
+    private static PortPoint<ItemPortId> point(ItemPortId id, BlockPos offset, Direction face) {
+        return new PortPoint<>(id, offset, face);
     }
 
-    private static ItemPortTopology topology(ItemPortPoint... points) {
-        return new ItemPortTopology(List.of(points));
+    @SafeVarargs
+    private static PortTopology<ItemPortId> topology(PortPoint<ItemPortId>... points) {
+        return new PortTopology<>(List.of(points));
     }
 
-    private static ItemPortTopology twoOutputs() {
+    private static PortTopology<ItemPortId> twoOutputs() {
         return topology(
             point(A, new BlockPos(-1, 0, 1), SOUTH),
             point(B, new BlockPos(1, 0, 1), SOUTH)
@@ -430,7 +431,7 @@ class ItemPortTopologyTest {
     }
 
     private static void assertResolved(
-        ItemPortTopology topology,
+        PortTopology<ItemPortId> topology,
         ItemPortId id,
         BlockPos origin,
         Direction facing,

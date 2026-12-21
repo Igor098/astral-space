@@ -18,8 +18,10 @@ import ru.greatdragonx.astralspace.common.item.storage.ItemSlotRole;
 import ru.greatdragonx.astralspace.common.machine.WorldPortPoint;
 import ru.greatdragonx.astralspace.common.machine.lifecycle.MachineResourceChanges;
 import ru.greatdragonx.astralspace.common.machine.lifecycle.MachineRuntimeContext;
+import ru.greatdragonx.astralspace.common.machine.port.PortPoint;
 import ru.greatdragonx.astralspace.common.machine.port.PortRule;
 import ru.greatdragonx.astralspace.common.machine.port.PortRules;
+import ru.greatdragonx.astralspace.common.machine.port.PortTopology;
 
 import java.util.*;
 
@@ -48,10 +50,10 @@ class ItemRuntimeParticipantTest {
         new PortRule<>(BOTTOM, OUTPUT, Set.of(OUTPUT, DISABLED))
     )
     );
-    private static final ItemPortTopology TOPOLOGY = new ItemPortTopology(List.of(
-        new ItemPortPoint(BACK, new BlockPos(0, 0, 1), SOUTH),
-        new ItemPortPoint(TOP, BlockPos.ZERO, UP),
-        new ItemPortPoint(BOTTOM, BlockPos.ZERO, DOWN)
+    private static final PortTopology<ItemPortId> TOPOLOGY = new PortTopology<>(List.of(
+        new PortPoint<>(BACK, new BlockPos(0, 0, 1), SOUTH),
+        new PortPoint<>(TOP, BlockPos.ZERO, UP),
+        new PortPoint<>(BOTTOM, BlockPos.ZERO, DOWN)
     ));
     private static final Map<ItemPortId, ItemPortRoute> ROUTES = Map.of(
         BACK,
@@ -190,9 +192,9 @@ class ItemRuntimeParticipantTest {
     void shouldRejectMismatchedRuleRouteAndTopologyIds() {
         Fixture f = new Fixture();
         var definitions = f.definitions();
-        var missingPoint = new ItemPortTopology(TOPOLOGY.points().subList(0, 2));
+        var missingPoint = new PortTopology<>(TOPOLOGY.points().subList(0, 2));
         var extraPoint = new ArrayList<>(TOPOLOGY.points());
-        extraPoint.add(new ItemPortPoint(UNKNOWN, BlockPos.ZERO, NORTH));
+        extraPoint.add(new PortPoint<>(UNKNOWN, BlockPos.ZERO, NORTH));
         var missingRoute = new HashMap<>(ROUTES);
         missingRoute.remove(TOP);
         var extraRoute = new HashMap<>(ROUTES);
@@ -204,7 +206,7 @@ class ItemRuntimeParticipantTest {
             ),
             () -> assertThrows(
                 IllegalArgumentException.class,
-                () -> f.create(definitions, RULES, new ItemPortTopology(extraPoint), ROUTES)
+                () -> f.create(definitions, RULES, new PortTopology<>(extraPoint), ROUTES)
             ),
             () -> assertThrows(
                 IllegalArgumentException.class,
@@ -271,7 +273,7 @@ class ItemRuntimeParticipantTest {
         var routes = new HashMap<>(ROUTES);
         var points = new ArrayList<>(TOPOLOGY.points());
         Collections.reverse(points);
-        f.participant = f.create(definitions, RULES, new ItemPortTopology(points), routes);
+        f.participant = f.create(definitions, RULES, new PortTopology<>(points), routes);
         definitions.clear();
         routes.clear();
         f.open();
@@ -295,7 +297,7 @@ class ItemRuntimeParticipantTest {
     @Test
     void shouldSupportFixedPortsWithoutModeChanges() {
         var rules = new PortRules<>(FIXED, List.of(new PortRule<>(TOP, INPUT, Set.of(INPUT))));
-        var topology = new ItemPortTopology(List.of(new ItemPortPoint(TOP, BlockPos.ZERO, UP)));
+        var topology = new PortTopology<>(List.of(new PortPoint<>(TOP, BlockPos.ZERO, UP)));
         Fixture f = new Fixture(rules, topology, Map.of(TOP, ROUTES.get(TOP)));
         f.open();
         f.clearEvents();
@@ -312,7 +314,7 @@ class ItemRuntimeParticipantTest {
         for (var type : PortRules.ConfigurationType.values()) {
             Fixture f = new Fixture(
                 new PortRules<ItemPortId, ItemPortMode>(type, List.of()),
-                new ItemPortTopology(List.of()),
+                new PortTopology<>(List.of()),
                 Map.of()
             );
             f.open();
@@ -1106,7 +1108,7 @@ class ItemRuntimeParticipantTest {
 
         Fixture(
             PortRules<ItemPortId, ItemPortMode> rules,
-            ItemPortTopology topology,
+            PortTopology<ItemPortId> topology,
             Map<ItemPortId, ItemPortRoute> routes
         )
         {
@@ -1132,7 +1134,7 @@ class ItemRuntimeParticipantTest {
             return structureReady;
         }
 
-        boolean available(ItemPortPoint point) {
+        boolean available(PortPoint<ItemPortId> point) {
             reads++;
             physicalReads++;
             duringAvailabilityCheck.run();
@@ -1153,7 +1155,7 @@ class ItemRuntimeParticipantTest {
         ItemRuntimeParticipant create(
             List<ItemSlotDefinition> definitions,
             PortRules<ItemPortId, ItemPortMode> rules,
-            ItemPortTopology topology,
+            PortTopology<ItemPortId> topology,
             Map<ItemPortId, ItemPortRoute> routes
         )
         {

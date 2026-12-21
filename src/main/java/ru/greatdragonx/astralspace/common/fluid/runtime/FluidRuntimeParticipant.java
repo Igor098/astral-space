@@ -21,10 +21,7 @@ import ru.greatdragonx.astralspace.common.machine.WorldPortPoint;
 import ru.greatdragonx.astralspace.common.machine.lifecycle.MachineResourceChanges;
 import ru.greatdragonx.astralspace.common.machine.lifecycle.MachineRuntimeContext;
 import ru.greatdragonx.astralspace.common.machine.lifecycle.MachineRuntimeParticipant;
-import ru.greatdragonx.astralspace.common.machine.port.PortConfiguration;
-import ru.greatdragonx.astralspace.common.machine.port.PortPolicy;
-import ru.greatdragonx.astralspace.common.machine.port.PortPolicyFactory;
-import ru.greatdragonx.astralspace.common.machine.port.PortRules;
+import ru.greatdragonx.astralspace.common.machine.port.*;
 
 import java.util.*;
 import java.util.function.BiPredicate;
@@ -82,14 +79,14 @@ public final class FluidRuntimeParticipant implements MachineRuntimeParticipant 
     private final MachineRuntimeContext context;
     private final MachineFluidStorage storage;
     private final PortRules<FluidPortId, FluidPortMode> portRules;
-    private final FluidPortTopology portTopology;
+    private final PortTopology<FluidPortId> portTopology;
     private final FluidPortRouting portRouting;
     private final PortPolicy<FluidPortId, FluidPortMode> portPolicy;
     private final @Nullable PortConfiguration<FluidPortId, FluidPortMode> portConfiguration;
     private final Map<FluidPortId, FluidPortHandler> portHandlers;
 
     private final BooleanSupplier structureReady;
-    private final Predicate<FluidPortPoint> portPhysicallyAvailable;
+    private final Predicate<PortPoint<FluidPortId>> portPhysicallyAvailable;
     private final BiPredicate<FluidPortId, WorldPortPoint> endpointPresent;
     private final Consumer<FluidPortId> onConfigurationChanged;
 
@@ -222,10 +219,10 @@ public final class FluidRuntimeParticipant implements MachineRuntimeParticipant 
         @NonNull MachineRuntimeContext context,
         @NonNull List<FluidTankDefinition> tankDefinitions,
         @NonNull PortRules<FluidPortId, FluidPortMode> portRules,
-        @NonNull FluidPortTopology portTopology,
+        @NonNull PortTopology<FluidPortId> portTopology,
         @NonNull Map<FluidPortId, FluidPortRoute> routes,
         @NonNull BooleanSupplier structureReady,
-        @NonNull Predicate<FluidPortPoint> portPhysicallyAvailable,
+        @NonNull Predicate<PortPoint<FluidPortId>> portPhysicallyAvailable,
         @NonNull BiPredicate<FluidPortId, WorldPortPoint> endpointPresent,
         @NonNull Consumer<FluidPortId> onConfigurationChanged
     )
@@ -248,8 +245,7 @@ public final class FluidRuntimeParticipant implements MachineRuntimeParticipant 
             "onConfigurationChanged cannot be null"
         );
 
-        validatePortIds(portRules, portTopology);
-        validateAllowedPortModes(portRules);
+        PortRuntimeValidator.validate(portRules, portTopology, FluidPortMode.DISABLED);
         this.portRules = portRules;
         this.portTopology = portTopology;
 
@@ -884,8 +880,8 @@ public final class FluidRuntimeParticipant implements MachineRuntimeParticipant 
             return false;
         }
 
-        Optional<FluidPortPoint> point = this.portTopology.points().stream().filter(p -> p.portId()
-            .equals(portId)).findFirst();
+        Optional<PortPoint<FluidPortId>> point =
+            this.portTopology.points().stream().filter(p -> p.portId().equals(portId)).findFirst();
 
         return point.filter(this.portPhysicallyAvailable).isPresent();
     }
@@ -1438,85 +1434,6 @@ public final class FluidRuntimeParticipant implements MachineRuntimeParticipant 
         }
 
         this.portConfiguration.restoreModes(restoredModes, this.portPolicy);
-    }
-
-    /**
-     * Проверяет согласованность идентификаторов
-     * жидкостных портов между правилами и топологией.
-     *
-     * <p>Множество идентификаторов портов,
-     * определённых правилами, должно полностью
-     * совпадать с множеством идентификаторов
-     * портов, определённых топологией.</p>
-     *
-     * <p>Порядок объявления портов не имеет значения.</p>
-     *
-     * @param portRules    правила жидкостных портов
-     * @param portTopology топология жидкостных портов
-     * @throws NullPointerException     если любой аргумент
-     *                                  равен {@code null}
-     * @throws IllegalArgumentException если множества
-     *                                  идентификаторов
-     *                                  портов не совпадают
-     */
-    private static void validatePortIds(
-        @NonNull PortRules<FluidPortId, FluidPortMode> portRules,
-        @NonNull FluidPortTopology portTopology
-    )
-    {
-        Objects.requireNonNull(portRules, "portRules cannot be null");
-        Objects.requireNonNull(portTopology, "portTopology cannot be null");
-
-        Set<FluidPortId> rulesPortIds = new HashSet<>(portRules.portIds());
-        Set<FluidPortId> topologyPortIds = new HashSet<>(portTopology.portIds());
-
-        if (!rulesPortIds.equals(topologyPortIds)) {
-            throw new IllegalArgumentException(
-                "Fluid port rules and topology must contain the same port IDs");
-        }
-    }
-
-    /**
-     * Проверяет допустимые режимы конфигурируемых
-     * жидкостных портов.
-     *
-     * <p>Каждый конфигурируемый порт должен
-     * допускать режим {@link FluidPortMode#DISABLED}.</p>
-     *
-     * <p>Данное требование обеспечивает возможность
-     * безопасного восстановления конфигурации
-     * при обнаружении некорректных сохранённых
-     * значений режимов портов.</p>
-     *
-     * <p>Для портов с фиксированной конфигурацией
-     * данное требование не применяется.</p>
-     *
-     * @param portRules правила жидкостных портов
-     * @throws NullPointerException     если правила
-     *                                  равны {@code null}
-     * @throws IllegalArgumentException если хотя бы
-     *                                  один конфигурируемый
-     *                                  порт не допускает
-     *                                  режим DISABLED
-     */
-    private static void validateAllowedPortModes(
-        @NonNull PortRules<FluidPortId, FluidPortMode> portRules
-    )
-    {
-        if (portRules.configurationType() == PortRules.ConfigurationType.FIXED) {
-            return;
-        }
-
-        for (Map.Entry<FluidPortId, Set<FluidPortMode>> entry : portRules.allowedModes()
-            .entrySet()) {
-            FluidPortId portId = entry.getKey();
-            Set<FluidPortMode> modes = entry.getValue();
-
-            if (!modes.contains(FluidPortMode.DISABLED)) {
-                throw new IllegalArgumentException(
-                    "Configurable fluid port must allow DISABLED mode: " + portId.value());
-            }
-        }
     }
 
     /**

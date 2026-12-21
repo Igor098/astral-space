@@ -3,6 +3,7 @@ package ru.greatdragonx.astralspace.common.energy.port;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import org.junit.jupiter.api.Test;
+import ru.greatdragonx.astralspace.common.machine.port.PortPoint;
 
 import java.util.HashSet;
 import java.util.Set;
@@ -16,7 +17,7 @@ class EnergyPortPointTest {
     @Test
     void shouldCreatePointWithProvidedValues() {
         BlockPos offset = new BlockPos(2, 3, 4);
-        EnergyPortPoint point = new EnergyPortPoint(PORT, offset, Direction.SOUTH);
+        PortPoint<EnergyPortId> point = new PortPoint<>(PORT, offset, Direction.SOUTH);
 
         assertAll(
             () -> assertEquals(PORT, point.portId()),
@@ -27,7 +28,7 @@ class EnergyPortPointTest {
 
     @Test
     void shouldAcceptZeroOffsetForSingleBlockMachine() {
-        EnergyPortPoint point = new EnergyPortPoint(PORT, BlockPos.ZERO, Direction.SOUTH);
+        PortPoint<EnergyPortId> point = new PortPoint<>(PORT, BlockPos.ZERO, Direction.SOUTH);
 
         assertEquals(BlockPos.ZERO, point.localOffset());
     }
@@ -35,7 +36,7 @@ class EnergyPortPointTest {
     @Test
     void shouldAcceptNegativeCoordinates() {
         BlockPos offset = new BlockPos(-2, -3, -4);
-        EnergyPortPoint point = new EnergyPortPoint(PORT, offset, Direction.WEST);
+        PortPoint<EnergyPortId> point = new PortPoint<>(PORT, offset, Direction.WEST);
 
         assertEquals(offset, point.localOffset());
     }
@@ -43,7 +44,7 @@ class EnergyPortPointTest {
     @Test
     void shouldAcceptNonZeroVerticalOffset() {
         BlockPos offset = new BlockPos(0, 5, 0);
-        EnergyPortPoint point = new EnergyPortPoint(PORT, offset, Direction.UP);
+        PortPoint<EnergyPortId> point = new PortPoint<>(PORT, offset, Direction.UP);
 
         assertEquals(offset, point.localOffset());
         assertEquals(5, point.localOffset().getY());
@@ -52,7 +53,7 @@ class EnergyPortPointTest {
     @Test
     void shouldAcceptAllSixOutwardFaces() {
         for (Direction face : Direction.values()) {
-            EnergyPortPoint point = new EnergyPortPoint(PORT, BlockPos.ZERO, face);
+            PortPoint<EnergyPortId> point = new PortPoint<>(PORT, BlockPos.ZERO, face);
 
             assertEquals(face, point.localOutwardFace(), "Face: " + face);
         }
@@ -62,7 +63,7 @@ class EnergyPortPointTest {
     void shouldRejectNullPortId() {
         assertThrows(
             NullPointerException.class,
-            () -> new EnergyPortPoint(null, BlockPos.ZERO, Direction.SOUTH)
+            () -> new PortPoint<>(null, BlockPos.ZERO, Direction.SOUTH)
         );
     }
 
@@ -70,7 +71,7 @@ class EnergyPortPointTest {
     void shouldRejectNullLocalOffset() {
         assertThrows(
             NullPointerException.class,
-            () -> new EnergyPortPoint(PORT, null, Direction.SOUTH)
+            () -> new PortPoint<>(PORT, null, Direction.SOUTH)
         );
     }
 
@@ -78,14 +79,14 @@ class EnergyPortPointTest {
     void shouldRejectNullLocalOutwardFace() {
         assertThrows(
             NullPointerException.class,
-            () -> new EnergyPortPoint(PORT, BlockPos.ZERO, null)
+            () -> new PortPoint<>(PORT, BlockPos.ZERO, null)
         );
     }
 
     @Test
     void shouldDefensivelyCopyMutableBlockPos() {
         BlockPos.MutableBlockPos offset = new BlockPos.MutableBlockPos(1, 0, 2);
-        EnergyPortPoint point = new EnergyPortPoint(PORT, offset, Direction.SOUTH);
+        PortPoint<EnergyPortId> point = new PortPoint<>(PORT, offset, Direction.SOUTH);
 
         offset.set(6, 3, -4);
 
@@ -99,7 +100,7 @@ class EnergyPortPointTest {
     @Test
     void shouldExposeImmutableOffset() {
         BlockPos.MutableBlockPos offset = new BlockPos.MutableBlockPos(1, 0, 2);
-        EnergyPortPoint point = new EnergyPortPoint(PORT, offset, Direction.SOUTH);
+        PortPoint<EnergyPortId> point = new PortPoint<>(PORT, offset, Direction.SOUTH);
 
         assertFalse(point.localOffset() instanceof BlockPos.MutableBlockPos);
     }
@@ -107,13 +108,13 @@ class EnergyPortPointTest {
     @Test
     void shouldPreserveHashAndSetMembershipAfterOriginalOffsetChanges() {
         BlockPos.MutableBlockPos offset = new BlockPos.MutableBlockPos(-1, 0, 2);
-        EnergyPortPoint point = new EnergyPortPoint(PORT, offset, Direction.SOUTH);
-        EnergyPortPoint expected = new EnergyPortPoint(
+        PortPoint<EnergyPortId> point = new PortPoint<>(PORT, offset, Direction.SOUTH);
+        PortPoint<EnergyPortId> expected = new PortPoint<>(
             PORT,
             new BlockPos(-1, 0, 2),
             Direction.SOUTH
         );
-        Set<EnergyPortPoint> points = new HashSet<>();
+        Set<PortPoint<EnergyPortId>> points = new HashSet<>();
         points.add(point);
         int originalHash = point.hashCode();
 
@@ -129,8 +130,8 @@ class EnergyPortPointTest {
 
     @Test
     void shouldCompareEquivalentPointsByValue() {
-        EnergyPortPoint first = new EnergyPortPoint(PORT, new BlockPos(1, 2, 3), Direction.NORTH);
-        EnergyPortPoint second = new EnergyPortPoint(
+        PortPoint<EnergyPortId> first = new PortPoint<>(PORT, new BlockPos(1, 2, 3), Direction.NORTH);
+        PortPoint<EnergyPortId> second = new PortPoint<>(
             new EnergyPortId("test.port"),
             new BlockPos(1, 2, 3),
             Direction.NORTH
@@ -144,8 +145,8 @@ class EnergyPortPointTest {
 
     @Test
     void shouldDistinguishDifferentPortIdsAtSamePhysicalPoint() {
-        EnergyPortPoint first = new EnergyPortPoint(PORT, BlockPos.ZERO, Direction.SOUTH);
-        EnergyPortPoint second = new EnergyPortPoint(OTHER_PORT, BlockPos.ZERO, Direction.SOUTH);
+        PortPoint<EnergyPortId> first = new PortPoint<>(PORT, BlockPos.ZERO, Direction.SOUTH);
+        PortPoint<EnergyPortId> second = new PortPoint<>(OTHER_PORT, BlockPos.ZERO, Direction.SOUTH);
 
         // Проверка уникальности физической точки принадлежит топологии, а не record.
         assertNotEquals(first, second);
@@ -153,16 +154,16 @@ class EnergyPortPointTest {
 
     @Test
     void shouldDistinguishDifferentOffsetsWithSameOutwardFace() {
-        EnergyPortPoint first = new EnergyPortPoint(PORT, new BlockPos(-1, 0, 2), Direction.SOUTH);
-        EnergyPortPoint second = new EnergyPortPoint(PORT, new BlockPos(1, 0, 2), Direction.SOUTH);
+        PortPoint<EnergyPortId> first = new PortPoint<>(PORT, new BlockPos(-1, 0, 2), Direction.SOUTH);
+        PortPoint<EnergyPortId> second = new PortPoint<>(PORT, new BlockPos(1, 0, 2), Direction.SOUTH);
 
         assertNotEquals(first, second);
     }
 
     @Test
     void shouldDistinguishDifferentFacesAtSameOffset() {
-        EnergyPortPoint first = new EnergyPortPoint(PORT, BlockPos.ZERO, Direction.SOUTH);
-        EnergyPortPoint second = new EnergyPortPoint(PORT, BlockPos.ZERO, Direction.EAST);
+        PortPoint<EnergyPortId> first = new PortPoint<>(PORT, BlockPos.ZERO, Direction.SOUTH);
+        PortPoint<EnergyPortId> second = new PortPoint<>(PORT, BlockPos.ZERO, Direction.EAST);
 
         assertNotEquals(first, second);
     }

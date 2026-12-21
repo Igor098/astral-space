@@ -10,12 +10,16 @@ import net.neoforged.neoforge.transfer.energy.EnergyHandler;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import ru.greatdragonx.astralspace.common.energy.component.EnergyComponent;
-import ru.greatdragonx.astralspace.common.energy.port.*;
+import ru.greatdragonx.astralspace.common.energy.port.EnergyPortId;
+import ru.greatdragonx.astralspace.common.energy.port.EnergyPortMode;
+import ru.greatdragonx.astralspace.common.energy.port.EnergyPortOperations;
 import ru.greatdragonx.astralspace.common.energy.runtime.EnergyRuntimeParticipant;
 import ru.greatdragonx.astralspace.common.machine.WorldPortPoint;
 import ru.greatdragonx.astralspace.common.machine.blockentities.AbstractMachineBlockEntity;
+import ru.greatdragonx.astralspace.common.machine.port.PortPoint;
 import ru.greatdragonx.astralspace.common.machine.port.PortPolicy;
 import ru.greatdragonx.astralspace.common.machine.port.PortRules;
+import ru.greatdragonx.astralspace.common.machine.port.PortTopology;
 
 import java.util.Collections;
 import java.util.Objects;
@@ -81,7 +85,7 @@ public abstract class AbstractEnergyMachineBlockEntity extends AbstractMachineBl
             blockState,
             energyCapacity,
             new PortRules<>(PortRules.ConfigurationType.FIXED, Collections.emptyList()),
-            new EnergyPortTopology(Collections.emptyList())
+            new PortTopology<>(Collections.emptyList())
         );
     }
 
@@ -125,7 +129,7 @@ public abstract class AbstractEnergyMachineBlockEntity extends AbstractMachineBl
         @NonNull BlockState blockState,
         long energyCapacity,
         @NonNull PortRules<EnergyPortId, EnergyPortMode> portRules,
-        @NonNull EnergyPortTopology portTopology
+        @NonNull PortTopology<EnergyPortId> portTopology
     )
     {
         super(type, pos, blockState);
@@ -301,7 +305,7 @@ public abstract class AbstractEnergyMachineBlockEntity extends AbstractMachineBl
      *
      * @return топология энергетических портов механизма
      */
-    protected final @NonNull EnergyPortTopology getEnergyPortTopology() {
+    protected final @NonNull PortTopology<EnergyPortId> getEnergyPortTopology() {
         return this.energyParticipant.getPortTopology();
     }
 
@@ -534,7 +538,7 @@ public abstract class AbstractEnergyMachineBlockEntity extends AbstractMachineBl
      * @return true, если точка физически доступна
      * @throws NullPointerException если point равен null
      */
-    protected boolean isEnergyPortPhysicallyAvailable(@NonNull EnergyPortPoint point) {
+    protected boolean isEnergyPortPhysicallyAvailable(@NonNull PortPoint<EnergyPortId> point) {
         Objects.requireNonNull(point, "point cannot be null");
         return point.localOffset().equals(BlockPos.ZERO);
     }

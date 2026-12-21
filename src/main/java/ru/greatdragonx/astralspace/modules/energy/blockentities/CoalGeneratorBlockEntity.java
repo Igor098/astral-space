@@ -37,9 +37,9 @@ import ru.greatdragonx.astralspace.common.energy.generation.GeneratorConfigurati
 import ru.greatdragonx.astralspace.common.energy.generation.GeneratorEnergySpec;
 import ru.greatdragonx.astralspace.common.energy.port.EnergyPortId;
 import ru.greatdragonx.astralspace.common.energy.port.EnergyPortMode;
-import ru.greatdragonx.astralspace.common.energy.port.EnergyPortPoint;
-import ru.greatdragonx.astralspace.common.energy.port.EnergyPortTopology;
-import ru.greatdragonx.astralspace.common.item.port.*;
+import ru.greatdragonx.astralspace.common.item.port.ItemPortId;
+import ru.greatdragonx.astralspace.common.item.port.ItemPortMode;
+import ru.greatdragonx.astralspace.common.item.port.ItemPortRoute;
 import ru.greatdragonx.astralspace.common.item.runtime.ItemRuntimeParticipant;
 import ru.greatdragonx.astralspace.common.item.storage.ItemSlotDefinition;
 import ru.greatdragonx.astralspace.common.item.storage.ItemSlotId;
@@ -47,8 +47,10 @@ import ru.greatdragonx.astralspace.common.item.storage.ItemSlotRole;
 import ru.greatdragonx.astralspace.common.item.storage.MachineItemStorage;
 import ru.greatdragonx.astralspace.common.machine.MachineSide;
 import ru.greatdragonx.astralspace.common.machine.WorldPortPoint;
+import ru.greatdragonx.astralspace.common.machine.port.PortPoint;
 import ru.greatdragonx.astralspace.common.machine.port.PortRule;
 import ru.greatdragonx.astralspace.common.machine.port.PortRules;
+import ru.greatdragonx.astralspace.common.machine.port.PortTopology;
 import ru.greatdragonx.astralspace.common.machine.serialization.MachinePortDataCodec;
 import ru.greatdragonx.astralspace.common.machine.visual.*;
 import ru.greatdragonx.astralspace.modules.energy.EnergyBlockEntities;
@@ -181,13 +183,14 @@ public class CoalGeneratorBlockEntity extends AbstractGeneratorBlockEntity imple
             )
         )
         );
-    private static final EnergyPortTopology ENERGY_PORT_TOPOLOGY = new EnergyPortTopology(List.of(
-        new EnergyPortPoint(ENERGY_PORT_IDS.get(MachineSide.BACK), BlockPos.ZERO, Direction.SOUTH),
-        new EnergyPortPoint(ENERGY_PORT_IDS.get(MachineSide.LEFT), BlockPos.ZERO, Direction.EAST),
-        new EnergyPortPoint(ENERGY_PORT_IDS.get(MachineSide.RIGHT), BlockPos.ZERO, Direction.WEST),
-        new EnergyPortPoint(ENERGY_PORT_IDS.get(MachineSide.TOP), BlockPos.ZERO, Direction.UP),
-        new EnergyPortPoint(ENERGY_PORT_IDS.get(MachineSide.BOTTOM), BlockPos.ZERO, Direction.DOWN)
-    ));
+    private static final PortTopology<EnergyPortId> ENERGY_PORT_TOPOLOGY =
+        new PortTopology<>(List.of(
+            new PortPoint<>(ENERGY_PORT_IDS.get(MachineSide.BACK), BlockPos.ZERO, Direction.SOUTH),
+            new PortPoint<>(ENERGY_PORT_IDS.get(MachineSide.LEFT), BlockPos.ZERO, Direction.EAST),
+            new PortPoint<>(ENERGY_PORT_IDS.get(MachineSide.RIGHT), BlockPos.ZERO, Direction.WEST),
+            new PortPoint<>(ENERGY_PORT_IDS.get(MachineSide.TOP), BlockPos.ZERO, Direction.UP),
+            new PortPoint<>(ENERGY_PORT_IDS.get(MachineSide.BOTTOM), BlockPos.ZERO, Direction.DOWN)
+        ));
 
     private static final GeneratorConfiguration GENERATOR_CONFIGURATION =
         new GeneratorConfiguration(ENERGY_SPEC, ENERGY_PORT_RULES, ENERGY_PORT_TOPOLOGY);
@@ -243,12 +246,12 @@ public class CoalGeneratorBlockEntity extends AbstractGeneratorBlockEntity imple
     )
     );
 
-    private static final ItemPortTopology ITEM_PORT_TOPOLOGY = new ItemPortTopology(List.of(
-        new ItemPortPoint(ITEM_PORT_IDS.get(MachineSide.BACK), BlockPos.ZERO, Direction.SOUTH),
-        new ItemPortPoint(ITEM_PORT_IDS.get(MachineSide.LEFT), BlockPos.ZERO, Direction.EAST),
-        new ItemPortPoint(ITEM_PORT_IDS.get(MachineSide.RIGHT), BlockPos.ZERO, Direction.WEST),
-        new ItemPortPoint(ITEM_PORT_IDS.get(MachineSide.TOP), BlockPos.ZERO, Direction.UP),
-        new ItemPortPoint(ITEM_PORT_IDS.get(MachineSide.BOTTOM), BlockPos.ZERO, Direction.DOWN)
+    private static final PortTopology<ItemPortId> ITEM_PORT_TOPOLOGY = new PortTopology<>(List.of(
+        new PortPoint<>(ITEM_PORT_IDS.get(MachineSide.BACK), BlockPos.ZERO, Direction.SOUTH),
+        new PortPoint<>(ITEM_PORT_IDS.get(MachineSide.LEFT), BlockPos.ZERO, Direction.EAST),
+        new PortPoint<>(ITEM_PORT_IDS.get(MachineSide.RIGHT), BlockPos.ZERO, Direction.WEST),
+        new PortPoint<>(ITEM_PORT_IDS.get(MachineSide.TOP), BlockPos.ZERO, Direction.UP),
+        new PortPoint<>(ITEM_PORT_IDS.get(MachineSide.BOTTOM), BlockPos.ZERO, Direction.DOWN)
     ));
 
     private static final ItemPortRoute FUEL_PORT_ROUTE = new ItemPortRoute(
@@ -687,7 +690,7 @@ public class CoalGeneratorBlockEntity extends AbstractGeneratorBlockEntity imple
     }
 
     private boolean isItemPortPhysicallyAvailable(
-        @NonNull ItemPortPoint point
+        @NonNull PortPoint<ItemPortId> point
     )
     {
         Objects.requireNonNull(point, "point cannot be null");

@@ -4,9 +4,9 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import org.junit.jupiter.api.Test;
 import ru.greatdragonx.astralspace.common.energy.port.EnergyPortId;
-import ru.greatdragonx.astralspace.common.energy.port.EnergyPortPoint;
-import ru.greatdragonx.astralspace.common.energy.port.EnergyPortTopology;
 import ru.greatdragonx.astralspace.common.machine.WorldPortPoint;
+import ru.greatdragonx.astralspace.common.machine.port.PortPoint;
+import ru.greatdragonx.astralspace.common.machine.port.PortTopology;
 
 import java.util.*;
 
@@ -23,7 +23,7 @@ class FluidPortTopologyTest {
 
     @Test
     void shouldAcceptEmptyTopology() {
-        FluidPortTopology topology = topology();
+        PortTopology<FluidPortId> topology = topology();
 
         assertAll(
             () -> assertTrue(topology.points().isEmpty()),
@@ -33,23 +33,23 @@ class FluidPortTopologyTest {
 
     @Test
     void shouldRejectNullPointsListAndElement() {
-        List<FluidPortPoint> points = new ArrayList<>();
+        List<PortPoint<FluidPortId>> points = new ArrayList<>();
         points.add(point(A, BlockPos.ZERO, SOUTH));
         points.add(null);
 
         assertAll(
-            () -> assertThrows(NullPointerException.class, () -> new FluidPortTopology(null)),
-            () -> assertThrows(NullPointerException.class, () -> new FluidPortTopology(points))
+            () -> assertThrows(NullPointerException.class, () -> new PortTopology<>(null)),
+            () -> assertThrows(NullPointerException.class, () -> new PortTopology<>(points))
         );
     }
 
     @Test
     void shouldDefensivelyCopyPointsAndPreserveDeclarationOrder() {
-        FluidPortPoint c = point(C, BlockPos.ZERO, UP);
-        FluidPortPoint a = point(A, BlockPos.ZERO, SOUTH);
-        FluidPortPoint b = point(B, BlockPos.ZERO, EAST);
-        List<FluidPortPoint> source = new ArrayList<>(List.of(c, a, b));
-        FluidPortTopology topology = new FluidPortTopology(source);
+        PortPoint<FluidPortId> c = point(C, BlockPos.ZERO, UP);
+        PortPoint<FluidPortId> a = point(A, BlockPos.ZERO, SOUTH);
+        PortPoint<FluidPortId> b = point(B, BlockPos.ZERO, EAST);
+        List<PortPoint<FluidPortId>> source = new ArrayList<>(List.of(c, a, b));
+        PortTopology<FluidPortId> topology = new PortTopology<>(source);
 
         source.clear();
         source.add(point(A, new BlockPos(1, 2, 3), WEST));
@@ -62,9 +62,9 @@ class FluidPortTopologyTest {
 
     @Test
     void shouldExposeUnmodifiablePointsAndPortIds() {
-        FluidPortPoint a = point(A, BlockPos.ZERO, SOUTH);
-        FluidPortTopology topology = topology(a);
-        List<FluidPortPoint> points = topology.points();
+        PortPoint<FluidPortId> a = point(A, BlockPos.ZERO, SOUTH);
+        PortTopology<FluidPortId> topology = topology(a);
+        List<PortPoint<FluidPortId>> points = topology.points();
         List<FluidPortId> ids = topology.portIds();
 
         assertAll(
@@ -82,15 +82,15 @@ class FluidPortTopologyTest {
 
     @Test
     void shouldCompareTopologiesByOrderedPointValues() {
-        FluidPortTopology first = topology(
+        PortTopology<FluidPortId> first = topology(
             point(A, BlockPos.ZERO, SOUTH),
             point(B, BlockPos.ZERO, EAST)
         );
-        FluidPortTopology equal = topology(
+        PortTopology<FluidPortId> equal = topology(
             point(new FluidPortId(A.value()), new BlockPos(0, 0, 0), SOUTH),
             point(B, BlockPos.ZERO, EAST)
         );
-        FluidPortTopology reordered = topology(first.points().get(1), first.points().get(0));
+        PortTopology<FluidPortId> reordered = topology(first.points().get(1), first.points().get(0));
 
         assertAll(
             () -> assertEquals(first, equal),
@@ -101,24 +101,24 @@ class FluidPortTopologyTest {
 
     @Test
     void shouldAcceptDifferentFacesAtSamePosition() {
-        FluidPortPoint a = point(A, BlockPos.ZERO, SOUTH);
-        FluidPortPoint b = point(B, BlockPos.ZERO, EAST);
+        PortPoint<FluidPortId> a = point(A, BlockPos.ZERO, SOUTH);
+        PortPoint<FluidPortId> b = point(B, BlockPos.ZERO, EAST);
 
         assertEquals(List.of(a, b), topology(a, b).points());
     }
 
     @Test
     void shouldAcceptSameFaceAtDifferentPositions() {
-        FluidPortPoint a = point(A, new BlockPos(-1, 0, 1), SOUTH);
-        FluidPortPoint b = point(B, new BlockPos(1, 0, 1), SOUTH);
+        PortPoint<FluidPortId> a = point(A, new BlockPos(-1, 0, 1), SOUTH);
+        PortPoint<FluidPortId> b = point(B, new BlockPos(1, 0, 1), SOUTH);
 
         assertEquals(List.of(a, b), topology(a, b).points());
     }
 
     @Test
     void shouldRejectRepeatedPointAndDuplicateIdAtDifferentPhysicalPoints() {
-        FluidPortPoint a = point(A, BlockPos.ZERO, SOUTH);
-        FluidPortPoint duplicate = point(new FluidPortId(A.value()), new BlockPos(1, 2, 3), EAST);
+        PortPoint<FluidPortId> a = point(A, BlockPos.ZERO, SOUTH);
+        PortPoint<FluidPortId> duplicate = point(new FluidPortId(A.value()), new BlockPos(1, 2, 3), EAST);
 
         assertAll(
             () -> assertThrows(IllegalArgumentException.class, () -> topology(a, a)),
@@ -128,9 +128,9 @@ class FluidPortTopologyTest {
 
     @Test
     void shouldRejectDuplicatePhysicalPointWithDifferentIdsAfterOtherValidPoints() {
-        FluidPortPoint a = point(A, new BlockPos(2, 3, 4), UP);
-        FluidPortPoint b = point(B, new BlockPos(2, 3, 4), EAST);
-        FluidPortPoint c = point(C, new BlockPos(2, 3, 4), UP);
+        PortPoint<FluidPortId> a = point(A, new BlockPos(2, 3, 4), UP);
+        PortPoint<FluidPortId> b = point(B, new BlockPos(2, 3, 4), EAST);
+        PortPoint<FluidPortId> c = point(C, new BlockPos(2, 3, 4), UP);
 
         assertThrows(IllegalArgumentException.class, () -> topology(a, b, c));
     }
@@ -150,7 +150,7 @@ class FluidPortTopologyTest {
 
         for (int i = 0; i < FACINGS.length; i++) {
             for (int j = 0; j < localFaces.length; j++) {
-                FluidPortTopology topology = topology(point(A, offset, localFaces[j]));
+                PortTopology<FluidPortId> topology = topology(point(A, offset, localFaces[j]));
                 String context = "Facing: " + FACINGS[i] + ", local face: " + localFaces[j];
 
                 assertEquals(
@@ -174,7 +174,7 @@ class FluidPortTopologyTest {
 
     @Test
     void shouldPreserveZeroAndPureVerticalOffsetsForAllFacings() {
-        FluidPortTopology topology = topology(
+        PortTopology<FluidPortId> topology = topology(
             point(A, BlockPos.ZERO, UP),
             point(B, new BlockPos(0, -5, 0), DOWN)
         );
@@ -187,7 +187,7 @@ class FluidPortTopologyTest {
 
     @Test
     void shouldResolveTwoPortsWithSameLocalFaceIndependently() {
-        FluidPortTopology topology = twoOutputs();
+        PortTopology<FluidPortId> topology = twoOutputs();
 
         assertAll(
             () -> assertResolved(topology, A, ORIGIN, NORTH, new BlockPos(99, 64, 201), SOUTH),
@@ -203,8 +203,8 @@ class FluidPortTopologyTest {
 
     @Test
     void shouldUseRequestedOriginAndFacingWithoutChangingTopology() {
-        FluidPortTopology topology = twoOutputs();
-        List<FluidPortPoint> original = List.copyOf(topology.points());
+        PortTopology<FluidPortId> topology = twoOutputs();
+        List<PortPoint<FluidPortId>> original = List.copyOf(topology.points());
         BlockPos otherOrigin = new BlockPos(-10, 30, -20);
         FluidPortId equalA = new FluidPortId(A.value());
 
@@ -225,7 +225,7 @@ class FluidPortTopologyTest {
     @Test
     void shouldNotAliasMutableOriginEvenForZeroOffset() {
         BlockPos.MutableBlockPos origin = new BlockPos.MutableBlockPos(100, 64, 200);
-        FluidPortTopology topology = topology(point(A, BlockPos.ZERO, SOUTH));
+        PortTopology<FluidPortId> topology = topology(point(A, BlockPos.ZERO, SOUTH));
         WorldPortPoint resolved = topology.resolvePort(A, origin, NORTH).orElseThrow();
 
         origin.set(10, 20, 30);
@@ -239,7 +239,7 @@ class FluidPortTopologyTest {
 
     @Test
     void shouldRoundTripEveryPortAcrossAllFacingsAndMultipleOrigins() {
-        FluidPortTopology topology = topology(
+        PortTopology<FluidPortId> topology = topology(
             point(A, new BlockPos(-1, 0, 1), SOUTH),
             point(B, new BlockPos(1, 0, 1), SOUTH),
             point(C, new BlockPos(-1, 0, 1), UP),
@@ -269,7 +269,7 @@ class FluidPortTopologyTest {
 
     @Test
     void shouldDistinguishDifferentFacesAtSameWorldPosition() {
-        FluidPortTopology topology = topology(
+        PortTopology<FluidPortId> topology = topology(
             point(A, new BlockPos(2, 1, 3), SOUTH),
             point(B, new BlockPos(2, 1, 3), EAST),
             point(C, new BlockPos(2, 1, 3), UP)
@@ -286,7 +286,7 @@ class FluidPortTopologyTest {
 
     @Test
     void shouldReturnEmptyWhenOnlyPositionOrOnlyFaceMatches() {
-        FluidPortTopology topology = twoOutputs();
+        PortTopology<FluidPortId> topology = twoOutputs();
 
         assertAll(
             () -> assertEquals(
@@ -299,7 +299,7 @@ class FluidPortTopologyTest {
 
     @Test
     void shouldNotTreatNeighborPositionAsPortPosition() {
-        FluidPortTopology topology = topology(point(A, BlockPos.ZERO, SOUTH));
+        PortTopology<FluidPortId> topology = topology(point(A, BlockPos.ZERO, SOUTH));
 
         assertEquals(
             Optional.empty(),
@@ -318,7 +318,7 @@ class FluidPortTopologyTest {
 
     @Test
     void shouldRejectNullResolveArgumentsBeforeSearching() {
-        for (FluidPortTopology topology : List.of(topology(), twoOutputs())) {
+        for (PortTopology<FluidPortId> topology : List.of(topology(), twoOutputs())) {
             assertAll(
                 () -> assertThrows(
                     NullPointerException.class,
@@ -338,7 +338,7 @@ class FluidPortTopologyTest {
 
     @Test
     void shouldRejectNullFindArgumentsBeforeSearching() {
-        for (FluidPortTopology topology : List.of(topology(), twoOutputs())) {
+        for (PortTopology<FluidPortId> topology : List.of(topology(), twoOutputs())) {
             assertAll(
                 () -> assertThrows(
                     NullPointerException.class,
@@ -359,7 +359,7 @@ class FluidPortTopologyTest {
 
     @Test
     void shouldRejectVerticalFacingBeforeSearchingEvenWithVerticalOutwardFace() {
-        for (FluidPortTopology topology : List.of(
+        for (PortTopology<FluidPortId> topology : List.of(
             topology(),
             twoOutputs(),
             topology(point(A, BlockPos.ZERO, UP))
@@ -389,8 +389,8 @@ class FluidPortTopologyTest {
         FluidPortId fluidId = new FluidPortId("test.shared");
         EnergyPortId energyId = new EnergyPortId("test.shared");
         BlockPos offset = new BlockPos(-2, 1, 3);
-        FluidPortTopology fluid = topology(point(fluidId, offset, SOUTH));
-        EnergyPortTopology energy = new EnergyPortTopology(List.of(new EnergyPortPoint(
+        PortTopology<FluidPortId> fluid = topology(point(fluidId, offset, SOUTH));
+        PortTopology<EnergyPortId> energy = new PortTopology<>(List.of(new PortPoint<>(
             energyId,
             offset,
             SOUTH
@@ -407,15 +407,16 @@ class FluidPortTopologyTest {
         );
     }
 
-    private static FluidPortPoint point(FluidPortId id, BlockPos offset, Direction face) {
-        return new FluidPortPoint(id, offset, face);
+    private static PortPoint<FluidPortId> point(FluidPortId id, BlockPos offset, Direction face) {
+        return new PortPoint<>(id, offset, face);
     }
 
-    private static FluidPortTopology topology(FluidPortPoint... points) {
-        return new FluidPortTopology(List.of(points));
+    @SafeVarargs
+    private static PortTopology<FluidPortId> topology(PortPoint<FluidPortId>... points) {
+        return new PortTopology<>(List.of(points));
     }
 
-    private static FluidPortTopology twoOutputs() {
+    private static PortTopology<FluidPortId> twoOutputs() {
         return topology(
             point(A, new BlockPos(-1, 0, 1), SOUTH),
             point(B, new BlockPos(1, 0, 1), SOUTH)
@@ -423,7 +424,7 @@ class FluidPortTopologyTest {
     }
 
     private static void assertResolved(
-        FluidPortTopology topology,
+        PortTopology<FluidPortId> topology,
         FluidPortId id,
         BlockPos origin,
         Direction facing,

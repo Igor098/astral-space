@@ -23,8 +23,10 @@ import ru.greatdragonx.astralspace.common.fluid.storage.FluidTankRole;
 import ru.greatdragonx.astralspace.common.fluid.storage.MachineFluidStorage;
 import ru.greatdragonx.astralspace.common.machine.lifecycle.MachineResourceChanges;
 import ru.greatdragonx.astralspace.common.machine.lifecycle.MachineRuntimeContext;
+import ru.greatdragonx.astralspace.common.machine.port.PortPoint;
 import ru.greatdragonx.astralspace.common.machine.port.PortRule;
 import ru.greatdragonx.astralspace.common.machine.port.PortRules;
+import ru.greatdragonx.astralspace.common.machine.port.PortTopology;
 
 import java.util.*;
 
@@ -54,10 +56,10 @@ class FluidRuntimeParticipantPersistenceTest {
         new PortRule<>(BOTTOM, OUTPUT, Set.of(OUTPUT, DISABLED))
     )
     );
-    private static final FluidPortTopology TOPOLOGY = new FluidPortTopology(List.of(
-        new FluidPortPoint(BACK, new BlockPos(0, 0, 1), SOUTH),
-        new FluidPortPoint(TOP, BlockPos.ZERO, UP),
-        new FluidPortPoint(BOTTOM, BlockPos.ZERO, DOWN)
+    private static final PortTopology<FluidPortId> TOPOLOGY = new PortTopology<>(List.of(
+        new PortPoint<>(BACK, new BlockPos(0, 0, 1), SOUTH),
+        new PortPoint<>(TOP, BlockPos.ZERO, UP),
+        new PortPoint<>(BOTTOM, BlockPos.ZERO, DOWN)
     ));
     private static final Map<FluidPortId, FluidPortRoute> ROUTES = Map.of(
         BACK,
@@ -249,7 +251,7 @@ class FluidRuntimeParticipantPersistenceTest {
             FIXED,
             List.of(new PortRule<>(BACK, INPUT, Set.of(INPUT)))
         );
-        FluidPortTopology topology = new FluidPortTopology(List.of(new FluidPortPoint(
+        PortTopology<FluidPortId> topology = new PortTopology<>(List.of(new PortPoint<>(
             BACK,
             new BlockPos(0, 0, 1),
             SOUTH
@@ -281,7 +283,7 @@ class FluidRuntimeParticipantPersistenceTest {
     void shouldPersistStorageWithoutAnyDeclaredPorts() {
         for (var type : PortRules.ConfigurationType.values()) {
             PortRules<FluidPortId, FluidPortMode> rules = new PortRules<FluidPortId, FluidPortMode>(type, List.of());
-            FluidPortTopology topology = new FluidPortTopology(List.of());
+            PortTopology<FluidPortId> topology = new PortTopology<>(List.of());
             Fixture f = new Fixture(rules, topology, Map.of());
             f.storage().set(0, namedLava(), 700);
             f.clearObservations();
@@ -543,7 +545,7 @@ class FluidRuntimeParticipantPersistenceTest {
 
         Fixture(
             PortRules<FluidPortId, FluidPortMode> rules,
-            FluidPortTopology topology,
+            PortTopology<FluidPortId> topology,
             Map<FluidPortId, FluidPortRoute> routes
         )
         {
