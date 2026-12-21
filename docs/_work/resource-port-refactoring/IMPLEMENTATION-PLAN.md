@@ -1,6 +1,6 @@
 # Общая инфраструктура ресурсных портов — рабочий план
 
-**Статус:** целевой API и порядок согласованы; R1–R3 реализованы и проверены; далее R4 после ревью актуализации. Границы компилируемых изменений уточняются перед каждым этапом. [Техническая спецификация](../../architecture/machines/core/resource-port-system.md).
+**Статус:** целевой API и порядок согласованы; R1–R4 реализованы и проверены; далее R5 после ревью актуализации. Границы компилируемых изменений уточняются перед каждым этапом. [Техническая спецификация](../../architecture/machines/core/resource-port-system.md).
 
 ## Последовательность
 
@@ -9,7 +9,7 @@
 | R1 (реализован) | `PortId<M extends Enum<M> & PortMode>`, `PortMode`, общая валидация ID; специализированные records и enum сохраняют идентичность, значения и семантику режимов. Проверить несовместимость ID и режима на уровне generic-ограничений. |
 | R2 (реализован) | `PortRule<I,M>`, `PortRules<I,M>` и общая ConfigurationType. Сохранить порядок, копирование, уникальность, ограничения FIXED/CONFIGURABLE, допустимость пустых правил. DISABLED у CONFIGURABLE проверяется при сборке runtime, не в декларации. |
 | R3 (реализован) | `PortPolicy`, `FixedPortPolicy`, `ConfigurablePortPolicy`, `PortConfiguration`, `PortPolicyFactory`. Передавать типизированный disabledMode явно в фабрику, проверить его нейтральность; хранить режимы независимо от живой доступности. Сохранить порядок проверок, callback после изменения, no-op и тихое восстановление. |
-| R4 | `PortPoint<I>`, `PortTopology<I>`, `PortRuntimeValidator`. Сохранить immutable offset, линейный поиск, повороты и обязательность горизонтального facing даже у пустой топологии; уникальность внутри одного контура. Проверять совпадение ID правил и топологии и наличие DISABLED у конфигурируемых портов. |
+| R4 (реализован) | `PortPoint<I>`, `PortTopology<I>`, `PortRuntimeValidator`. Сохранить immutable offset, линейный поиск, повороты и обязательность горизонтального facing даже у пустой топологии; уникальность внутри одного контура. Проверять совпадение ID правил и топологии и наличие DISABLED у конфигурируемых портов. |
 | R5 | `ResourceEndpointHandler<R extends Resource>` с delegate, validity и типизированным пустым ресурсом. Проверять isEmpty(); сохранить порядок preconditions, нулевой объём и передачу TransactionContext. EnergyEndpointHandler остаётся отдельным. |
 | R6 | `PortEndpointRegistry<I,H>` без зависимости от ресурсного API. Переиспользовать зарегистрированную привязку только для той же точки; перенос, физическая замена и закрытие окончательно отзывают старые handlers. Проверки runtime, владельца и физического присутствия остаются у участника. |
 | R7 | `PortExposureTracker<I>` хранит снимок, сравнивает точки, собирает capability/neighbor changes и дополнительные позиции в MachineResourceChanges. Сохранить порядок по правилам и обработку ошибок close; публикация и синхронизация FE-передачи остаются у владельца. |
@@ -26,4 +26,4 @@
 
 ## Следующий шаг
 
-R4: [PortPoint и PortTopology](../../architecture/machines/core/resource-port-system.md#portpoint-и-porttopology), [PortRuntimeValidator](../../architecture/machines/core/resource-port-system.md#portruntimevalidator). После ревью R3 сначала сверить три действующих топологии/точки и всех потребителей. Реализовать согласованную типизацию I extends PortId<?>, неизменяемость offset, порядок объявления и уникальность по ID и паре offset/face, повороты и обратный поиск; отклонять негоризонтальный facing даже у пустой топологии. Затем общий валидатор совпадения множеств ID и нейтральности disabledMode, обязательность именно заданного отключённого режима у CONFIGURABLE. Сохранить ресурсно-специфические ограничения генератора и маршрутизации, lifecycle, NBT и геометрию. Адаптировать потребителей, тесты (RPTOP/RPVALID), удалить заменённые классы; регрессия и документация перед R5.
+R5: [ResourceEndpointHandler](../../architecture/machines/core/resource-port-system.md#resourceendpointhandler). После ревью R4 сверить ItemEndpointHandler, FluidEndpointHandler и всех их потребителей, включая индексные и унаследованные агрегатные операции. Реализовать согласованный API с typed emptyResource, сохранить очередность preconditions, нулевой объём, живую validity и исходный TransactionContext. EnergyEndpointHandler остаётся отдельным. Адаптировать потребителей и тесты RPEH, удалить заменённые классы; регрессия и документация перед R6. Реестр привязок и lifecycle не менять на R5.

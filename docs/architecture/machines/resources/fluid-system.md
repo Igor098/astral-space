@@ -6,7 +6,7 @@ ADR: [003](../decisions/AS-MACHINE-003.md), [005](../decisions/AS-MACHINE-005.md
 
 ## Состояние реализации
 
-Реализованы FluidTankId, FluidTankRole, FluidTankDefinition, MachineFluidStorage, общие PortRule, PortRules, PortPolicy, FixedPortPolicy, ConfigurablePortPolicy, PortConfiguration и PortPolicyFactory, FluidPortRoute, FluidPortRouting, FluidPortRoutingValidator, FluidPortHandler, FluidPortPoint, FluidPortTopology, FluidEndpointHandler и FluidRuntimeParticipant. Собственные жидкостные сети, автоматическая выдача производственных результатов и интеграция рецептов/мультиблоков остаются целевыми задачами. Ниже описан действующий Fluid API; базовые контракты, декларативные правила, политики, конфигурация и фабрика [общих портов](../core/resource-port-system.md) используются непосредственно, остальные общие компоненты остаются целевыми; жидкостная семантика сохраняется.
+Реализованы FluidTankId, FluidTankRole, FluidTankDefinition, MachineFluidStorage, общие PortRule, PortRules, PortPolicy, FixedPortPolicy, ConfigurablePortPolicy, PortConfiguration, PortPolicyFactory, PortPoint, PortTopology и PortRuntimeValidator, FluidPortRoute, FluidPortRouting, FluidPortRoutingValidator, FluidPortHandler, FluidEndpointHandler и FluidRuntimeParticipant. Собственные жидкостные сети, автоматическая выдача производственных результатов и интеграция рецептов/мультиблоков остаются целевыми задачами. Ниже описан действующий Fluid API; базовые контракты, декларативные правила, политики, конфигурация, фабрика, топология и runtime-валидация [общих портов](../core/resource-port-system.md) используются непосредственно, остальные общие компоненты остаются целевыми; жидкостная семантика сохраняется.
 
 ## Целевые правила хранилищ
 
@@ -138,30 +138,7 @@ getResource, getAmountAsLong, getCapacityAsLong и isValid делегируют 
 
 ### Физические точки и топология
 
-```java
-public record FluidPortPoint(
-    @NonNull FluidPortId portId,
-    @NonNull BlockPos localOffset,
-    @NonNull Direction localOutwardFace
-) {}
-
-public record FluidPortTopology(@NonNull List<FluidPortPoint> points) {
-    public @NonNull @Unmodifiable List<FluidPortId> portIds();
-    public @NonNull Optional<WorldPortPoint> resolvePort(
-        @NonNull FluidPortId portId, @NonNull BlockPos origin, @NonNull Direction facing
-    );
-    public @NonNull Optional<FluidPortId> findPort(
-        @NonNull BlockPos worldPos, @NonNull Direction outwardFace,
-        @NonNull BlockPos origin, @NonNull Direction facing
-    );
-}
-```
-
-FluidPortPoint задаёт локальное смещение блока порта относительно опорной позиции и локальное направление его внешней грани для исходной ориентации NORTH. Все компоненты обязательны (NPE), mutable BlockPos приводится к immutable(); допускаются любые целочисленные смещения и шесть направлений внешней грани. Режим, доступность и мировой контекст не входят в точку.
-
-FluidPortTopology защитно копирует список с сохранением порядка (List.copyOf); пустой список допустим, null списка или элементов запрещён (NPE). Повтор ID или пары localOffset/localOutwardFace — IAE. Разные грани на одном блоке и одинаковые геометрические точки разных ресурсных подсистем допустимы. portIds() — неизменяемый список в порядке объявления. Оба метода поиска проверяют обязательные аргументы до поиска, даже для пустой топологии; вертикальный facing запрещён (IAE), внешние грани UP/DOWN допустимы.
-
-Преобразование смещения из NORTH вокруг Y: NORTH (x,y,z), EAST (-z,y,x), SOUTH (-x,y,-z), WEST (z,y,-x). Вертикальная координата сохраняется. Горизонтальные грани поворачиваются соответственно, UP/DOWN неизменны. Мировая позиция равна origin плюс повёрнутое смещение; это блок порта, а не соседний блок. resolvePort возвращает WorldPortPoint или пустой Optional для неизвестного ID; findPort возвращает ID только при точном совпадении мировой позиции и внешней грани, иначе пустой Optional. Общий WorldPortPoint не хранит ID, владельца или состояние. Топология не читает мир и не проверяет правила/маршруты: согласование наборов ID выполняется при сборке runtime.
+Fluid непосредственно использует `PortPoint<FluidPortId>` и `PortTopology<FluidPortId>` из `common.machine.port`. Полный контракт локальных точек, уникальности внутри контура, неизменяемости, поворотов и поиска — [общая топология](../core/resource-port-system.md#portpoint-и-porttopology). Мировой результат — общий [WorldPortPoint](../core/machine-lifecycle.md#worldportpoint) из common.machine. Геометрия не проверяет правила, маршруты, резервуары или runtime-доступность; согласование ID выполняется при сборке участника.
 
 ### FluidEndpointHandler
 
@@ -202,10 +179,10 @@ public final class FluidRuntimeParticipant implements MachineRuntimeParticipant 
         @NonNull MachineRuntimeContext context,
         @NonNull List<FluidTankDefinition> tankDefinitions,
         @NonNull PortRules<FluidPortId, FluidPortMode> portRules,
-        @NonNull FluidPortTopology portTopology,
+        @NonNull PortTopology<FluidPortId> portTopology,
         @NonNull Map<FluidPortId, FluidPortRoute> routes,
         @NonNull BooleanSupplier structureReady,
-        @NonNull Predicate<FluidPortPoint> portPhysicallyAvailable,
+        @NonNull Predicate<PortPoint<FluidPortId>> portPhysicallyAvailable,
         @NonNull BiPredicate<FluidPortId, WorldPortPoint> endpointPresent,
         @NonNull Consumer<FluidPortId> onConfigurationChanged
     );
@@ -228,7 +205,7 @@ public final class FluidRuntimeParticipant implements MachineRuntimeParticipant 
 
 ### Сборка и готовность
 
-Все аргументы обязательны. Наборы ID правил, маршрутов и топологии должны совпадать; проверяются роли, уникальность и полнота маршрутов. Для CONFIGURABLE каждый порт обязан допускать DISABLED; для FIXED это не требуется. Определения и маршруты защищены от внешней модификации; хранилище требует минимум один бак, пустой набор портов допускается. Логический FluidPortHandler создаётся один раз для каждого ID, в том числе отключённого порта. При сборке не вызываются контекстные suppliers, предикаты или callback.
+Все аргументы обязательны. До создания хранилища, маршрутизации и политик участник вызывает `PortRuntimeValidator.validate(portRules, portTopology, FluidPortMode.DISABLED)` по [общему контракту](../core/resource-port-system.md#portruntimevalidator). Специализированная маршрутизация отдельно проверяет соответствие ID правил и маршрутов, роли, уникальность и полноту маршрутов. Определения и маршруты защищены от внешней модификации; хранилище требует минимум один бак, пустой набор портов допускается. Логический FluidPortHandler создаётся один раз для каждого ID, в том числе отключённого порта. При сборке не вызываются контекстные suppliers, предикаты или callback.
 
 Подготовленность = флаг runtimePrepared и серверный контекст. Готовность = подготовленность и runtimeOpen всего механизма. Доступность порта = подготовленность, structureReady, наличие локальной точки в топологии и portPhysicallyAvailable для этой точки. Доступность не зависит от режима и endpointPresent; политика вычисляет разрешение вставки/извлечения из живой доступности и режима. Предоставляемый порт — allowsInsert либо allowsExtract. Снимок предоставления не является реестром физических привязок.
 

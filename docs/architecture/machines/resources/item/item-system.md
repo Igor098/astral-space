@@ -73,9 +73,7 @@ common/item/
 │   ├── ItemPortRouting
 │   ├── ItemPortRoutingValidator
 │   ├── ItemPortHandler
-│   ├── ItemEndpointHandler
-│   ├── ItemPortPoint
-│   └── ItemPortTopology
+│   └── ItemEndpointHandler
 ├── runtime/
 │   └── ItemRuntimeParticipant
 └── storage/
@@ -85,7 +83,7 @@ common/item/
     └── MachineItemStorage
 ```
 
-Подсистема включает маршрутизацию, логические и физические обработчики, топологию, runtime и хранилище в `common/item`. Декларативные правила, политики, конфигурация и фабрика используются непосредственно из `common.machine.port` с парой `ItemPortId, ItemPortMode`; общие WorldPortPoint и MachineRuntimeContext также находятся вне предметного пакета. Точные API — [Item-порты](item-port-system.md) и [хранилище](item-storage-system.md).
+Подсистема включает маршрутизацию, логические и физические обработчики, runtime и хранилище в `common/item`. Декларативные правила, политики, конфигурация, фабрика и runtime-валидатор используются непосредственно из `common.machine.port` с парой `ItemPortId, ItemPortMode`, геометрия — с `ItemPortId`; общие WorldPortPoint и MachineRuntimeContext также находятся вне предметного пакета. Точные API — [Item-порты](item-port-system.md) и [хранилище](item-storage-system.md).
 
 | Группа | Компоненты | Состояние |
 |---|---|---|
@@ -94,7 +92,8 @@ common/item/
 | Политики и конфигурация | `PortPolicy<ItemPortId, ItemPortMode>`, `FixedPortPolicy`, `ConfigurablePortPolicy`, `PortConfiguration<ItemPortId, ItemPortMode>`, `PortPolicyFactory` | [Общие компоненты](../../core/resource-port-system.md#portpolicy): реализовано |
 | Хранилище | ItemSlotId, ItemSlotRole, ItemSlotDefinition, MachineItemStorage | [спецификации хранилища](item-storage-system.md): реализовано |
 | Маршруты | ItemPortRoute, ItemPortRouting, ItemPortRoutingValidator | [Контракты маршрутизации](item-port-system.md#itemportroute) реализованы |
-| Дополнительная инфраструктура | ItemPortPoint, ItemPortTopology, ItemRuntimeParticipant; общие WorldPortPoint и MachineRuntimeContext | [Топология](item-port-system.md#itemportpoint-и-itemporttopology) и [участник](item-port-system.md#сборка-владельца-и-item-runtime) реализованы; два общих типа не являются Item-компонентами |
+| Топология и runtime-валидация | `PortPoint<ItemPortId>`, `PortTopology<ItemPortId>`, PortRuntimeValidator | [Общие компоненты](../../core/resource-port-system.md#portpoint-и-porttopology) реализованы |
+| Участник | ItemRuntimeParticipant; общие WorldPortPoint и MachineRuntimeContext | [Участник](item-port-system.md#сборка-владельца-и-item-runtime) реализован |
 | Обработчики | ItemPortHandler, ItemEndpointHandler | [Логический](item-port-system.md#itemporthandler) и [физический](item-port-system.md#itemendpointhandler) реализованы |
 
 <a id="хранилище-направление-a5"></a>
@@ -123,7 +122,7 @@ INPUT ссылается на входные слоты; OUTPUT — только
 
 - [ItemPortHandler](item-port-system.md#itemporthandler) реализует ResourceHandler<ItemResource>: неизменяемое сопоставление индексов всех уникальных слотов маршрута; чтения напрямую делегируются storage независимо от режима/доступности, передача проверяет живую политику и соответствующий список ID и делегируется в том же TransactionContext. Фильтры и вместимость принадлежат storage. Внешняя capability не предоставляет raw storage или логический обработчик в обход физической обёртки.
 - [ItemEndpointHandler](item-port-system.md#itemendpointhandler) защищает физическую привязку и допуск владельца через BooleanSupplier. При отсутствии допуска возвращает size=0 и нейтральные результаты, при наличии — делегирует. DISABLED блокирует новую выдачу и передачу, но не чтения действительной удерживаемой ссылки. Временная недоступность допускает восстановление при непрерывности привязки; перенос, физическая замена и закрытие runtime отзывают её окончательно.
-- Логические индексы стабильны, чтения делегируются хранилищу. Физический допуск и публикация изменений определяются собственным контрактом участника и общим lifecycle. Смена активного режима при неизменном предоставлении не инвалидирует capability, но уведомляет соседей. [Физическая топология](item-port-system.md#itemportpoint-и-itemporttopology) и [Item-runtime](item-port-system.md#сборка-владельца-и-item-runtime) реализованы. Конкретный владелец создаёт и регистрирует самостоятельный ItemRuntimeParticipant, который собирает и хранит весь Item-контур; без общей Item-базы или менеджера. Используется общий [lifecycle](../../core/machine-lifecycle.md) и общий геометрический WorldPortPoint; ресурсные топологии раздельны.
+- Логические индексы стабильны, чтения делегируются хранилищу. Физический допуск и публикация изменений определяются собственным контрактом участника и общим lifecycle. Смена активного режима при неизменном предоставлении не инвалидирует capability, но уведомляет соседей. [Физическая топология](item-port-system.md#физические-точки-и-топология) и [Item-runtime](item-port-system.md#сборка-владельца-и-item-runtime) реализованы. Конкретный владелец создаёт и регистрирует самостоятельный ItemRuntimeParticipant, который собирает и хранит весь Item-контур; без общей Item-базы или менеджера. Используется общий [lifecycle](../../core/machine-lifecycle.md) и общие геометрические компоненты; экземпляры типизированных топологий раздельны.
 
 <a id="сохранение-направление-a9"></a>
 

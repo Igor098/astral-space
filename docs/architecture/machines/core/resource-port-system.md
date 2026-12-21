@@ -1,6 +1,6 @@
 # Общая инфраструктура ресурсных портов
 
-**Статус:** PortId, PortMode, PortIdValidator, PortRule, PortRules, PortPolicy, FixedPortPolicy, ConfigurablePortPolicy, PortConfiguration и PortPolicyFactory реализованы и непосредственно используются Energy, Item и Fluid; остальные общие компоненты описывают согласованные целевые контракты.  
+**Статус:** PortId, PortMode, PortIdValidator, PortRule, PortRules, PortPolicy, FixedPortPolicy, ConfigurablePortPolicy, PortConfiguration, PortPolicyFactory, PortPoint, PortTopology и PortRuntimeValidator реализованы и непосредственно используются Energy, Item и Fluid; остальные общие компоненты описывают согласованные целевые контракты.  
 **Область:** common.machine.port.  
 **Связанные решения:** [AS-MACHINE-029](../decisions/AS-MACHINE-029.md), [AS-MACHINE-030](../decisions/AS-MACHINE-030.md).  
 **Проверки:** [матрица тестирования](../test-matrix.md#общая-инфраструктура-ресурсных-портов).
@@ -169,6 +169,8 @@ public final class PortPolicyFactory {
 
 ## PortPoint и PortTopology
 
+**Реализация:** общие records непосредственно используются тремя ресурсными контурами; специализированные геометрические типы заменены.
+
 ```java
 public record PortPoint<I extends PortId<?>>(
     @NonNull I portId,
@@ -207,6 +209,8 @@ y и вертикальные внешние грани UP/DOWN при любо�
 
 ## PortRuntimeValidator
 
+**Реализация:** общий runtime-валидатор непосредственно используется тремя участниками.
+
 ```java
 public final class PortRuntimeValidator {
     public static <I extends PortId<M>, M extends Enum<M> & PortMode>
@@ -215,7 +219,7 @@ public final class PortRuntimeValidator {
 }
 ```
 
-Статический валидатор без состояния и экземпляров, не создаёт компоненты. Runtime-участник вызывает validate при сборке собственного контура, до создания политик и обработчиков. Типы I и M согласованы между rules, topology и переданным режимом отказа.
+Статический валидатор без состояния и экземпляров, не создаёт компоненты. Energy, Item и Fluid runtime-участники непосредственно вызывают validate при сборке собственного контура, до создания политик и обработчиков, передавая собственный DISABLED. Типы I и M согласованы между rules, topology и переданным режимом отказа.
 
 1. Проверить обязательные аргументы (null → NPE).
 2. Сравнить множества ID из rules.portIds() и topology.portIds() на равенство, независимо от порядка объявления. Недостающий или лишний ID → IAE. Дубликаты отклонены самими правилами и топологией; два пустых множества допустимы.

@@ -98,7 +98,7 @@ protected AbstractEnergyMachineBlockEntity(
 );
 protected AbstractEnergyMachineBlockEntity(
     BlockEntityType<?> type, BlockPos pos, BlockState state, long capacity,
-    PortRules<EnergyPortId, EnergyPortMode> rules, EnergyPortTopology topology
+    PortRules<EnergyPortId, EnergyPortMode> rules, PortTopology<EnergyPortId> topology
 );
 protected final void bindEnergyPortOperations(@NonNull EnergyPortOperations operations);
 ```
@@ -119,7 +119,7 @@ API FE-базы:
 
 - Public final: `getStoredEnergy`, `getEnergyCapacity`, `getEnergyPortMode`, `changeEnergyPortMode`, `getEnergyHandlerForSide`, `getEnergyHandlerAt`.
 - Protected final: `getEnergyComponent`, `getEnergyPortPolicy`, `getPortRules<EnergyPortId, EnergyPortMode>`, `getEnergyPortTopology`, `isEnergyRuntimeReady`, `getCurrentGameTime`, `resolveEnergyPort`, `onEnergyPortAvailabilityChanged`, `onEnergyPortEndpointChanged`, `bindEnergyPortOperations`.
-- Protected hooks: `onEnergyChanged()`, `isStructureReady()` (true), `isEnergyPortPhysicallyAvailable(EnergyPortPoint)` (ZERO offset), `isEnergyEndpointPresent(EnergyPortId, WorldPortPoint)` (совпадение мировой позиции с позицией владельца), `onEnergyPortConfigurationChanged(EnergyPortId)`, `synchronizeEnergyTransferPorts()` (no-op), `validateRuntimeDependencies()`.
+- Protected hooks: `onEnergyChanged()`, `isStructureReady()` (true), `isEnergyPortPhysicallyAvailable(PortPoint<EnergyPortId>)` (ZERO offset), `isEnergyEndpointPresent(EnergyPortId, WorldPortPoint)` (совпадение мировой позиции с позицией владельца), `onEnergyPortConfigurationChanged(EnergyPortId)`, `synchronizeEnergyTransferPorts()` (no-op), `validateRuntimeDependencies()`.
 - FE-база делегирует participant, включая bind, validateRuntimeDependencies (super сохраняется), save/load. getCurrentGameTime остаётся на BE; hooks сохраняются и передаются как callbacks. Приватная инфраструктура портов, EnergyEndpointBinding, prepared/ready, события, dirty и сериализация находятся в самостоятельном участнике.
 
 `protected boolean isEnergyEndpointPresent(@NonNull EnergyPortId portId, @NonNull WorldPortPoint worldPoint)` проверяет физическое присутствие endpoint независимо от его режима, готовности структуры и доступности передачи. Оба аргумента обязательны; базовая реализация сравнивает worldPoint.worldPos() с getBlockPos(). Для удалённой точки специализированный владелец проверяет присутствие и принадлежность конструкции без побочных эффектов и force-load; ownerPresent, актуальная геометрия и identity binding дополнительно проверяются участником. При физической замене вызвать onEnergyPortEndpointChanged(id).

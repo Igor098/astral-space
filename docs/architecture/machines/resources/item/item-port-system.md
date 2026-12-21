@@ -7,7 +7,7 @@
 
 ## Назначение и границы
 
-Каноническая техническая спецификация [предметной подсистемы](item-system.md#целевая-архитектура-предметной-подсистемы). Сигнатуры описывают действующий API; базовые контракты, декларативные правила, политики, конфигурация и фабрика [общих портов](../../core/resource-port-system.md) используются непосредственно, остальные общие компоненты остаются целевыми; предметная семантика сохраняется. Порядок жизненного цикла — [machine-lifecycle.md](../../core/machine-lifecycle.md), хранилище — [item-storage-system.md](item-storage-system.md).
+Каноническая техническая спецификация [предметной подсистемы](item-system.md#целевая-архитектура-предметной-подсистемы). Сигнатуры описывают действующий API; базовые контракты, декларативные правила, политики, конфигурация, фабрика, топология и runtime-валидация [общих портов](../../core/resource-port-system.md) используются непосредственно, остальные общие компоненты остаются целевыми; предметная семантика сохраняется. Порядок жизненного цикла — [machine-lifecycle.md](../../core/machine-lifecycle.md), хранилище — [item-storage-system.md](item-storage-system.md).
 
 <a id="a41-itemportid-и-itemportmode"></a>
 
@@ -293,39 +293,11 @@ DISABLED сам по себе не отзывает binding и не делает
 
 Поскольку ItemPortHandler не меняет индексы и чтения при смене режима, INPUT↔SERVICE при неизменном предоставлении не требует инвалидации, но требует уведомления соседей. Не инвалидировать только из-за изменения содержимого или режима без изменения предоставления. При повороте сохранять равные мировые точки (например, TOP/BOTTOM при горизонтальном повороте точки с ZERO offset), отзывать переместившиеся даже при отключении. Позиции для общей публикации собирать по контракту [lifecycle](../../core/machine-lifecycle.md); не дублировать алгоритм. Инвалидация кеша не заменяет живую проверку удерживаемой ссылки. Сборка топологии, runtime и обработка ошибок обычных callbacks определены ниже.
 
-## ItemPortPoint и ItemPortTopology
+<a id="itemportpoint-и-itemporttopology"></a>
 
-Топология — чистая геометрия, отдельная от правил, хранилища и runtime. Пакет `ru.greatdragonx.astralspace.common.item.port`. Мировой результат — общий [WorldPortPoint](../../core/machine-lifecycle.md#worldportpoint) из common.machine, не вложенный Item-тип.
+## Физические точки и топология
 
-```java
-public record ItemPortPoint(
-    @NonNull ItemPortId portId,
-    @NonNull BlockPos localOffset,
-    @NonNull Direction localOutwardFace
-) {}
-
-public record ItemPortTopology(@NonNull List<ItemPortPoint> points) {
-    public @NonNull @Unmodifiable List<ItemPortId> portIds();
-
-    public @NonNull Optional<WorldPortPoint> resolvePort(
-        @NonNull ItemPortId portId,
-        @NonNull BlockPos origin,
-        @NonNull Direction facing
-    );
-
-    public @NonNull Optional<ItemPortId> findPort(
-        @NonNull BlockPos worldPos,
-        @NonNull Direction outwardFace,
-        @NonNull BlockPos origin,
-        @NonNull Direction facing
-    );
-}
-```
-
-- ItemPortPoint проверяет все аргументы на null (NPE), сохраняет localOffset.immutable(); локальная ориентация NORTH, любые целочисленные смещения и все шесть граней допустимы.
-- ItemPortTopology использует List.copyOf, допускает пустой список; null списка/элемента — NPE. Дубликат ID по equals или пары offset/face — IAE. Порядок объявления сохраняется, portIds() возвращает неизменяемый список. Уникальность проверяется только внутри Item; совпадение с точкой другого ресурса допустимо.
-- resolvePort и findPort валидируют все обязательные аргументы до поиска, даже при пустой топологии; null — NPE, вертикальный facing — IAE. Неизвестный ID или отсутствие точного совпадения позиции и грани — Optional.empty(). Мировая позиция относится к блоку порта, не соседу. Никакого кеша преобразования, доступа к миру или проверки policy.
-- Поворот относительно NORTH: NORTH (x,y,z), EAST (-z,y,x), SOUTH (-x,y,-z), WEST (z,y,-x); прибавить origin. Горизонтальные грани соответственно без изменения, clockwise, opposite, counterclockwise; UP/DOWN неизменны.
+Item непосредственно использует `PortPoint<ItemPortId>` и `PortTopology<ItemPortId>` из `common.machine.port`. Полный контракт геометрии, неизменяемости, уникальности внутри контура, поворотов и двунаправленного поиска — [общая топология](../../core/resource-port-system.md#portpoint-и-porttopology). Мировой результат — общий [WorldPortPoint](../../core/machine-lifecycle.md#worldportpoint) из common.machine. Единственность точки проверяется внутри экземпляра Item-топологии; геометрия не проверяет маршруты, режим или состояние хранилища.
 
 ## Сборка владельца и Item-runtime
 
@@ -336,10 +308,10 @@ public ItemRuntimeParticipant(
     @NonNull MachineRuntimeContext context,
     @NonNull List<ItemSlotDefinition> slotDefinitions,
     @NonNull PortRules<ItemPortId, ItemPortMode> portRules,
-    @NonNull ItemPortTopology portTopology,
+    @NonNull PortTopology<ItemPortId> portTopology,
     @NonNull Map<ItemPortId, ItemPortRoute> routes,
     @NonNull BooleanSupplier structureReady,
-    @NonNull Predicate<ItemPortPoint> portPhysicallyAvailable,
+    @NonNull Predicate<PortPoint<ItemPortId>> portPhysicallyAvailable,
     @NonNull BiPredicate<ItemPortId, WorldPortPoint> endpointPresent,
     @NonNull Consumer<ItemPortId> onConfigurationChanged
 );
@@ -347,7 +319,7 @@ public ItemRuntimeParticipant(
 private final MachineRuntimeContext context;
 private final MachineItemStorage storage;
 private final PortRules<ItemPortId, ItemPortMode> portRules;
-private final ItemPortTopology portTopology;
+private final PortTopology<ItemPortId> portTopology;
 private final ItemPortRouting portRouting;
 private final PortPolicy<ItemPortId, ItemPortMode> portPolicy;
 private final @Nullable PortConfiguration<ItemPortId, ItemPortMode> portConfiguration;
@@ -357,7 +329,7 @@ private Map<ItemPortId, WorldPortPoint> exposedPorts;
 private boolean runtimePrepared = false;
 ```
 
-Предикаты и callback final, все зависимости обязательны. Участник создаёт storage с callback handleItemChanged, routing из той же защитной копии definitions и rules, policy/configuration через фабрику и один handler на ID. Не передавать заранее независимо собранные storage и routing. Множества ID rules/routes/topology совпадают; CONFIGURABLE требует DISABLED (IAE); остальные валидации сохраняются. Логическая карта неизменяема, bindings исходно пустая изменяемая карта, exposed — пустой неизменяемый снимок. Конструктор не обращается к миру, не вызывает предикаты/hooks и не открывает runtime. Без bindOperations. Машина передаёт определения, правила, геометрию и операции владельца; регистрирует после инициализации зависимостей.
+Предикаты и callback final, все зависимости обязательны. Участник создаёт storage с callback handleItemChanged, routing из той же защитной копии definitions и rules, policy/configuration через фабрику и один handler на ID. Не передавать заранее независимо собранные storage и routing. До создания storage, routing и policy/configuration участник вызывает `PortRuntimeValidator.validate(portRules, portTopology, ItemPortMode.DISABLED)` по [общему контракту](../../core/resource-port-system.md#portruntimevalidator). Совпадение ID rules/routes и допустимость маршрутов проверяет специализированная маршрутизация. Логическая карта неизменяема, bindings исходно пустая изменяемая карта, exposed — пустой неизменяемый снимок. Конструктор не обращается к миру, не вызывает предикаты/hooks и не открывает runtime. Без bindOperations. Машина передаёт определения, правила, геометрию и операции владельца; регистрирует после инициализации зависимостей.
 
 ### Подготовка и внешний допуск
 
