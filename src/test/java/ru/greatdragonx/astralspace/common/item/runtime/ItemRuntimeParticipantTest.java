@@ -15,6 +15,7 @@ import ru.greatdragonx.astralspace.common.item.port.*;
 import ru.greatdragonx.astralspace.common.item.storage.ItemSlotDefinition;
 import ru.greatdragonx.astralspace.common.item.storage.ItemSlotId;
 import ru.greatdragonx.astralspace.common.item.storage.ItemSlotRole;
+import ru.greatdragonx.astralspace.common.machine.FailingBlockPos;
 import ru.greatdragonx.astralspace.common.machine.WorldPortPoint;
 import ru.greatdragonx.astralspace.common.machine.lifecycle.MachineResourceChanges;
 import ru.greatdragonx.astralspace.common.machine.lifecycle.MachineRuntimeContext;
@@ -813,6 +814,54 @@ class ItemRuntimeParticipantTest {
         f.close();
         assertTrue(f.lifecyclePositions.isEmpty());
         f.open();
+        assertNotSame(back, f.handler(BACK));
+        assertNotSame(top, f.handler(TOP));
+        assertNotSame(bottom, f.handler(BOTTOM));
+        assertInvalid(back);
+        assertInvalid(top);
+        assertInvalid(bottom);
+    }
+
+    // RPEXPOSE-05
+    @Test
+    void shouldRevokeEveryBindingEvenWhenExposureCloseFails() {
+        Fixture f = new Fixture();
+        FailingBlockPos origin = new FailingBlockPos(ORIGIN);
+        f.origin = origin;
+        f.open();
+        var back = f.handler(BACK);
+        var top = f.handler(TOP);
+        var bottom = f.handler(BOTTOM);
+        assertNotNull(back);
+        assertNotNull(top);
+        assertNotNull(bottom);
+
+        RuntimeException failure = new IllegalStateException("Exposure close failed");
+        origin.setFailure(failure);
+        f.clearEvents();
+        f.runtimeOpen = false;
+        MachineResourceChanges changes = new MachineResourceChanges();
+
+        assertSame(failure,
+            assertThrows(IllegalStateException.class, () -> f.participant.close(changes)));
+        assertEquals(0, failure.getSuppressed().length);
+        assertEquals(List.of(BACK_POS), List.copyOf(changes.getCapabilityChanges()));
+        assertEquals(List.of(BACK_POS), List.copyOf(changes.getNeighborChanges()));
+        assertInvalid(back);
+        assertInvalid(top);
+        assertInvalid(bottom);
+        assertTrue(f.events.isEmpty());
+        assertTrue(f.invalidations.isEmpty());
+        assertTrue(f.neighborChanges.isEmpty());
+
+        origin.setFailure(null);
+        f.close();
+        assertTrue(f.lifecyclePositions.isEmpty());
+        // Direct participant test: the real machine coordinator blocks reopening after failed cleanup.
+        f.open();
+        assertNotNull(f.handler(BACK));
+        assertNotNull(f.handler(TOP));
+        assertNotNull(f.handler(BOTTOM));
         assertNotSame(back, f.handler(BACK));
         assertNotSame(top, f.handler(TOP));
         assertNotSame(bottom, f.handler(BOTTOM));

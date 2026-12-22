@@ -17,6 +17,7 @@ import org.jspecify.annotations.NonNull;
 import org.junit.jupiter.api.Test;
 import ru.greatdragonx.astralspace.common.energy.component.EnergyComponent;
 import ru.greatdragonx.astralspace.common.energy.port.*;
+import ru.greatdragonx.astralspace.common.machine.FailingBlockPos;
 import ru.greatdragonx.astralspace.common.machine.WorldPortPoint;
 import ru.greatdragonx.astralspace.common.machine.lifecycle.MachineResourceChanges;
 import ru.greatdragonx.astralspace.common.machine.lifecycle.MachineRuntimeContext;
@@ -760,6 +761,53 @@ class EnergyRuntimeParticipantTest {
         assertNotSame(oldTop, f.handler(TOP));
     }
 
+    // RPEXPOSE-05
+    @Test
+    void shouldRevokeBindingsAndAggregateTransferFailureWhenExposureCloseFails() {
+        Fixture f = new Fixture();
+        FailingBlockPos origin = new FailingBlockPos(ORIGIN);
+        f.origin = origin;
+        f.bind();
+        f.open();
+        EnergyHandler oldBack = f.handler(BACK);
+        EnergyHandler oldTop = f.handler(TOP);
+        assertNotNull(oldBack);
+        assertNotNull(oldTop);
+
+        RuntimeException exposureFailure = new IllegalStateException("Exposure close failed");
+        Error transferFailure = new AssertionError("Transfer sync failed");
+        origin.setFailure(exposureFailure);
+        f.syncFailure = transferFailure;
+        f.clearEvents();
+        f.runtimeOpen = false;
+        MachineResourceChanges changes = new MachineResourceChanges();
+
+        assertSame(exposureFailure,
+            assertThrows(IllegalStateException.class, () -> f.participant.close(changes)));
+        assertArrayEquals(new Throwable[]{transferFailure}, exposureFailure.getSuppressed());
+        assertEquals(List.of(BACK_POS), List.copyOf(changes.getCapabilityChanges()));
+        assertEquals(List.of(BACK_POS), List.copyOf(changes.getNeighborChanges()));
+        assertEquals(List.of(List.of()), f.transferSnapshots);
+        assertInvalid(oldBack);
+        assertInvalid(oldTop);
+        assertTrue(f.invalidations.isEmpty());
+        assertTrue(f.neighborChanges.isEmpty());
+
+        origin.setFailure(null);
+        f.syncFailure = null;
+        f.clearEvents();
+        f.close();
+        assertTrue(f.lifecyclePositions.isEmpty());
+        // Direct participant test: the real machine coordinator blocks reopening after failed cleanup.
+        f.open();
+        assertNotNull(f.handler(BACK));
+        assertNotNull(f.handler(TOP));
+        assertNotSame(oldBack, f.handler(BACK));
+        assertNotSame(oldTop, f.handler(TOP));
+        assertInvalid(oldBack);
+        assertInvalid(oldTop);
+    }
+
     @Test
     void shouldPropagateTransferErrorAfterClosingAllBindings() {
         Fixture f = opened();
@@ -965,6 +1013,7 @@ class EnergyRuntimeParticipantTest {
         boolean runtimeOpen;
         boolean ownerPresent = true;
         boolean structureReady = true;
+        BlockPos origin = ORIGIN;
         Direction facing = NORTH;
         int contextReads;
         Throwable syncFailure;
@@ -981,7 +1030,7 @@ class EnergyRuntimeParticipantTest {
             return ownerPresent;
         }, () -> {
             contextReads++;
-            return ORIGIN;
+            return origin;
         }, () -> {
             contextReads++;
             return facing;

@@ -68,6 +68,7 @@ import java.util.function.Predicate;
  * @see PortPolicy
  * @see MachineResourceChanges
  * @see PortEndpointRegistry
+ * @see PortExposureTracker
  */
 public final class EnergyRuntimeParticipant implements MachineRuntimeParticipant {
     private static final String ENERGY_KEY = "energy";
@@ -84,7 +85,7 @@ public final class EnergyRuntimeParticipant implements MachineRuntimeParticipant
 
     private @Nullable Map<EnergyPortId, EnergyPortHandler> portHandlers;
     private final PortEndpointRegistry<EnergyPortId, EnergyHandler> endpointRegistry;
-    private Map<EnergyPortId, WorldPortPoint> exposedPorts = Collections.emptyMap();
+    private final PortExposureTracker<EnergyPortId> exposureTracker;
 
     private boolean runtimePrepared = false;
 
@@ -207,6 +208,7 @@ public final class EnergyRuntimeParticipant implements MachineRuntimeParticipant
             this::isRuntimeReady,
             this::isEnergyEndpointValid
         );
+        this.exposureTracker = new PortExposureTracker<>(this.portRules.portIds());
     }
 
     /**
@@ -325,21 +327,13 @@ public final class EnergyRuntimeParticipant implements MachineRuntimeParticipant
 
         Throwable failure = null;
 
-        for (EnergyPortId portId : this.portRules.portIds()) {
-            WorldPortPoint point = this.exposedPorts.get(portId);
-
-            try {
-                if (point != null) {
-                    changes.addCapabilityChange(point.worldPos());
-                    changes.addNeighborChange(point.worldPos());
-                }
-            } catch (RuntimeException | Error exception) {
-                failure = accumulateFailure(failure, exception);
-            }
+        try {
+            this.exposureTracker.close(changes);
+        } catch (RuntimeException | Error exception) {
+            failure = accumulateFailure(failure, exception);
         }
 
         this.endpointRegistry.clear();
-        this.exposedPorts = Map.of();
 
         try {
             this.synchronizeTransferPorts.run();
@@ -719,9 +713,9 @@ public final class EnergyRuntimeParticipant implements MachineRuntimeParticipant
 
         this.endpointRegistry.revoke(portId);
 
-        WorldPortPoint previousPoint = this.exposedPorts.get(portId);
-        Set<BlockPos> additionalPositions = previousPoint == null ? Collections.emptySet() : Set.of(
-            previousPoint.worldPos());
+        Set<BlockPos> additionalPositions = this.exposureTracker.getExposedPoint(portId)
+            .map(point -> Set.of(point.worldPos()))
+            .orElseGet(Collections::emptySet);
 
         this.synchronizeTransferPorts.run();
         this.synchronizeExposedEnergyPorts(additionalPositions);
@@ -1040,65 +1034,6 @@ public final class EnergyRuntimeParticipant implements MachineRuntimeParticipant
     }
 
     /**
-     * Регистрирует изменения предоставляемых
-     * энергетических портов.
-     *
-     * <p>Сравнивает предыдущий и текущий снимки
-     * по логическим идентификаторам объявленных портов.</p>
-     *
-     * <p>Регистрирует инвалидацию capabilities
-     * и уведомление соседних блоков для предыдущих
-     * позиций исчезнувших портов, текущих позиций
-     * появившихся портов, а также предыдущих
-     * и текущих позиций перемещённых точек подключения.</p>
-     *
-     * <p>Изменением мировой точки считается изменение
-     * мировой позиции или внешней стороны порта.</p>
-     *
-     * <p>Обход выполняется в порядке объявления портов.
-     * Предыдущая позиция регистрируется раньше текущей.</p>
-     *
-     * <p>Не изменяет переданные снимки и не публикует
-     * накопленные ресурсные изменения самостоятельно.</p>
-     *
-     * @param previous предыдущий снимок портов
-     * @param current  текущий снимок портов
-     * @param changes  накопитель изменений
-     *                 ресурсной инфраструктуры
-     * @throws NullPointerException если хотя бы один
-     *                              аргумент равен null
-     */
-    private void collectEnergyPortChanges(
-        @NonNull Map<EnergyPortId, WorldPortPoint> previous,
-        @NonNull Map<EnergyPortId, WorldPortPoint> current,
-        @NonNull MachineResourceChanges changes
-    )
-    {
-        Objects.requireNonNull(previous, "previous cannot be null");
-        Objects.requireNonNull(current, "current cannot be null");
-        Objects.requireNonNull(changes, "changes cannot be null");
-
-        for (EnergyPortId portId : this.portRules.portIds()) {
-            WorldPortPoint previousPoint = previous.get(portId);
-            WorldPortPoint currentPoint = current.get(portId);
-
-            if (Objects.equals(previousPoint, currentPoint)) {
-                continue;
-            }
-
-            if (previousPoint != null) {
-                changes.addCapabilityChange(previousPoint.worldPos());
-                changes.addNeighborChange(previousPoint.worldPos());
-            }
-
-            if (currentPoint != null) {
-                changes.addCapabilityChange(currentPoint.worldPos());
-                changes.addNeighborChange(currentPoint.worldPos());
-            }
-        }
-    }
-
-    /**
      * Координирует обязательные и дополнительные реакции
      * на фактическое изменение режима энергетического порта.
      *
@@ -1139,10 +1074,8 @@ public final class EnergyRuntimeParticipant implements MachineRuntimeParticipant
 
         this.synchronizeExposedEnergyPorts(Collections.emptySet(), changes);
 
-        WorldPortPoint currentPoint = this.exposedPorts.get(portId);
-        if (currentPoint != null) {
-            changes.addNeighborChange(currentPoint.worldPos());
-        }
+        this.exposureTracker.getExposedPoint(portId).ifPresent(point -> changes.addNeighborChange(
+            point.worldPos()));
 
         if (!changes.isEmpty()) {
             this.context.resourceChangesPublisher().accept(changes);
@@ -1215,10 +1148,7 @@ public final class EnergyRuntimeParticipant implements MachineRuntimeParticipant
         }
 
         Map<EnergyPortId, WorldPortPoint> current = this.collectExposedEnergyPorts();
-        this.collectEnergyPortChanges(this.exposedPorts, current, changes);
-        additionalCapabilityPositions.forEach(changes::addCapabilityChange);
-
-        this.exposedPorts = current;
+        this.exposureTracker.synchronize(current, additionalCapabilityPositions, changes);
     }
 
     /**

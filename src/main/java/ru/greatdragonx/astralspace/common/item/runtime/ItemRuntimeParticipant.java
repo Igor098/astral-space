@@ -72,6 +72,7 @@ import java.util.function.Predicate;
  * @see ResourceEndpointHandler
  * @see MachineResourceChanges
  * @see PortEndpointRegistry
+ * @see PortExposureTracker
  */
 public final class ItemRuntimeParticipant implements MachineRuntimeParticipant {
     private static final String ITEM_STORAGE_KEY = "item_storage";
@@ -88,7 +89,7 @@ public final class ItemRuntimeParticipant implements MachineRuntimeParticipant {
 
     private final Map<ItemPortId, ItemPortHandler> portHandlers;
     private final PortEndpointRegistry<ItemPortId, ResourceHandler<ItemResource>> endpointRegistry;
-    private Map<ItemPortId, WorldPortPoint> exposedPorts = Collections.emptyMap();
+    private final PortExposureTracker<ItemPortId> exposureTracker;
 
     private boolean runtimePrepared = false;
 
@@ -213,6 +214,7 @@ public final class ItemRuntimeParticipant implements MachineRuntimeParticipant {
             this::isRuntimeReady,
             this::isItemEndpointValid
         );
+        this.exposureTracker = new PortExposureTracker<>(this.portRules.portIds());
     }
 
     /**
@@ -341,25 +343,11 @@ public final class ItemRuntimeParticipant implements MachineRuntimeParticipant {
 
         this.runtimePrepared = false;
 
-        Throwable failure = null;
-
-        for (ItemPortId portId : this.portRules.portIds()) {
-            WorldPortPoint point = this.exposedPorts.get(portId);
-
-            try {
-                if (point != null) {
-                    changes.addCapabilityChange(point.worldPos());
-                    changes.addNeighborChange(point.worldPos());
-                }
-            } catch (RuntimeException | Error exception) {
-                failure = accumulateFailure(failure, exception);
-            }
+        try {
+            this.exposureTracker.close(changes);
+        } finally {
+            this.endpointRegistry.clear();
         }
-
-        this.endpointRegistry.clear();
-        this.exposedPorts = Map.of();
-
-        throwIfFailed(failure);
     }
 
     /**
@@ -625,9 +613,9 @@ public final class ItemRuntimeParticipant implements MachineRuntimeParticipant {
 
         this.endpointRegistry.revoke(portId);
 
-        WorldPortPoint previousPoint = this.exposedPorts.get(portId);
-        Set<BlockPos> additionalPositions = previousPoint == null ? Collections.emptySet() : Set.of(
-            previousPoint.worldPos());
+        Set<BlockPos> additionalPositions = this.exposureTracker.getExposedPoint(portId)
+            .map(point -> Set.of(point.worldPos()))
+            .orElseGet(Collections::emptySet);
 
         this.synchronizeExposedItemPorts(additionalPositions);
     }
@@ -981,65 +969,6 @@ public final class ItemRuntimeParticipant implements MachineRuntimeParticipant {
     }
 
     /**
-     * Регистрирует изменения предоставляемых
-     * предметных портов.
-     *
-     * <p>Сравнивает предыдущий и текущий снимки
-     * по логическим идентификаторам объявленных портов.</p>
-     *
-     * <p>Регистрирует инвалидацию capabilities
-     * и уведомление соседних блоков для предыдущих
-     * позиций исчезнувших портов, текущих позиций
-     * появившихся портов, а также предыдущих
-     * и текущих позиций перемещённых точек подключения.</p>
-     *
-     * <p>Изменением мировой точки считается изменение
-     * мировой позиции или внешней стороны порта.</p>
-     *
-     * <p>Обход выполняется в порядке объявления портов.
-     * Предыдущая позиция регистрируется раньше текущей.</p>
-     *
-     * <p>Не изменяет переданные снимки и не публикует
-     * накопленные ресурсные изменения самостоятельно.</p>
-     *
-     * @param previous предыдущий снимок портов
-     * @param current  текущий снимок портов
-     * @param changes  накопитель изменений
-     *                 ресурсной инфраструктуры
-     * @throws NullPointerException если хотя бы один
-     *                              аргумент равен null
-     */
-    private void collectItemPortChanges(
-        @NonNull Map<ItemPortId, WorldPortPoint> previous,
-        @NonNull Map<ItemPortId, WorldPortPoint> current,
-        @NonNull MachineResourceChanges changes
-    )
-    {
-        Objects.requireNonNull(previous, "previous cannot be null");
-        Objects.requireNonNull(current, "current cannot be null");
-        Objects.requireNonNull(changes, "changes cannot be null");
-
-        for (ItemPortId portId : this.portRules.portIds()) {
-            WorldPortPoint previousPoint = previous.get(portId);
-            WorldPortPoint currentPoint = current.get(portId);
-
-            if (Objects.equals(previousPoint, currentPoint)) {
-                continue;
-            }
-
-            if (previousPoint != null) {
-                changes.addCapabilityChange(previousPoint.worldPos());
-                changes.addNeighborChange(previousPoint.worldPos());
-            }
-
-            if (currentPoint != null) {
-                changes.addCapabilityChange(currentPoint.worldPos());
-                changes.addNeighborChange(currentPoint.worldPos());
-            }
-        }
-    }
-
-    /**
      * Возвращает логический обработчик
      * указанного предметного порта.
      *
@@ -1107,10 +1036,7 @@ public final class ItemRuntimeParticipant implements MachineRuntimeParticipant {
         }
 
         Map<ItemPortId, WorldPortPoint> current = this.collectExposedItemPorts();
-        this.collectItemPortChanges(this.exposedPorts, current, changes);
-        additionalCapabilityPositions.forEach(changes::addCapabilityChange);
-
-        this.exposedPorts = current;
+        this.exposureTracker.synchronize(current, additionalCapabilityPositions, changes);
     }
 
     /**
@@ -1235,10 +1161,8 @@ public final class ItemRuntimeParticipant implements MachineRuntimeParticipant {
         MachineResourceChanges changes = new MachineResourceChanges();
         this.synchronizeExposedItemPorts(Collections.emptySet(), changes);
 
-        WorldPortPoint currentPoint = this.exposedPorts.get(portId);
-        if (currentPoint != null) {
-            changes.addNeighborChange(currentPoint.worldPos());
-        }
+        this.exposureTracker.getExposedPoint(portId).ifPresent(point -> changes.addNeighborChange(
+            point.worldPos()));
 
         if (!changes.isEmpty()) {
             this.context.resourceChangesPublisher().accept(changes);
@@ -1483,73 +1407,5 @@ public final class ItemRuntimeParticipant implements MachineRuntimeParticipant {
         }
 
         this.portConfiguration.restoreModes(restoredModes, this.portPolicy);
-    }
-
-    /**
-     * Накапливает исключения, сохраняя исходное
-     * первичное исключение.
-     *
-     * <p>При отсутствии первичного исключения возвращает
-     * новое исключение. В противном случае присоединяет
-     * новое исключение к первичному как подавленное.</p>
-     *
-     * <p>Не допускает присоединения исключения
-     * к самому себе.</p>
-     *
-     * @param primary ранее накопленное первичное
-     *                исключение или {@code null}
-     * @param failure новое возникшее исключение
-     * @return первичное исключение
-     */
-    private static @NonNull Throwable accumulateFailure(
-        @Nullable Throwable primary,
-        @NonNull Throwable failure
-    )
-    {
-        if (primary == null) {
-            return failure;
-        }
-
-        if (primary == failure) {
-            return primary;
-        }
-
-        primary.addSuppressed(failure);
-        return primary;
-    }
-
-    /**
-     * Пробрасывает накопленное исключение после завершения
-     * необходимых операций обработки или очистки.
-     *
-     * <p>Сохраняет исходный экземпляр непроверяемого
-     * исключения, включая его причину, стек вызовов
-     * и подавленные исключения.</p>
-     *
-     * <p>При отсутствии накопленного исключения
-     * завершает выполнение без дополнительных действий.</p>
-     *
-     * @param failure накопленное исключение или {@code null}
-     * @throws RuntimeException      накопленное исключение
-     *                               соответствующего типа
-     * @throws Error                 накопленная ошибка
-     * @throws IllegalStateException если накоплено
-     *                               неожиданное проверяемое
-     *                               исключение
-     */
-    private static void throwIfFailed(
-        @Nullable Throwable failure
-    )
-    {
-        switch (failure) {
-            case null -> {
-            }
-            case RuntimeException runtimeException -> throw runtimeException;
-            case Error error -> throw error;
-            default -> throw new IllegalStateException(
-                "Unexpected checked exception during machine runtime operation",
-                failure
-            );
-        }
     }
 }
