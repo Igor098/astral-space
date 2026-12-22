@@ -1,6 +1,6 @@
 # Общая инфраструктура ресурсных портов — рабочий план
 
-**Статус:** целевой API и порядок согласованы; R1–R4 реализованы и проверены; далее R5 после ревью актуализации. Границы компилируемых изменений уточняются перед каждым этапом. [Техническая спецификация](../../architecture/machines/core/resource-port-system.md).
+**Статус:** целевой API и порядок согласованы; R1–R5 реализованы и проверены; далее R6 после ревью актуализации. Границы компилируемых изменений уточняются перед каждым этапом. [Техническая спецификация](../../architecture/machines/core/resource-port-system.md).
 
 ## Последовательность
 
@@ -10,7 +10,7 @@
 | R2 (реализован) | `PortRule<I,M>`, `PortRules<I,M>` и общая ConfigurationType. Сохранить порядок, копирование, уникальность, ограничения FIXED/CONFIGURABLE, допустимость пустых правил. DISABLED у CONFIGURABLE проверяется при сборке runtime, не в декларации. |
 | R3 (реализован) | `PortPolicy`, `FixedPortPolicy`, `ConfigurablePortPolicy`, `PortConfiguration`, `PortPolicyFactory`. Передавать типизированный disabledMode явно в фабрику, проверить его нейтральность; хранить режимы независимо от живой доступности. Сохранить порядок проверок, callback после изменения, no-op и тихое восстановление. |
 | R4 (реализован) | `PortPoint<I>`, `PortTopology<I>`, `PortRuntimeValidator`. Сохранить immutable offset, линейный поиск, повороты и обязательность горизонтального facing даже у пустой топологии; уникальность внутри одного контура. Проверять совпадение ID правил и топологии и наличие DISABLED у конфигурируемых портов. |
-| R5 | `ResourceEndpointHandler<R extends Resource>` с delegate, validity и типизированным пустым ресурсом. Проверять isEmpty(); сохранить порядок preconditions, нулевой объём и передачу TransactionContext. EnergyEndpointHandler остаётся отдельным. |
+| R5 (реализован) | `ResourceEndpointHandler<R extends Resource>` с delegate, validity и типизированным пустым ресурсом. Проверять isEmpty(); сохранить порядок preconditions, нулевой объём и передачу TransactionContext. EnergyEndpointHandler остаётся отдельным. |
 | R6 | `PortEndpointRegistry<I,H>` без зависимости от ресурсного API. Переиспользовать зарегистрированную привязку только для той же точки; перенос, физическая замена и закрытие окончательно отзывают старые handlers. Проверки runtime, владельца и физического присутствия остаются у участника. |
 | R7 | `PortExposureTracker<I>` хранит снимок, сравнивает точки, собирает capability/neighbor changes и дополнительные позиции в MachineResourceChanges. Сохранить порядок по правилам и обработку ошибок close; публикация и синхронизация FE-передачи остаются у владельца. |
 | R8 | `PortConfigurationSerializer` в common.machine.port.serialization: фиксированный ключ передаёт участник, строки name(), тип enum из disabledMode.getDeclaringClass(). При отсутствующих данных — defaults, повреждённых/запрещённых — DISABLED; неизвестные ID игнорируются, restoreModes однократно без callback. FIXED не пишет и не читает пользовательские режимы. |
@@ -26,4 +26,4 @@
 
 ## Следующий шаг
 
-R5: [ResourceEndpointHandler](../../architecture/machines/core/resource-port-system.md#resourceendpointhandler). После ревью R4 сверить ItemEndpointHandler, FluidEndpointHandler и всех их потребителей, включая индексные и унаследованные агрегатные операции. Реализовать согласованный API с typed emptyResource, сохранить очередность preconditions, нулевой объём, живую validity и исходный TransactionContext. EnergyEndpointHandler остаётся отдельным. Адаптировать потребителей и тесты RPEH, удалить заменённые классы; регрессия и документация перед R6. Реестр привязок и lifecycle не менять на R5.
+R6: [PortEndpointRegistry](../../architecture/machines/core/resource-port-system.md#portendpointregistry). После ревью R5 сверить существующие карты физических привязок всех трёх участников, вызовы getOrCreate, перенос, явный отзыв и закрытие. Реализовать согласованный API реестра без зависимости от ресурсных интерфейсов; сохранить ленивое создание делегата, порядок живых проверок и необратимость отзыва. Адаптировать потребителей и тесты RPBIND, сохранить специализированные handlers и проверки runtime у участников. Регрессия и документация перед R7; отслеживание предоставления и сериализацию не менять на R6.

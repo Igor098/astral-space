@@ -1,6 +1,6 @@
 # Общая инфраструктура ресурсных портов
 
-**Статус:** PortId, PortMode, PortIdValidator, PortRule, PortRules, PortPolicy, FixedPortPolicy, ConfigurablePortPolicy, PortConfiguration, PortPolicyFactory, PortPoint, PortTopology и PortRuntimeValidator реализованы и непосредственно используются Energy, Item и Fluid; остальные общие компоненты описывают согласованные целевые контракты.  
+**Статус:** PortId, PortMode, PortIdValidator, PortRule, PortRules, PortPolicy, FixedPortPolicy, ConfigurablePortPolicy, PortConfiguration, PortPolicyFactory, PortPoint, PortTopology и PortRuntimeValidator реализованы и непосредственно используются Energy, Item и Fluid; `ResourceEndpointHandler<R>` реализован и непосредственно используется Item и Fluid; остальные общие компоненты описывают согласованные целевые контракты.  
 **Область:** common.machine.port.  
 **Связанные решения:** [AS-MACHINE-029](../decisions/AS-MACHINE-029.md), [AS-MACHINE-030](../decisions/AS-MACHINE-030.md).  
 **Проверки:** [матрица тестирования](../test-matrix.md#общая-инфраструктура-ресурсных-портов).
@@ -229,6 +229,8 @@ public final class PortRuntimeValidator {
 validate не сравнивает порядок точек и правил, не изменяет аргументы, не обращается к контексту, миру, поставщикам режимов или callbacks. Не проверяет резервуары, слоты, маршруты, готовность структуры, присутствие физического порта или общую подготовленность runtime. Эти проверки остаются обязанностью специализированных компонентов и участника. Ограничение для CONFIGURABLE не переносится в PortRule/PortRules или фабрику.
 
 ## ResourceEndpointHandler
+
+Реализован в `common.machine.port`; используется напрямую, с типизированным пустым ресурсом соответствующего контура.
 
 ```java
 public final class ResourceEndpointHandler<R extends Resource>

@@ -6,7 +6,7 @@ ADR: [003](../decisions/AS-MACHINE-003.md), [005](../decisions/AS-MACHINE-005.md
 
 ## Состояние реализации
 
-Реализованы FluidTankId, FluidTankRole, FluidTankDefinition, MachineFluidStorage, общие PortRule, PortRules, PortPolicy, FixedPortPolicy, ConfigurablePortPolicy, PortConfiguration, PortPolicyFactory, PortPoint, PortTopology и PortRuntimeValidator, FluidPortRoute, FluidPortRouting, FluidPortRoutingValidator, FluidPortHandler, FluidEndpointHandler и FluidRuntimeParticipant. Собственные жидкостные сети, автоматическая выдача производственных результатов и интеграция рецептов/мультиблоков остаются целевыми задачами. Ниже описан действующий Fluid API; базовые контракты, декларативные правила, политики, конфигурация, фабрика, топология и runtime-валидация [общих портов](../core/resource-port-system.md) используются непосредственно, остальные общие компоненты остаются целевыми; жидкостная семантика сохраняется.
+Реализованы FluidTankId, FluidTankRole, FluidTankDefinition, MachineFluidStorage, общие PortRule, PortRules, PortPolicy, FixedPortPolicy, ConfigurablePortPolicy, PortConfiguration, PortPolicyFactory, PortPoint, PortTopology, PortRuntimeValidator и ResourceEndpointHandler, FluidPortRoute, FluidPortRouting, FluidPortRoutingValidator, FluidPortHandler и FluidRuntimeParticipant. Собственные жидкостные сети, автоматическая выдача производственных результатов и интеграция рецептов/мультиблоков остаются целевыми задачами. Ниже описан действующий Fluid API; базовые контракты, декларативные правила, политики, конфигурация, фабрика, топология, runtime-валидация и внешний обработчик [общих портов](../core/resource-port-system.md) используются непосредственно, остальные общие компоненты остаются целевыми; жидкостная семантика сохраняется.
 
 ## Целевые правила хранилищ
 
@@ -140,28 +140,11 @@ getResource, getAmountAsLong, getCapacityAsLong и isValid делегируют 
 
 Fluid непосредственно использует `PortPoint<FluidPortId>` и `PortTopology<FluidPortId>` из `common.machine.port`. Полный контракт локальных точек, уникальности внутри контура, неизменяемости, поворотов и поиска — [общая топология](../core/resource-port-system.md#portpoint-и-porttopology). Мировой результат — общий [WorldPortPoint](../core/machine-lifecycle.md#worldportpoint) из common.machine. Геометрия не проверяет правила, маршруты, резервуары или runtime-доступность; согласование ID выполняется при сборке участника.
 
-### FluidEndpointHandler
+<a id="fluidendpointhandler"></a>
 
-```java
-public final class FluidEndpointHandler implements ResourceHandler<FluidResource> {
-    public FluidEndpointHandler(
-        @NonNull ResourceHandler<FluidResource> delegate,
-        @NonNull BooleanSupplier validity
-    );
-}
-```
+### Физический обработчик
 
-Декоратор проверяет переданный живой BooleanSupplier физической действительности перед делегированием; конструктор отклоняет null зависимостей, но не обращается к ним. Результат проверки не кешируется. При действительности индексные методы возвращают результат делегата без изменений, включая исключения; при недействительности не проверяют индекс и не обращаются к делегату.
-
-| Метод | Нейтральный результат при недействительной привязке |
-|---|---|
-| size() | 0 |
-| getResource(index) | FluidResource.EMPTY |
-| getAmountAsLong(index), getCapacityAsLong(index, resource) | 0L |
-| isValid(index, resource) | false |
-| insert/extract(index, resource, amount, transaction) | 0 |
-
-getCapacityAsLong и isValid проверяют resource на null до обращения к validity. Индексные insert/extract сначала проверяют ненулевые resource и transaction (NPE), непустой ресурс и неотрицательный amount (IAE), затем для amount == 0 возвращают 0 без проверки validity, индекса или делегирования. При положительном запросе проверяют validity и при действительности передают исходный индекс, ресурс, количество и TransactionContext. Проверка индекса, разрешение режима, фильтрация ресурса и фактическая передача остаются у делегата. Унаследованные агрегатные методы проходят через индексные операции и повторно проверяют актуальность; при пустом endpoint корректный агрегатный запрос может завершиться без обращения к транзакции, проверка null transaction выполняется при достижении индексной операции. Endpoint не открывает транзакции, не хранит собственное содержимое и не управляет жизненным циклом. Физически действительная ссылка сохраняет чтения при DISABLED; запрет передачи обеспечивается логической policy. Необратимый отзыв конкретной привязки должен обеспечить её владелец, а не сам декоратор.
+Fluid использует непосредственно `ResourceEndpointHandler<FluidResource>` из `common.machine.port`. Участник передаёт логический FluidPortHandler, живой BooleanSupplier физической действительности и FluidResource.EMPTY. Конструктор, нейтральные результаты, последовательность проверок, индексные и унаследованные агрегатные операции определены в [общем контракте](../core/resource-port-system.md#resourceendpointhandler). Физически действительная ссылка сохраняет чтения при DISABLED; запрет передачи обеспечивает логическая policy. Необратимый отзыв конкретной привязки обеспечивает участник, а не декоратор.
 
 <a id="интеграция-lava-generator-mk-i"></a>
 
@@ -211,9 +194,9 @@ public final class FluidRuntimeParticipant implements MachineRuntimeParticipant 
 
 ### Выдача и отзыв внешнего обработчика
 
-getHandlerForSide использует origin; getHandlerAt требует ненулевую мировую позицию, готовность runtime, ненулевую сторону, точное совпадение топологии и текущее предоставление. Если условия не выполнены, возвращается null. Для одного ID и той же мировой точки (позиция и грань) возвращается тот же FluidEndpointHandler. При другой точке создаётся новая привязка. Логический handler остаётся прежним.
+getHandlerForSide использует origin; getHandlerAt требует ненулевую мировую позицию, готовность runtime, ненулевую сторону, точное совпадение топологии и текущее предоставление. Если условия не выполнены, возвращается null. Для одного ID и той же мировой точки (позиция и грань) возвращается тот же `ResourceEndpointHandler<FluidResource>`. При другой точке создаётся новая привязка. Логический handler остаётся прежним.
 
-Удерживаемый handler проверяет готовность, идентичность зарегистрированного binding, ownerPresent, равенство актуальной мировой точки и endpointPresent. При физической недействительности действуют нейтральные результаты FluidEndpointHandler; временная недоступность может восстановиться без замены привязки. Отключение режима и portPhysicallyAvailable скрывают выдачу и блокируют передачу через живую policy, но не удаляют физически действительный binding: чтения и стабильные индексы сохраняются. Явная замена endpoint, перемещение или изменение внешней грани при повороте и закрытие окончательно удаляют binding; старая ссылка не оживает при возврате в прежнюю точку. Неизменившаяся мировая точка сохраняет привязку.
+Удерживаемый handler проверяет готовность, идентичность зарегистрированного binding, ownerPresent, равенство актуальной мировой точки и endpointPresent. При физической недействительности действуют нейтральные результаты общего обработчика; временная недоступность может восстановиться без замены привязки. Отключение режима и portPhysicallyAvailable скрывают выдачу и блокируют передачу через живую policy, но не удаляют физически действительный binding: чтения и стабильные индексы сохраняются. Явная замена endpoint, перемещение или изменение внешней грани при повороте и закрытие окончательно удаляют binding; старая ссылка не оживает при возврате в прежнюю точку. Неизменившаяся мировая точка сохраняет привязку.
 
 ### Lifecycle и публикация изменений
 
