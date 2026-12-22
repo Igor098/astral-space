@@ -139,7 +139,7 @@ energy_ports (только CONFIGURABLE)
     └── <port_id>: string
 ```
 
-Generator сохраняет `redstone_control_mode` и `generation_process` для PersistentGenerationProcess; топливная Strategy сохраняет `fuel_cycle/remaining_ticks`, `fuel_cycle/total_ticks` внутри generation_process. EnergyPortConfigurationSerializer с отдельным форматом `astralspace_energy_ports` не участвует в этой схеме. Пустая CONFIGURABLE содержит version=1 и пустой CompoundTag modes. FIXED не пишет и игнорирует секцию портов.
+Generator сохраняет `redstone_control_mode` и `generation_process` для PersistentGenerationProcess; топливная Strategy сохраняет `fuel_cycle/remaining_ticks`, `fuel_cycle/total_ticks` внутри generation_process. Пустая CONFIGURABLE содержит version=1 и пустой CompoundTag modes. FIXED не пишет и игнорирует секцию портов.
 
 - FE: strict LongTag, default 0, clamp 0..capacity, silent.
 - Режимы: делегирование общему сериализатору с полными defaults, строгим fallback и проверкой версии; см. [контракт восстановления](resource-port-system.md#portconfigurationserializer).
@@ -225,10 +225,6 @@ BlockEntity
 В реализованной подсистеме common.machine.redstone корневой redstone_control_mode — строковое имя enum. Ключ принадлежит RedstoneControlSerializer, который записывает mode.name() через putString, читает через getString и преобразует через valueOf. Отсутствие, пустая или неизвестная строка либо неверный NBT-тип дают IGNORE; не ordinal и не числовое преобразование. Это согласованный не fail-closed fallback. Обязательные аргументы не null. Владелец при saveAdditional/loadAdditional вызывает super и соответственно serializer.save(output, controller.getRedstoneControlMode()) / controller.restoreMode(serializer.load(input)). Восстановление тихое, без readiness, чтения сигнала, callback, dirty и синхронизации. Машина без поддержки ключ не записывает. Сигнал, блокировка, источник и runtime не сохраняются. Точные API — [redstone-system.md](redstone-system.md#redstonecontrolserializer).
 
 Сервер валидирует право взаимодействия, актуальную BE, поддержку RedstoneControllable и допустимость режима перед changeRedstoneControlMode. GUI показывает подтверждённый режим; при необходимости отдельная серверная проекция сигнала/блокировки (false на закрытом клиентском runtime не является достоверным состоянием сервера). setChanged не заменяет сетевую синхронизацию. Общий пакет SetMachineRedstoneModePayload и RedstoneConfigurableMenu описаны ниже. Полная/частичная сериализация по общим правилам.
-
-## Отдельный сериализатор конфигурации FE
-
-EnergyPortConfigurationSerializer из common/energy/port/serialization использует astralspace_energy_ports, version=1 (int), список ports с id/mode (string). write копирует карту, read при иной версии/пустом списке возвращает пустую карту, пропускает некорректные ID/имена и сохраняет первую корректную запись повторного ID через putIfAbsent; возвращает неизменяемую карту. Не используется общей FE-базой и не является альтернативным форматом секции energy_ports. По проверенным исходникам прямых потребителей вне собственного теста нет. Общий формат не читает эту секцию. Параллельное чтение двух схем и миграция не предусмотрены.
 
 <a id="существующие-форматы-конкретных-генераторов"></a>
 <a id="целевая-интеграция-coal-a14"></a>
