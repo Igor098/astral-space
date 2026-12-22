@@ -42,11 +42,17 @@ import net.neoforged.neoforge.transfer.transaction.TransactionContext;
 import org.jspecify.annotations.NonNull;
 import ru.greatdragonx.astralspace.AstralSpace;
 import ru.greatdragonx.astralspace.common.energy.blockentities.AbstractEnergyMachineBlockEntity;
-import ru.greatdragonx.astralspace.common.energy.port.*;
+import ru.greatdragonx.astralspace.common.energy.port.EnergyPortId;
+import ru.greatdragonx.astralspace.common.energy.port.EnergyPortMode;
+import ru.greatdragonx.astralspace.common.energy.port.EnergyPortOperations;
 import ru.greatdragonx.astralspace.common.machine.lifecycle.MachineResourceChanges;
 import ru.greatdragonx.astralspace.common.machine.lifecycle.MachineRuntimeContext;
 import ru.greatdragonx.astralspace.common.machine.lifecycle.MachineRuntimeParticipant;
 import ru.greatdragonx.astralspace.common.machine.lifecycle.MachineRuntimeState;
+import ru.greatdragonx.astralspace.common.machine.port.PortPoint;
+import ru.greatdragonx.astralspace.common.machine.port.PortRule;
+import ru.greatdragonx.astralspace.common.machine.port.PortRules;
+import ru.greatdragonx.astralspace.common.machine.port.PortTopology;
 import ru.greatdragonx.astralspace.gametest.AstralSpaceGameTestMod;
 
 import java.util.ArrayList;
@@ -74,18 +80,17 @@ public final class AbstractEnergyMachineIntegrationGameTests {
     private static final EnergyPortId BACK = new EnergyPortId("back");
     private static final EnergyPortId TOP = new EnergyPortId("top");
     private static final Set<EnergyPortMode> MODES = Set.of(INPUT, OUTPUT, DISABLED);
-    private static final EnergyPortRules RULES = new EnergyPortRules(
-        EnergyPortRules.ConfigurationType.CONFIGURABLE,
-        List.of(
-            new EnergyPortRule(FRONT, INPUT, MODES),
-            new EnergyPortRule(BACK, OUTPUT, MODES),
-            new EnergyPortRule(TOP, INPUT, MODES)
-        )
+    private static final PortRules<EnergyPortId, EnergyPortMode> RULES = new PortRules<>(
+        PortRules.ConfigurationType.CONFIGURABLE, List.of(
+        new PortRule<>(FRONT, INPUT, MODES),
+        new PortRule<>(BACK, OUTPUT, MODES),
+        new PortRule<>(TOP, INPUT, MODES)
+    )
     );
-    private static final EnergyPortTopology TOPOLOGY = new EnergyPortTopology(List.of(
-        new EnergyPortPoint(FRONT, BlockPos.ZERO, Direction.NORTH),
-        new EnergyPortPoint(BACK, BlockPos.ZERO, Direction.SOUTH),
-        new EnergyPortPoint(TOP, BlockPos.ZERO, Direction.UP)
+    private static final PortTopology<EnergyPortId> TOPOLOGY = new PortTopology<>(List.of(
+        new PortPoint<>(FRONT, BlockPos.ZERO, Direction.NORTH),
+        new PortPoint<>(BACK, BlockPos.ZERO, Direction.SOUTH),
+        new PortPoint<>(TOP, BlockPos.ZERO, Direction.UP)
     ));
     private static final DeferredRegister.Blocks BLOCKS = DeferredRegister.createBlocks(
         AstralSpaceGameTestMod.MOD_ID);

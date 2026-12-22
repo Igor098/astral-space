@@ -1,6 +1,7 @@
 package ru.greatdragonx.astralspace.common.item.port;
 
 import org.junit.jupiter.api.Test;
+import ru.greatdragonx.astralspace.common.machine.port.FixedPortPolicy;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -30,14 +31,14 @@ class FixedItemPortPolicyTest {
 
     @Test
     void shouldReturnConfiguredPortModes() {
-        FixedItemPortPolicy policy = new FixedItemPortPolicy(MODES, id -> true);
+        FixedPortPolicy<ItemPortId, ItemPortMode> policy = new FixedPortPolicy<>(MODES, DISABLED, id -> true);
 
         MODES.forEach((id, mode) -> assertEquals(mode, policy.getMode(id)));
     }
 
     @Test
     void shouldRespectFixedInputOutputAndServiceModes() {
-        FixedItemPortPolicy policy = new FixedItemPortPolicy(MODES, id -> true);
+        FixedPortPolicy<ItemPortId, ItemPortMode> policy = new FixedPortPolicy<>(MODES, DISABLED, id -> true);
 
         assertAll(
             () -> assertTrue(policy.allowsInsert(IN)),
@@ -51,7 +52,7 @@ class FixedItemPortPolicyTest {
 
     @Test
     void shouldDenyTransfersForDisabledPort() {
-        FixedItemPortPolicy policy = new FixedItemPortPolicy(MODES, id -> true);
+        FixedPortPolicy<ItemPortId, ItemPortMode> policy = new FixedPortPolicy<>(MODES, DISABLED, id -> true);
 
         assertAll(
             () -> assertTrue(policy.isAvailable(OFF)),
@@ -63,8 +64,8 @@ class FixedItemPortPolicyTest {
     @Test
     void shouldDenyUnknownPortsWithoutCheckingAvailability() {
         AtomicInteger checks = new AtomicInteger();
-        FixedItemPortPolicy policy = new FixedItemPortPolicy(
-            MODES, id -> {
+        FixedPortPolicy<ItemPortId, ItemPortMode> policy = new FixedPortPolicy<>(
+            MODES, DISABLED, id -> {
             checks.incrementAndGet();
             return true;
         }
@@ -82,7 +83,7 @@ class FixedItemPortPolicyTest {
     @Test
     void shouldNeverAllowChangingFixedPortMode() {
         for (boolean available : new boolean[]{true, false}) {
-            FixedItemPortPolicy policy = new FixedItemPortPolicy(MODES, id -> available);
+            FixedPortPolicy<ItemPortId, ItemPortMode> policy = new FixedPortPolicy<>(MODES, DISABLED, id -> available);
             for (ItemPortId portId : MODES.keySet()) {
                 for (ItemPortMode mode : ItemPortMode.values()) {
                     assertFalse(policy.canChangeMode(portId, mode));
@@ -95,7 +96,9 @@ class FixedItemPortPolicyTest {
     @Test
     void shouldObserveDynamicAvailabilityChanges() {
         AtomicBoolean available = new AtomicBoolean(true);
-        FixedItemPortPolicy policy = new FixedItemPortPolicy(MODES, id -> available.get());
+        FixedPortPolicy<ItemPortId, ItemPortMode> policy = new FixedPortPolicy<>(
+            MODES, DISABLED, id -> available.get()
+        );
 
         assertTrue(policy.isAvailable(OUT));
         assertTrue(policy.allowsExtract(OUT));
@@ -109,8 +112,9 @@ class FixedItemPortPolicyTest {
 
     @Test
     void shouldCheckAvailabilityIndependentlyForEachPort() {
-        FixedItemPortPolicy policy = new FixedItemPortPolicy(
+        FixedPortPolicy<ItemPortId, ItemPortMode> policy = new FixedPortPolicy<>(
             MODES,
+            DISABLED,
             id -> id.equals(IN) || id.equals(OFF)
         );
 
@@ -129,7 +133,7 @@ class FixedItemPortPolicyTest {
     @Test
     void shouldDefensivelyCopyPortConfiguration() {
         Map<ItemPortId, ItemPortMode> source = new HashMap<>(MODES);
-        FixedItemPortPolicy policy = new FixedItemPortPolicy(source, id -> true);
+        FixedPortPolicy<ItemPortId, ItemPortMode> policy = new FixedPortPolicy<>(source, DISABLED, id -> true);
         source.put(IN, SERVICE);
         source.remove(OUT);
         source.put(UNKNOWN, INPUT);
@@ -144,8 +148,8 @@ class FixedItemPortPolicyTest {
 
     @Test
     void shouldSupportEmptyPortConfiguration() {
-        FixedItemPortPolicy policy = new FixedItemPortPolicy(
-            Map.of(), id -> {
+        FixedPortPolicy<ItemPortId, ItemPortMode> policy = new FixedPortPolicy<>(
+            Map.of(), DISABLED, id -> {
             throw new AssertionError();
         }
         );
@@ -162,11 +166,11 @@ class FixedItemPortPolicyTest {
         assertAll(
             () -> assertThrows(
                 NullPointerException.class,
-                () -> new FixedItemPortPolicy(null, id -> true)
+                () -> new FixedPortPolicy<ItemPortId, ItemPortMode>(null, DISABLED, id -> true)
             ),
             () -> assertThrows(
                 NullPointerException.class,
-                () -> new FixedItemPortPolicy(MODES, null)
+                () -> new FixedPortPolicy<ItemPortId, ItemPortMode>(MODES, DISABLED, null)
             )
         );
     }
@@ -181,18 +185,18 @@ class FixedItemPortPolicyTest {
         assertAll(
             () -> assertThrows(
                 NullPointerException.class,
-                () -> new FixedItemPortPolicy(nullKey, id -> true)
+                () -> new FixedPortPolicy<ItemPortId, ItemPortMode>(nullKey, DISABLED, id -> true)
             ),
             () -> assertThrows(
                 NullPointerException.class,
-                () -> new FixedItemPortPolicy(nullValue, id -> true)
+                () -> new FixedPortPolicy<ItemPortId, ItemPortMode>(nullValue, DISABLED, id -> true)
             )
         );
     }
 
     @Test
     void shouldRejectNullArgumentsInPortOperations() {
-        FixedItemPortPolicy policy = new FixedItemPortPolicy(MODES, id -> true);
+        FixedPortPolicy<ItemPortId, ItemPortMode> policy = new FixedPortPolicy<>(MODES, DISABLED, id -> true);
 
         assertAll(
             () -> assertThrows(NullPointerException.class, () -> policy.getMode(null)),
@@ -211,8 +215,8 @@ class FixedItemPortPolicyTest {
     @Test
     void shouldNotCheckAvailabilityDuringConstructionOrModeLookup() {
         AtomicInteger checks = new AtomicInteger();
-        FixedItemPortPolicy policy = new FixedItemPortPolicy(
-            MODES, id -> {
+        FixedPortPolicy<ItemPortId, ItemPortMode> policy = new FixedPortPolicy<>(
+            MODES, DISABLED, id -> {
             checks.incrementAndGet();
             return false;
         }
@@ -230,8 +234,8 @@ class FixedItemPortPolicyTest {
     @Test
     void shouldPropagateAvailabilityException() {
         RuntimeException failure = new IllegalStateException("availability failed");
-        FixedItemPortPolicy policy = new FixedItemPortPolicy(
-            MODES, id -> {
+        FixedPortPolicy<ItemPortId, ItemPortMode> policy = new FixedPortPolicy<>(
+            MODES, DISABLED, id -> {
             throw failure;
         }
         );

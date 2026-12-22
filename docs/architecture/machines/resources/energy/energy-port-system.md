@@ -7,134 +7,56 @@
 
 ## Разделение ответственности
 
-Статическое правило определяет допустимые режимы, конфигурация хранит пользовательский выбор, политика вычисляет актуальное разрешение операции. Физическая топология независима от них. Наличие EnergyComponent или визуального порта само по себе не предоставляет capability. Общие компоненты портов не ограничены генераторами; правила конкретной машины задаются её определением.
+Статическое правило определяет допустимые режимы, конфигурация хранит пользовательский выбор, политика вычисляет актуальное разрешение операции. Физическая топология независима от них. Наличие EnergyComponent или визуального порта само по себе не предоставляет capability. Общие компоненты FE-портов не ограничены генераторами; правила конкретной машины задаются её определением. Ниже описан действующий FE API; базовые контракты, декларативные правила, политики, конфигурация, фабрика, топология, runtime-валидация, реестр физических привязок, отслеживание предоставления и сериализация режимов [общих портов](../../core/resource-port-system.md) используются непосредственно.
 
 ## EnergyPortId и EnergyPortMode
 
 ```java
-public record EnergyPortId(String value) {}
-public enum EnergyPortMode {
+public record EnergyPortId(String value) implements PortId<EnergyPortMode> {}
+public enum EnergyPortMode implements PortMode {
     INPUT, OUTPUT, DISABLED;
     public boolean allowsInsert();
     public boolean allowsExtract();
 }
 ```
 
-ID идентифицирует логический порт внутри одной машины, не мировую позицию, Direction или текущий режим. Конструктор отвергает null (NPE), isBlank() и значение, отличное от собственного strip() (IAE). Внутренние пробелы и регистр сохраняются; равенство record по точной строке. Имена вида machine.back — соглашение, а не проверяемый шаблон. Поворот и недоступность не меняют ID.
+ID идентифицирует логический порт внутри одной машины, не мировую позицию, Direction или текущий режим. Конструктор делегирует проверку `PortIdValidator.validate`: отвергает null (NPE), isBlank() и значение, отличное от собственного strip() (IAE). Внутренние пробелы и регистр сохраняются; равенство record по точной строке. Имена вида machine.back — соглашение, а не проверяемый шаблон. Поворот и недоступность не меняют ID.
 
 INPUT разрешает только вставку, OUTPUT — только извлечение, DISABLED — ни то, ни другое. BOTH и SERVICE для FE отсутствуют. Методы enum проверяют только направление, не физическую доступность. Режим не подменяет факт объявления порта.
 
-## EnergyPortRule и EnergyPortRules
+<a id="energyportrule-и-energyportrules"></a>
 
-```java
-public record EnergyPortRule(
-    @NonNull EnergyPortId portId,
-    @NonNull EnergyPortMode defaultMode,
-    @NonNull Set<EnergyPortMode> allowedModes
-) {
-    public boolean allowsMode(@NonNull EnergyPortMode mode);
-}
+## Декларативные правила FE-портов
 
-public record EnergyPortRules(
-    @NonNull ConfigurationType configurationType,
-    @NonNull List<EnergyPortRule> rules
-) {
-    public enum ConfigurationType { FIXED, CONFIGURABLE }
-    public @NonNull @Unmodifiable List<EnergyPortId> portIds();
-    public @NonNull @Unmodifiable Map<EnergyPortId, EnergyPortMode> defaultModes();
-    public @NonNull @Unmodifiable Map<EnergyPortId, Set<EnergyPortMode>> allowedModes();
-}
-```
+Применяются общие `PortRule<EnergyPortId, EnergyPortMode>` и `PortRules<EnergyPortId, EnergyPortMode>` с вложенным `PortRules.ConfigurationType`. Инварианты, сигнатуры, неизменяемость и порядок — [канонический контракт правил](../../core/resource-port-system.md#portrule-и-portrules).
 
-- Rule: обязательные ссылки и элементы множества, null — NPE. Защитная копия Set.copyOf. Пустое множество или defaultMode вне множества — IAE. allowsMode валидирует null и проверяет только принадлежность. Координат нет.
-- Rules: явно заданный ConfigurationType, защитная List.copyOf, null аргументов/элементов — NPE, повтор ID — IAE. FIXED требует ровно один режим на каждый порт; CONFIGURABLE минимум два. Пустой список допустим для обоих типов. Смешанный тип на уровне одной машины не поддерживается текущим контрактом.
-- portIds() сохраняет порядок объявления, включая DISABLED; defaultModes()/allowedModes() возвращают неизменяемые карты, множества в allowedModes также неизменяемы. Порядок обхода карт не гарантирован. Record сам по себе не гарантирует глубокой неизменяемости; её обеспечивают защитные копии.
-- Общие Rule/Rules не требуют DISABLED в каждом наборе и не запрещают INPUT. Они не проверяют топологию, состояние мира или роль генератора. Генераторная CONFIGURABLE-модель с двумя допустимыми FE-режимами фактически требует OUTPUT и DISABLED.
+Правила сами по себе не требуют DISABLED и не запрещают INPUT, не проверяют топологию, состояние мира или функциональную роль машины. Наличие DISABLED у конфигурируемых портов проверяется при сборке FE-контура; генераторная CONFIGURABLE-модель с двумя допустимыми FE-режимами требует OUTPUT и DISABLED.
 
-## EnergyPortPolicy
+<a id="energyportpolicy"></a>
 
-```java
-public interface EnergyPortPolicy {
-    EnergyPortMode getMode(@NonNull EnergyPortId portId);
-    boolean isAvailable(@NonNull EnergyPortId portId);
-    boolean canChangeMode(@NonNull EnergyPortId portId, @NonNull EnergyPortMode newMode);
-    default boolean allowsInsert(@NonNull EnergyPortId portId);
-    default boolean allowsExtract(@NonNull EnergyPortId portId);
-}
-```
+## Политика FE-портов
 
-Default-методы валидируют ID и вычисляют isAvailable(id) && getMode(id).allowsInsert()/allowsExtract() с коротким замыканием. При недоступности getMode не вызывается. Реальные операции проверяют живую политику, а не кэшируют разрешения. getMode независимо от доступности; недоступный OUTPUT не превращается в DISABLED. isAvailable не означает разрешение операции (DISABLED может быть физически доступен). canChangeMode — допустимость настройки, не фактическое изменение и не проверка runtime.
+Применяется общий `PortPolicy<EnergyPortId, EnergyPortMode>`. [Контракт политики](../../core/resource-port-system.md#portpolicy) определяет живую проверку доступности, эффективного режима и разрешённости изменения; default-методы проверяют доступность перед режимом. Для FE передаётся `EnergyPortMode.DISABLED` как нейтральный режим отказа. Недоступный OUTPUT не превращается в DISABLED: режим не заменяет проверку физической доступности и действительности привязки.
 
-## FixedEnergyPortPolicy
+<a id="fixedenergyportpolicy"></a>
 
-```java
-public FixedEnergyPortPolicy(
-    Map<EnergyPortId, EnergyPortMode> modes,
-    Predicate<EnergyPortId> availability
-);
-```
+<a id="configurableenergyportpolicy"></a>
 
-Final-класс, обязательные аргументы; Map.copyOf защищает карту и отклоняет null ключа/значения. Пустая карта допустима. Конструктор не вызывает предикат. getMode возвращает заданный режим или DISABLED для неизвестного ID. isAvailable для неизвестного ID возвращает false без вызова предиката, иначе вызывает переданный предикат каждый раз. canChangeMode после проверки обоих аргументов всегда false, даже для неизменного режима. Все методы отклоняют null аргументы. Изменяемая конфигурация не требуется.
+## Фиксированная и настраиваемая политики FE
 
-## ConfigurableEnergyPortPolicy
+Используются `FixedPortPolicy<EnergyPortId, EnergyPortMode>` и `ConfigurablePortPolicy<EnergyPortId, EnergyPortMode>`; сигнатуры, копирование, режим отказа, динамическое чтение и проверки — [общий контракт](../../core/resource-port-system.md#fixedportpolicy-и-configurableportpolicy). На уровне политики допустимы INPUT, OUTPUT и DISABLED; ограничения функциональной роли и обязательность DISABLED у CONFIGURABLE-портов определяются правилами и сборкой владельца.
 
-```java
-public ConfigurableEnergyPortPolicy(
-    Map<EnergyPortId, Set<EnergyPortMode>> allowedModes,
-    Function<EnergyPortId, EnergyPortMode> modeProvider,
-    Predicate<EnergyPortId> availability
-);
-```
+<a id="energyportconfiguration"></a>
 
-Final-класс, обязательные аргументы и элементы. Глубокая защитная копия неизменяемой карты и Set.copyOf каждого множества. Null — NPE, пустое множество — IAE. Пустая карта и одноэлементные множества допустимы на уровне политики: проверка cardinality FIXED/CONFIGURABLE принадлежит Rules. Конструктор не вызывает переданные функции.
+## Конфигурация FE-портов
 
-- getMode для неизвестного порта — DISABLED без обращения к provider. Для известного читает provider заново; null или недопустимый результат даёт безопасный эффективный DISABLED, даже если его нет в разрешённом множестве. Не изменяет сохранённый режим.
-- isAvailable для неизвестного порта false без предиката, для известного — живой предикат независимо от режима.
-- canChangeMode проверяет принадлежность разрешённому множеству, независимо от availability и provider; неизвестный ID — false. При одинаковом режиме допустимость остаётся true, если он разрешён.
-- Null аргументов методов — NPE. Исключения переданных функций не перехватываются. Нет обращения к миру или управления lifecycle внутри политики.
+`PortConfiguration<EnergyPortId, EnergyPortMode>` хранит пользовательские режимы при CONFIGURABLE; режим отказа — `EnergyPortMode.DISABLED`. Снимок, адресный callback после записи, no-op и тихое восстановление определены [общим контрактом](../../core/resource-port-system.md#portconfiguration). Выбор defaultMode или DISABLED при повреждении NBT — обязанность владельца; [формат сохранения](../../core/persistence-and-networking.md). Политика не хранится конфигурацией.
 
-## EnergyPortConfiguration
+<a id="energyportpolicyfactory"></a>
 
-```java
-public EnergyPortConfiguration(
-    Map<EnergyPortId, EnergyPortMode> initialModes,
-    Consumer<EnergyPortId> onConfigurationChanged
-);
-public EnergyPortMode getMode(EnergyPortId portId);
-public @NonNull @Unmodifiable Map<EnergyPortId, EnergyPortMode> snapshot();
-public boolean changeMode(@NonNull EnergyPortId portId, @NonNull EnergyPortMode newMode,
-                          @NonNull EnergyPortPolicy policy);
-public void restoreModes(@NonNull Map<EnergyPortId, EnergyPortMode> restoredModes,
-                         @NonNull EnergyPortPolicy policy);
-```
+## Фабрика политик FE
 
-- Final-класс владеет mutable HashMap, созданной из Map.copyOf(initialModes), и обязательным Consumer<EnergyPortId>. Null карты, ключа, значения или callback — NPE. Пустая карта допустима; конструктор не проверяет правила и не уведомляет.
-- getMode читает сохранённое значение или DISABLED для отсутствующего ID. snapshot() — отдельная неизменяемая копия.
-- changeMode валидирует аргументы, сначала спрашивает policy.canChangeMode. При запрете или равенстве с текущим режимом возвращает false без записи и callback. Иначе записывает новый режим, синхронно вызывает callback с ID ровно один раз, возвращает true. При исключении callback уже записанный режим не откатывается, повторного вызова нет. Проверка физической доступности не входит в этот метод.
-- restoreModes валидирует всю карту через Map.copyOf до мутации; null элементы не приводят к частичной записи. Для каждого допустимого по policy.canChangeMode значения обновляет запись; запрещённые пропускает. Не удаляет остальные записи, не вызывает callback, даже если значения изменились. Нет гарантии атомарности при исключении самой policy посреди обхода.
-- Компонент не хранит policy как поле, не владеет NBT, topology, world, capability или dirty-маркировкой. Допускает неполную карту; фабрика создаёт полную defaultModes. Выбор defaultMode или DISABLED при повреждении NBT — обязанность владельца, не restoreModes. Точные правила — [persistence-and-networking.md](../../core/persistence-and-networking.md).
-
-## EnergyPortPolicyFactory
-
-```java
-public record Result(
-    @NonNull EnergyPortPolicy policy,
-    @Nullable EnergyPortConfiguration configuration
-) {}
-public static @NonNull Result create(
-    @NonNull EnergyPortRules rules,
-    @NonNull Predicate<EnergyPortId> availability,
-    @NonNull Consumer<EnergyPortId> onConfigurationChanged
-);
-```
-
-Public final utility-класс с приватным конструктором, без состояния, кэширования и отдельного интерфейса. Result вложен в фабрику: требует ненулевую policy, допускает null configuration. Согласованность пары гарантирует create, не прямое создание Result.
-
-- Все три аргумента обязательны, в том числе callback для FIXED.
-- FIXED: new FixedEnergyPortPolicy(rules.defaultModes(), availability), configuration=null.
-- CONFIGURABLE: new EnergyPortConfiguration(rules.defaultModes(), callback), new ConfigurableEnergyPortPolicy(rules.allowedModes(), configuration::getMode, availability). Возвращается именно та конфигурация, которую читает policy.
-- Каждый вызов создаёт независимые компоненты; пустые правила обоих типов допустимы. Не запрещает INPUT и не добавляет ограничений конкретной машины.
-- При создании нет вызова availability/callback, обращения к миру, изменения режима, NBT restore или refreshAvailablePorts. Фабрика не собирает FE-контроллеры. Владелец отвечает за доступность и последствия смены режима. Контракты Fluid и топливных callbacks этим не изменяются.
+`PortPolicyFactory.create(rules, EnergyPortMode.DISABLED, availability, onConfigurationChanged)` возвращает `PortPolicyFactory.Result<EnergyPortId, EnergyPortMode>`. Для FIXED изменяемая конфигурация отсутствует; CONFIGURABLE получает связанный набор из политики и конфигурации, инициализированной из defaultModes. [Общий контракт фабрики](../../core/resource-port-system.md#portpolicyfactory). Фабрика не собирает FE-контроллеры, не выполняет refreshAvailablePorts или NBT-восстановление. Владелец определяет доступность и последствия смены режима.
 
 ## GeneratorEnergySpec и GeneratorConfiguration
 
@@ -144,81 +66,36 @@ public record GeneratorEnergySpec(
 ) {}
 public record GeneratorConfiguration(
     @NonNull GeneratorEnergySpec energy,
-    @NonNull EnergyPortRules portRules,
-    @NonNull EnergyPortTopology topology
+    @NonNull PortRules<EnergyPortId, EnergyPortMode> portRules,
+    @NonNull PortTopology<EnergyPortId> topology
 ) {}
 ```
 
 Оба record находятся в common/energy/generation. EnergySpec требует положительные параметры и generationPerTick <= energyCapacity; нарушение — IAE. generationPerTick и maxOutputPerTick независимы; последний может превышать ёмкость. Фактическая передача ограничивается запасом, бюджетом и policy. Отдельная GeneratorProductionSpec не нужна; длительность и расход топлива не входят в статические энергетические характеристики.
 
-Configuration отклоняет null компонентов (NPE). Сравнивает множества portRules.portIds() и topology.portIds() — требуется точное совпадение, не одинаковый порядок. Несовпадение или любой Rule, разрешающий INPUT, — IAE. Поэтому CONFIGURABLE генератора допускает OUTPUT и DISABLED, FIXED — единственный допустимый режим. Пустые согласованные правила и топология допустимы. Равенство наборов — инвариант GeneratorConfiguration и общей FE-базы; не переносить его автоматически на другие ресурсные подсистемы. Для CONFIGURABLE каждый порт обязан разрешать DISABLED на уровне владельца FE-контура, не на уровне EnergyPortRules или фабрики. FIXED допускает любой одиночный режим, с учётом запрета INPUT для генератора. Уникальность точек валидируется топологией; record не дублирует её проверки.
+Configuration отклоняет null компонентов (NPE). Сравнивает множества portRules.portIds() и topology.portIds() — требуется точное совпадение, не одинаковый порядок. Несовпадение или любой Rule, разрешающий INPUT, — IAE. Поэтому CONFIGURABLE генератора допускает OUTPUT и DISABLED, FIXED — единственный допустимый режим. Пустые согласованные правила и топология допустимы. Равенство наборов — декларативный инвариант GeneratorConfiguration и общий runtime-инвариант PortRuntimeValidator; запрет INPUT остаётся отдельным ограничением генератора. Для CONFIGURABLE каждый порт обязан разрешать DISABLED на уровне владельца FE-контура, не на уровне `PortRules<EnergyPortId, EnergyPortMode>` или фабрики. FIXED допускает любой одиночный режим, с учётом запрета INPUT для генератора. Уникальность точек валидируется топологией; record не дублирует её проверки.
 
 Передаётся базовому генератору одним аргументом super(..., configuration). Конструирование, фактическое использование, согласование и callbacks владельца — [generator-system.md](../../generators/generator-system.md).
 
 ## Физическая топология
 
-Источник: EnergyPortPoint.java, EnergyPortTopology.java, MachineSide.java и MachineSideDirections.java, сверено на `78228e34d322c2efa47dbebae3c764f81f9a538e`. Топология — чистое геометрическое определение, без доступа к миру и без runtime-проверок.
+FE использует общие `PortPoint<EnergyPortId>` и `PortTopology<EnergyPortId>` из `common.machine.port` непосредственно. Полный API, неизменяемость, уникальность, порядок, линейный поиск и ограничения facing определены в [канонической спецификации](../../core/resource-port-system.md#portpoint-и-porttopology).
 
-### EnergyPortPoint и WorldPortPoint
+<a id="energyportpoint-и-worldportpoint"></a>
 
-```java
-public record EnergyPortPoint(
-    @NonNull EnergyPortId portId,
-    @NonNull BlockPos localOffset,
-    @NonNull Direction localOutwardFace
-) {}
-// Общий тип в common.machine:
-public record WorldPortPoint(
-    @NonNull BlockPos worldPos,
-    @NonNull Direction outwardFace
-) {}
-```
+### PortPoint и WorldPortPoint
 
-- Обе записи отклоняют null любого компонента (NPE). BlockPos сохраняется через immutable(), поэтому последующее изменение переданного MutableBlockPos не меняет позицию, равенство или hashCode записи.
-- EnergyPortPoint содержит логический ID и локальные целочисленные координаты относительно NORTH; допускаются ZERO, отрицательные координаты, ненулевой Y и все шесть внешних граней. Сам record не проверяет уникальность в топологии.
-- WorldPortPoint описывает исключительно физическую пару мировых позиции и внешней грани; ID в нём нет. Сравнение record по значениям всех компонентов. Совпадение геометрии не доказывает актуальность привязки или принадлежность хэтча.
+Локальная точка связана с типизированным EnergyPortId. Мировой результат — [WorldPortPoint](../../core/machine-lifecycle.md#worldportpoint) из common.machine, не содержит ID или владельца. Совпадение геометрии не доказывает актуальность привязки или принадлежность хэтча.
 
-[WorldPortPoint](../../core/machine-lifecycle.md#worldportpoint) — самостоятельный общий тип пакета common.machine; resolvePort и потребители FE используют его.
+<a id="energyporttopology"></a>
 
-### EnergyPortTopology
+### PortTopology
 
-```java
-public record EnergyPortTopology(@NonNull List<EnergyPortPoint> points) {
-    // Общий тип — common.machine.WorldPortPoint.
-    public @NonNull @Unmodifiable List<EnergyPortId> portIds();
-    public @NonNull Optional<WorldPortPoint> resolvePort(
-        @NonNull EnergyPortId portId,
-        @NonNull BlockPos origin,
-        @NonNull Direction facing
-    );
-    public @NonNull Optional<EnergyPortId> findPort(
-        @NonNull BlockPos worldPos,
-        @NonNull Direction outwardFace,
-        @NonNull BlockPos origin,
-        @NonNull Direction facing
-    );
-}
-```
-
-- Конструктор выполняет List.copyOf: null списка или элемента — NPE, пустая топология допустима, порядок объявления сохраняется. Повтор логического ID или физической пары (localOffset, localOutwardFace) — IAE, включая повтор той же записи. Один offset с разными гранями и одна грань в разных позициях допустимы.
-- points() и portIds() — неизменяемые списки; portIds() сохраняет порядок. Равенство топологий учитывает порядок и значения точек. Совпадение набора ID с правилами проверяют GeneratorConfiguration и EnergyRuntimeParticipant, не сама топология.
-- resolvePort валидирует ID, origin, facing перед поиском (даже при пустой топологии или неизвестном ID). Сравнение ID по equals; возвращает вычисленную WorldPortPoint или Optional.empty().
-- findPort валидирует все аргументы до поиска, сравнивает одновременно мировую позицию и внешнюю грань каждой преобразованной точки. Возвращает соответствующий ID или Optional.empty(). Позиция соседа не является позицией порта; совпадения только грани либо только позиции недостаточно.
-- Оба метода принимают только горизонтальный facing (NORTH/EAST/SOUTH/WEST), null — NPE, UP/DOWN — IAE. Внешняя грань может быть вертикальной. Результат вычисляется заново относительно переданных origin и facing; прежний origin/поворот не кэшируются. В текущем коде используется последовательный поиск по списку; отдельный mapper или индекс заранее не вводится.
-- Топология не проверяет загруженность чанков, доступность, режим, принадлежность структуре и capability; успешный поиск не разрешает передачу.
+Топология конкретного FE-контура хранит только объявленные точки независимо от режима. При сборке GeneratorConfiguration проверяет совпадение ID с правилами и ограничение генераторных режимов; EnergyRuntimeParticipant использует [PortRuntimeValidator](../../core/resource-port-system.md#portruntimevalidator). Успешный геометрический поиск не разрешает передачу.
 
 ### Преобразование координат
 
-Minecraft: +X = EAST, +Y = UP, +Z = SOUTH. Локальные координаты и локальная внешняя грань заданы относительно FACING=NORTH. Реализованные private rotateOffset, rotateFace и toWorldPoint обеспечивают один и тот же поворот позиции и направления.
-
-| FACING | Поворот смещения (x, y, z) | Поворот горизонтальной грани |
-|---|---|---|
-| NORTH | (x, y, z) | Без изменения |
-| EAST | (-z, y, x) | getClockWise() |
-| SOUTH | (-x, y, -z) | getOpposite() |
-| WEST | (z, y, -x) | getCounterClockWise() |
-
-worldPos = origin.offset(rotatedOffset). UP/DOWN и Y сохраняются при каждом повороте. Исходная топология, правила, ID и пользовательские режимы не меняются. Результирующая позиция не зависит от последующих изменений исходного mutable origin.
+Повороты и преобразование позиции/грани выполняются общей топологией по [каноническому контракту](../../core/resource-port-system.md#portpoint-и-porttopology). Исходная топология, правила, ID и пользовательские режимы не изменяются.
 
 Контрольный пример из согласованного ADR: origin=(100,64,200), P1=(-1,0,1), P2=(1,0,1), обе локальные грани SOUTH.
 
@@ -249,7 +126,7 @@ public static MachineSide fromWorld(Direction direction, Direction facing);
 | TOP | UP | UP |
 | BOTTOM | DOWN | DOWN |
 
-LEFT/RIGHT соответствуют принятой ориентации машины, не зеркальной трактовке. toWorld и fromWorld взаимно обратны для шести сторон при любом горизонтальном facing. Null аргументов — NPE, вертикальный facing — IAE. fromWorld перебирает MachineSide.values() и сопоставляет toWorld; если соответствия нет, IllegalStateException (для корректных аргументов соответствие существует). EnergyPortTopology использует локальный Direction и собственные математические преобразования, не MachineSide как идентификатор.
+LEFT/RIGHT соответствуют принятой ориентации машины, не зеркальной трактовке. toWorld и fromWorld взаимно обратны для шести сторон при любом горизонтальном facing. Null аргументов — NPE, вертикальный facing — IAE. fromWorld перебирает MachineSide.values() и сопоставляет toWorld; если соответствия нет, IllegalStateException (для корректных аргументов соответствие существует). `PortTopology<EnergyPortId>` использует локальный Direction и собственные математические преобразования, не MachineSide как идентификатор.
 
 ### Использование владельцем
 
@@ -269,7 +146,7 @@ LEFT/RIGHT соответствуют принятой ориентации ма
 public final class EnergyPortHandler implements EnergyHandler {
     public EnergyPortHandler(
         EnergyPortId portId,
-        EnergyPortPolicy policy,
+        PortPolicy<EnergyPortId, EnergyPortMode> policy,
         EnergyPortOperations operations
     );
     public long getAmountAsLong();
@@ -321,10 +198,10 @@ public final class EnergyEndpointHandler implements EnergyHandler {
 public EnergyRuntimeParticipant(
     @NonNull MachineRuntimeContext context,
     long capacity,
-    @NonNull EnergyPortRules portRules,
-    @NonNull EnergyPortTopology portTopology,
+    @NonNull PortRules<EnergyPortId, EnergyPortMode> portRules,
+    @NonNull PortTopology<EnergyPortId> portTopology,
     @NonNull BooleanSupplier structureReady,
-    @NonNull Predicate<EnergyPortPoint> portPhysicallyAvailable,
+    @NonNull Predicate<PortPoint<EnergyPortId>> portPhysicallyAvailable,
     @NonNull BiPredicate<EnergyPortId, WorldPortPoint> endpointPresent,
     @NonNull Runnable onEnergyChanged,
     @NonNull Consumer<EnergyPortId> onConfigurationChanged,
@@ -333,23 +210,23 @@ public EnergyRuntimeParticipant(
 
 private final MachineRuntimeContext context;
 private final EnergyComponent energy;
-private final EnergyPortRules portRules;
-private final EnergyPortTopology portTopology;
-private final EnergyPortPolicy portPolicy;
-private final @Nullable EnergyPortConfiguration portConfiguration;
+private final PortRules<EnergyPortId, EnergyPortMode> portRules;
+private final PortTopology<EnergyPortId> portTopology;
+private final PortPolicy<EnergyPortId, EnergyPortMode> portPolicy;
+private final @Nullable PortConfiguration<EnergyPortId, EnergyPortMode> portConfiguration;
 private @Nullable Map<EnergyPortId, EnergyPortHandler> portHandlers;
-private final Map<EnergyPortId, EnergyEndpointBinding> endpointBindings;
-private Map<EnergyPortId, WorldPortPoint> exposedPorts;
+private final PortEndpointRegistry<EnergyPortId, EnergyHandler> endpointRegistry;
+private final PortExposureTracker<EnergyPortId> exposureTracker;
 private boolean runtimePrepared = false;
 ```
 
-Все зависимости и callbacks обязательны, кроме явно nullable состояния; capacity и правила проверяются по существующим контрактам. Предикаты/callbacks final. Конструктор не обращается к миру, не вызывает hooks, не открывает runtime. Создаёт EnergyComponent с callback dirty и onEnergyChanged, единственную policy/configuration; множества ID rules/topology совпадают, CONFIGURABLE требует DISABLED. Одноразовый bind после создания специализированных контроллеров: null-карта — объявленные несвязанные порты, пустая — нет портов (bind запрещён), непустая — связаны; повторный bind ISE. validateRuntimeDependencies проверяет bind даже без серверного контекста. EnergyEndpointBinding — приватный вложенный класс участника.
+Все зависимости и callbacks обязательны, кроме явно nullable состояния; capacity и правила проверяются по существующим контрактам. Предикаты/callbacks final. Конструктор не обращается к миру, не вызывает hooks, не открывает runtime. Перед созданием EnergyComponent с callback dirty и onEnergyChanged и единственной policy/configuration вызывает `PortRuntimeValidator.validate(portRules, portTopology, EnergyPortMode.DISABLED)` по [общему контракту](../../core/resource-port-system.md#portruntimevalidator). Одноразовый bind после создания специализированных контроллеров: null-карта — объявленные несвязанные порты, пустая — нет портов (bind запрещён), непустая — связаны; повторный bind ISE. validateRuntimeDependencies проверяет bind даже без серверного контекста. Реестр создаётся в конструкторе с ленивым поставщиком логических обработчиков и фабрикой EnergyEndpointHandler; отсутствие bind или ожидаемого логического обработчика даёт ISE при создании привязки.
 
 ```java
 public @NonNull EnergyComponent getEnergyComponent();
-public @NonNull EnergyPortRules getPortRules();
-public @NonNull EnergyPortTopology getPortTopology();
-public @NonNull EnergyPortPolicy getPortPolicy();
+public @NonNull PortRules<EnergyPortId, EnergyPortMode> getPortRules();
+public @NonNull PortTopology<EnergyPortId> getPortTopology();
+public @NonNull PortPolicy<EnergyPortId, EnergyPortMode> getPortPolicy();
 public boolean isRuntimeReady();
 public void bindPortOperations(@NonNull EnergyPortOperations operations);
 public void validateRuntimeDependencies();
@@ -364,7 +241,7 @@ public void save(@NonNull ValueOutput output);
 public void load(@NonNull ValueInput input);
 ```
 
-Плюс три метода MachineRuntimeParticipant. getHandlerForSide использует context.origin; resolvePort — текущие origin/facing. Не раскрывать mutable configuration, карты и снимки. Prepared использует runtimePrepared && context.serverContext; ready дополнительно context.runtimeOpen. Физический допуск требует context.ownerPresent и endpointPresent наряду с идентичностью binding и актуальной топологией. portPhysicallyAvailable/structureReady — внутренняя доступность передачи, не физическая идентичность. Обычная публикация через context.resourceChangesPublisher, lifecycle через общий MachineResourceChanges. При изменении запаса context.markDirty предшествует onEnergyChanged. При фактической смене режима после записи конфигурации порядок: context.markDirty → synchronizeTransferPorts → согласование snapshot и публикация затронутых позиций → onConfigurationChanged(portId); synchronizeTransferPorts делегирует специализированному уровню, не требует OPEN при подготовке/закрытии, не выполняет передачу. save/load охватывают energy и energy_ports тихо, без изменения форматов. [FE-база и bind](energy-system.md#конструирование-и-bind).
+Плюс три метода MachineRuntimeParticipant. getHandlerForSide использует context.origin; resolvePort — текущие origin/facing. Не раскрывать mutable configuration, карты и снимки. Prepared использует runtimePrepared && context.serverContext; ready дополнительно context.runtimeOpen. Физический допуск требует context.ownerPresent и endpointPresent наряду с идентичностью binding и актуальной топологией. portPhysicallyAvailable/structureReady — внутренняя доступность передачи, не физическая идентичность. Обычная публикация через context.resourceChangesPublisher, lifecycle через общий MachineResourceChanges. При изменении запаса context.markDirty предшествует onEnergyChanged. При фактической смене режима после записи конфигурации порядок: context.markDirty → synchronizeTransferPorts → согласование snapshot и публикация затронутых позиций → onConfigurationChanged(portId); synchronizeTransferPorts делегирует специализированному уровню, не требует OPEN при подготовке/закрытии, не выполняет передачу. save/load охватывают energy и energy_ports тихо. Режимы конфигурируемых портов сохраняются и восстанавливаются общим сериализатором в [версионированной секции](../../core/resource-port-system.md#portconfigurationserializer); содержимое FE сохраняется отдельно. [FE-база и bind](energy-system.md#конструирование-и-bind).
 
 <a id="a364-подготовка-vs-внешний-допуск"></a>
 
@@ -387,14 +264,14 @@ EnergyRuntimeParticipant:
 
 - open: prepared=true, synchronizeEnergyTransferPorts(), synchronizeExposedEnergyPorts(emptySet, changes); без передачи и внешней публикации.
 - close: prepared=false; добавить старые exposed positions в обе категории, очистить bindings и snapshot, sync transfer ports (пустой список). Продолжать очистку даже если один шаг бросает; передать первичное/suppressed координатору. Не пересоздавать FE, логические обработчики, контроллеры, процесс/бюджет; распределитель может удалить историю недоступных портов.
-- rotation: revokeMovedEnergyEndpointBindings, sync transfer, sync snapshot с changes; prepared сохраняется. BlockState уже обновлён.
+- rotation: endpointRegistry.revokeMoved(this::resolvePort), sync transfer, sync snapshot с changes; prepared сохраняется. BlockState уже обновлён.
 - private `synchronizeExposedEnergyPorts(Set<BlockPos> additionalCapabilityPositions, MachineResourceChanges changes)`: вычислить новый snapshot, собрать различия в обе категории (rules, старая затем новая точка), добавить дополнительные позиции только в capability changes, сохранить snapshot. Обычная перегрузка создаёт локальный накопитель и публикует через контекст, если он непустой. Согласование при open/close/rotation/фактической смене режима/доступности/endpoint replacement, не при чтении, NBT или одинаковом режиме.
 
 Физические обработчики:
 
 - `isEnergyPortExposed = policy.allowsInsert || policy.allowsExtract`, не только extract. `getEnergyHandlerAt` проверяет ready, side, топологию, exposed; возвращает только физический endpoint, не логический handler.
 - Одинаковая физическая привязка — стабильный handler. INPUT↔OUTPUT не инвалидирует и не отзывает при неизменном предоставлении, но добавляет neighbor change. ENABLE↔DISABLED инвалидирует предоставление, но сохраняет привязку. Временная недоступность может восстановиться; перенос, replacement, закрытие отзывают навсегда.
-- Endpoint проверяет ready, идентичность binding в карте, context.ownerPresent (сервер, загруженный чанк и идентичность BE), равенство актуальной WorldPortPoint и endpointPresent(portId, worldPoint); живая policy при insert/extract. Физически действительный временно отключённый handler может читать amount/capacity, операции запрещены. Старый handler после закрытия или поворота назад не оживает. Никакого force-load.
+- Endpoint через общий реестр проверяет ready, идентичность binding, затем через участника — context.ownerPresent (сервер, загруженный чанк и идентичность BE), равенство актуальной WorldPortPoint и endpointPresent(portId, worldPoint); живая policy при insert/extract. Физически действительный временно отключённый handler может читать amount/capacity, операции запрещены. Старый handler после закрытия или поворота назад не оживает. Никакого force-load.
 
 ### Сохраняемые условия и границы
 
@@ -439,10 +316,10 @@ EnergyRuntimeParticipant:
 | Поле участника | Содержимое и срок жизни |
 |---|---|
 | portHandlers | Неизменяемая карта логических EnergyPortHandler после bind; один на известный ID, общий policy и operations |
-| endpointBindings | Mutable карта: не более одной актуальной физической привязки на ID, создаваемой лениво |
-| exposedPorts | Неизменяемый снимок предоставляемых точек, первоначально пустой; заменяется при согласовании |
+| endpointRegistry | `PortEndpointRegistry<EnergyPortId, EnergyHandler>`: ленивые привязки одного энергетического контура |
+| exposureTracker | `PortExposureTracker<EnergyPortId>`: последний согласованный неизменяемый снимок и накопление изменений предоставления |
 
-EnergyEndpointBinding — приватный нестатический вложенный класс участника, хранит final portId, worldPoint и handler. EnergyEndpointHandler делегирует логическому обработчику и использует validity конкретного binding.
+Участник непосредственно использует [PortEndpointRegistry](../../core/resource-port-system.md#portendpointregistry). EnergyEndpointHandler остаётся самостоятельным FE-декоратором и использует validity конкретной привязки. Реестр проверяет runtime-допуск и идентичность записи, участник — ownerPresent, актуальную мировую пару и endpointPresent.
 
 <a id="предоставление-capability"></a>
 <a id="проверка-актуальности-и-доступности"></a>
@@ -465,7 +342,7 @@ getHandlerAt проверяет ненулевую worldPos до ready, зате
 
 ## Инвалидация capabilities
 
-Снимок exposedPorts отличен от карты созданных handler и не является источником права передачи. Включение порта должно инвалидировать cached null даже если физический handler ещё не создавался. Сравнение WorldPortPoint формирует обе категории по [MachineResourceChanges](../../core/machine-lifecycle.md#machineresourcechanges). Явная замена при неизменной экспозиции — только capability change; фактическая смена активного режима при неизменной экспозиции — только neighbor change. При обычном событии новый снимок сохранён до публикации; lifecycle передаёт накопитель координатору. Инвалидация не уничтожает удерживаемые ссылки: validity и живая policy блокируют их операции. Изменения запаса, бюджета и одинаковый режим не публикуются. Правила ошибок, порядка и закрытия — [общий lifecycle](../../core/machine-lifecycle.md#поворот-и-централизованная-инвалидация).
+[PortExposureTracker](../../core/resource-port-system.md#portexposuretracker) хранит снимок отдельно от реестра созданных handler; снимок не является источником права передачи. Включение порта должно инвалидировать cached null даже если физический handler ещё не создавался. Участник вычисляет текущий полный снимок, tracker сравнивает WorldPortPoint и формирует обе категории по [MachineResourceChanges](../../core/machine-lifecycle.md#machineresourcechanges). Явная замена при неизменной экспозиции — только capability change; фактическая смена активного режима при неизменной экспозиции — только neighbor change. При обычном событии новый снимок сохранён до публикации; lifecycle передаёт накопитель координатору. Инвалидация не уничтожает удерживаемые ссылки: validity и живая policy блокируют их операции. Изменения запаса, бюджета и одинаковый режим не публикуются. Правила ошибок, порядка и закрытия — [общий lifecycle](../../core/machine-lifecycle.md#поворот-и-централизованная-инвалидация).
 
 ## Границы проверки физических подключений
 

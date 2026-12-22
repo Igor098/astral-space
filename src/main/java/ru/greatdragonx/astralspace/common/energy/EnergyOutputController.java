@@ -6,7 +6,9 @@ import net.neoforged.neoforge.transfer.transaction.TransactionContext;
 import org.jspecify.annotations.NonNull;
 import ru.greatdragonx.astralspace.common.energy.component.EnergyComponent;
 import ru.greatdragonx.astralspace.common.energy.port.EnergyPortId;
-import ru.greatdragonx.astralspace.common.energy.port.EnergyPortPolicy;
+import ru.greatdragonx.astralspace.common.energy.port.EnergyPortMode;
+import ru.greatdragonx.astralspace.common.machine.port.PortId;
+import ru.greatdragonx.astralspace.common.machine.port.PortPolicy;
 
 import java.util.List;
 import java.util.Objects;
@@ -25,7 +27,7 @@ import java.util.function.LongSupplier;
  *
  * <ul>
  *   <li>{@link EnergyComponent} — хранение и извлечение энергии;</li>
- *   <li>{@link EnergyPortPolicy} — проверка актуальных разрешений
+ *   <li>{@link PortPolicy} — проверка актуальных разрешений
  *       и физической доступности портов;</li>
  *   <li>{@link EnergyDistributionManager} — адаптивное распределение
  *       энергии между выходными портами;</li>
@@ -62,7 +64,7 @@ import java.util.function.LongSupplier;
  * Не является потокобезопасным.</p>
  *
  * @see EnergyComponent
- * @see EnergyPortPolicy
+ * @see PortPolicy
  * @see EnergyDistributionManager
  * @see EnergyTransferBudget
  * @see EnergyTransferTracker
@@ -73,7 +75,7 @@ public final class EnergyOutputController {
     private final List<EnergyPortId> ports;
     private final Set<EnergyPortId> knownPorts;
 
-    private final EnergyPortPolicy policy;
+    private final PortPolicy<EnergyPortId, EnergyPortMode> policy;
     private final EnergyDistributionManager distribution;
     private final EnergyTransferBudget outputBudget;
     private final EnergyTransferTracker tracker;
@@ -154,7 +156,7 @@ public final class EnergyOutputController {
     public EnergyOutputController(
         @NonNull EnergyComponent energy,
         @NonNull List<EnergyPortId> ports,
-        @NonNull EnergyPortPolicy policy,
+        @NonNull PortPolicy<EnergyPortId, EnergyPortMode> policy,
         @NonNull EnergyDistributionManager distribution,
         @NonNull EnergyTransferBudget outputBudget,
         @NonNull EnergyTransferTracker tracker,
@@ -186,7 +188,7 @@ public final class EnergyOutputController {
      * <p>Последовательно обходит известные энергетические
      * порты и отбирает только те, через которые актуальная
      * политика разрешает выдачу энергии посредством
-     * {@link EnergyPortPolicy#allowsExtract(EnergyPortId)}.</p>
+     * {@link PortPolicy#allowsExtract(PortId)}.</p>
      *
      * <p>Первоначальный порядок идентификаторов сохраняется.
      * Полученный список передаётся в

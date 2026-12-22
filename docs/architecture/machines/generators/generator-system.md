@@ -44,7 +44,7 @@ protected final void bindGenerationProcess(@NonNull GenerationProcess generation
 
 ## API портов и точки расширения
 
-FE API, resolveEnergyPort, isStructureReady, isEnergyPortPhysicallyAvailable, isEnergyEndpointPresent, onEnergyPortAvailabilityChanged, onEnergyPortEndpointChanged и onEnergyPortConfigurationChanged унаследованы от [FE-базы](../resources/energy/energy-system.md#целевой-контракт-общей-fe-базы). getFacing и lifecycle принадлежат общему координатору. Генератор не раскрывает mutable конфигурацию, карту привязок, редстоун-контроллер, бюджет, распределитель или трекер.
+FE API, resolveEnergyPort, isStructureReady, isEnergyPortPhysicallyAvailable, isEnergyEndpointPresent, onEnergyPortAvailabilityChanged, onEnergyPortEndpointChanged и onEnergyPortConfigurationChanged унаследованы от [FE-базы](../resources/energy/energy-system.md#целевой-контракт-общей-fe-базы). getFacing и lifecycle принадлежат общему координатору. Генератор не раскрывает mutable конфигурацию, реестр физических привязок, редстоун-контроллер, бюджет, распределитель или трекер.
 
 Специализированный редстоун API:
 
@@ -245,7 +245,7 @@ RedstoneController ограничивает только производств�
 
 ### Порядок и поиск получателя
 
-- private pushEnergyToNeighbors() проверяет runtime, читает текущий игровой тик и получает локальный список через getRotatedOutputPorts(long currentTick). Фильтрация канонического порядка EnergyPortRules.portIds() по живой policy.allowsExtract(); при непустом списке Collections.rotate(ports, -Math.floorMod(currentTick, ports.size())). Канонический порядок распределителя не изменяется. Разные логические порты с одинаковым Direction сохраняются.
+- private pushEnergyToNeighbors() проверяет runtime, читает текущий игровой тик и получает локальный список через getRotatedOutputPorts(long currentTick). Фильтрация канонического порядка PortRules.portIds() по живой policy.allowsExtract(); при непустом списке Collections.rotate(ports, -Math.floorMod(currentTick, ports.size())). Канонический порядок распределителя не изменяется. Разные логические порты с одинаковым Direction сохраняются.
 - private getNeighborEnergyHandler(EnergyPortId) проверяет ненулевой ID, runtime, живую политику, ServerLevel и разрешение точки через топологию. Соседняя позиция = worldPos.relative(outwardFace), сторона запроса = outwardFace.getOpposite(). Если чанк отсутствует, вернуть null без force-load. Запрос Capabilities.Energy.BLOCK выполняется заново, без кеширования получателей. Ориентация — getFacing(), NORTH при отсутствии HORIZONTAL_FACING ([024](../decisions/AS-MACHINE-024.md)).
 
 ### Discovery

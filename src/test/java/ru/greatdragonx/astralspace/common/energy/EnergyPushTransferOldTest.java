@@ -8,8 +8,8 @@ import org.junit.jupiter.api.Test;
 import ru.greatdragonx.astralspace.common.energy.component.EnergyComponent;
 import ru.greatdragonx.astralspace.common.energy.port.EnergyPortId;
 import ru.greatdragonx.astralspace.common.energy.port.EnergyPortMode;
-import ru.greatdragonx.astralspace.common.energy.port.EnergyPortPolicy;
-import ru.greatdragonx.astralspace.common.energy.port.FixedEnergyPortPolicy;
+import ru.greatdragonx.astralspace.common.machine.port.FixedPortPolicy;
+import ru.greatdragonx.astralspace.common.machine.port.PortPolicy;
 
 import java.util.List;
 import java.util.Map;
@@ -32,7 +32,7 @@ class EnergyPushTransferOldTest {
         EnergyTransferBudget extractionBudget,
         EnergyTransferTracker tracker,
         EnergyTransferCoordinator coordinator,
-        EnergyPortPolicy policy,
+        PortPolicy<EnergyPortId, EnergyPortMode> policy,
         EnergyPushTransferOld transfer,
         AtomicLong tick,
         AtomicBoolean available,
@@ -62,7 +62,7 @@ class EnergyPushTransferOldTest {
             tracker,
             tick::get
         );
-        EnergyPortPolicy policy = new FixedEnergyPortPolicy(
+        PortPolicy<EnergyPortId, EnergyPortMode> policy = new FixedPortPolicy<>(
             Map.of(
                 OUTPUT,
                 EnergyPortMode.OUTPUT,
@@ -70,7 +70,7 @@ class EnergyPushTransferOldTest {
                 EnergyPortMode.INPUT,
                 DISABLED,
                 EnergyPortMode.DISABLED
-            ), ignored -> available.get()
+            ), EnergyPortMode.DISABLED, ignored -> available.get()
         );
         EnergyPushTransferOld transfer = new EnergyPushTransferOld(coordinator, policy);
 

@@ -23,7 +23,7 @@
 | `SUSPENDED` | Нельзя подтвердить валидность из-за недоступных чанков/контекста | Закрыт (*fail closed*) |
 
 - Повреждение сборки и восстановление, выгрузка/загрузка чанков и новая сборка **не должны** случайно связывать хэтч с другим контроллером по одним координатам. Связь проверяет сохранённую идентичность сборки, актуальность контроллера и состояние структуры.
-- При каждом обращении проверять **все условия**: контроллер загружен и ожидаемого типа; совпадают `controllerPos`, актуальный `assemblyId` и логический `EnergyPortId`; хэтч находится в **предписанной `EnergyPortTopology` физической точке и внешней стороне** `(worldPos, worldFace)`; сборка действительно `FORMED`; живая `EnergyPortPolicy` допускает операцию. **Любой отказ → 0 FE**, даже если внешний мод уже сохранил ссылку на handler. Не доверять только проверке, выполненной в момент получения capability.
+- При каждом обращении проверять **все условия**: контроллер загружен и ожидаемого типа; совпадают `controllerPos`, актуальный `assemblyId` и логический `EnergyPortId`; хэтч находится в **предписанной `PortTopology<EnergyPortId>` физической точке и внешней стороне** `(worldPos, worldFace)`; сборка действительно `FORMED`; живая `PortPolicy<EnergyPortId, EnergyPortMode>` допускает операцию. **Любой отказ → 0 FE**, даже если внешний мод уже сохранил ссылку на handler. Не доверять только проверке, выполненной в момент получения capability.
 - Различать структурное `VALID/INVALID/UNKNOWN` от управляемого контроллером lifecycle `UNFORMED/FORMED/SUSPENDED`. Узкий валидатор только возвращает оценку, но **не** меняет состояние контроллера и не открывает/закрывает FE capability самостоятельно.
 - Не форсировать загрузку чанков ради проверки. Если структуру нельзя подтвердить, доступ к FE закрыт, ранее полученный handler не должен обходить эту проверку.
 - Порядок событий формирования/распада и конкретные Java API валидатора/привязки проектируются при реализации реального мультиблока; принцип контроллера как координатора уже согласован.
@@ -95,7 +95,7 @@
 
 В целевой архитектуре isStructureReady() и isEnergyPortPhysicallyAvailable(point) принадлежат общей FE-базе, а не только генератору. Для мультиблочной специализации isStructureReady() — лёгкая проверка состояния конструкции (FORMED — true, UNFORMED/SUSPENDED — false), независимая от общего MachineRuntimeState и FE prepared/ready. FE-база использует структурную и физическую готовность в живой политике; генератор использует структурную готовность также перед производством. Общие базы не управляют assemblyId, хэтчами или сканированием конструкции. Дальнейшее обобщение готовности структуры за пределами FE отдельно не утверждено. При изменении структуры наследник сообщает энергетические последствия через существующие уведомления доступности и физической замены. Новый assemblyId требует окончательного отзыва старых привязок, временное SUSPENDED само по себе не означает смену идентичности. Возобновление допускается только после подтверждения непрерывности. Живая проверка связи хэтча при каждом FE-обращении по-прежнему обязательна, в том числе для уже сохранённого внешним модом handler; наличие callbacks не доказывает эту гарантию.
 
-Общие final hooks onEnergyPortAvailabilityChanged()/onEnergyPortEndpointChanged(id) и карта FE-привязок переходят в AbstractEnergyMachineBlockEntity. Общий lifecycle и централизованная инвалидация — [machine-lifecycle.md](machine-lifecycle.md); prepared/ready и действительность endpoint — [energy-port-system.md](../resources/energy/energy-port-system.md#целевой-runtime-и-физические-привязки). Это не решает открытый протокол активации FORMED: готовность общего runtime не доказывает собранность, а подготовка FE не разрешает обход структурных проверок.
+Общие final hooks onEnergyPortAvailabilityChanged()/onEnergyPortEndpointChanged(id) принадлежат FE-базе, которая делегирует работу самостоятельному EnergyRuntimeParticipant с собственным экземпляром [PortEndpointRegistry](resource-port-system.md#portendpointregistry). Общий lifecycle и централизованная инвалидация — [machine-lifecycle.md](machine-lifecycle.md); prepared/ready и действительность endpoint — [energy-port-system.md](../resources/energy/energy-port-system.md#целевой-runtime-и-физические-привязки). Это не решает открытый протокол активации FORMED: готовность общего runtime не доказывает собранность, а подготовка FE не разрешает обход структурных проверок.
 
 Сохраняемые данные сборки принадлежат будущей мультиблочной специализации и её компонентам, не общей генераторной базе. Точный Java API, порядок загрузки, протокол активации и формат NBT остаются открытыми. См. [023](../decisions/AS-MACHINE-023.md), [024](../decisions/AS-MACHINE-024.md), [концептуальную архитектуру](machine-architecture.md).
 
@@ -107,7 +107,7 @@
 
 ```java
 protected boolean isStructureReady();
-protected boolean isEnergyPortPhysicallyAvailable(@NonNull EnergyPortPoint point);
+protected boolean isEnergyPortPhysicallyAvailable(@NonNull PortPoint<EnergyPortId> point);
 protected final void onEnergyPortAvailabilityChanged();
 protected final void onEnergyPortEndpointChanged(@NonNull EnergyPortId portId);
 ```

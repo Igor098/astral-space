@@ -18,6 +18,10 @@ import org.junit.jupiter.api.Test;
 import ru.greatdragonx.astralspace.common.energy.component.EnergyComponent;
 import ru.greatdragonx.astralspace.common.energy.port.*;
 import ru.greatdragonx.astralspace.common.machine.WorldPortPoint;
+import ru.greatdragonx.astralspace.common.machine.port.PortPoint;
+import ru.greatdragonx.astralspace.common.machine.port.PortRule;
+import ru.greatdragonx.astralspace.common.machine.port.PortRules;
+import ru.greatdragonx.astralspace.common.machine.port.PortTopology;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -27,21 +31,22 @@ import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static ru.greatdragonx.astralspace.common.energy.port.EnergyPortMode.*;
-import static ru.greatdragonx.astralspace.common.energy.port.EnergyPortRules.ConfigurationType.CONFIGURABLE;
-import static ru.greatdragonx.astralspace.common.energy.port.EnergyPortRules.ConfigurationType.FIXED;
+import static ru.greatdragonx.astralspace.common.machine.port.PortRules.ConfigurationType.CONFIGURABLE;
+import static ru.greatdragonx.astralspace.common.machine.port.PortRules.ConfigurationType.FIXED;
+import static ru.greatdragonx.astralspace.common.machine.port.serialization.PortConfigurationNbtTestSupport.*;
 
 class AbstractEnergyMachinePortIntegrationTest {
     private static final long CAPACITY = 10_000L;
     private static final BlockPos POSITION = new BlockPos(10, 64, -20);
     private static final EnergyPortId TOP = new EnergyPortId("top");
     private static final EnergyPortId UNKNOWN = new EnergyPortId("unknown");
-    private static final EnergyPortPoint POINT = new EnergyPortPoint(
+    private static final PortPoint<EnergyPortId> POINT = new PortPoint<>(
         TOP,
         BlockPos.ZERO,
         Direction.UP
     );
-    private static final EnergyPortTopology TOPOLOGY = new EnergyPortTopology(List.of(POINT));
-    private static final EnergyPortRules RULES = rules(
+    private static final PortTopology<EnergyPortId> TOPOLOGY = new PortTopology<>(List.of(POINT));
+    private static final PortRules<EnergyPortId, EnergyPortMode> RULES = rules(
         CONFIGURABLE,
         INPUT,
         Set.of(INPUT, OUTPUT, DISABLED)
@@ -97,7 +102,7 @@ class AbstractEnergyMachinePortIntegrationTest {
 
     @Test
     void shouldRejectInvalidFullConstructorArguments() {
-        EnergyPortRules withoutDisabled = rules(CONFIGURABLE, INPUT, Set.of(INPUT, OUTPUT));
+        PortRules<EnergyPortId, EnergyPortMode> withoutDisabled = rules(CONFIGURABLE, INPUT, Set.of(INPUT, OUTPUT));
         assertAll(
             () -> assertThrows(
                 IllegalArgumentException.class, () -> new TestMachine(
@@ -111,11 +116,11 @@ class AbstractEnergyMachinePortIntegrationTest {
             ),
             () -> assertThrows(
                 IllegalArgumentException.class,
-                () -> machine(RULES, new EnergyPortTopology(List.of()))
+                () -> machine(RULES, new PortTopology<>(List.of()))
             ),
             () -> assertThrows(
                 IllegalArgumentException.class,
-                () -> machine(new EnergyPortRules(FIXED, List.of()), TOPOLOGY)
+                () -> machine(new PortRules<EnergyPortId, EnergyPortMode>(FIXED, List.of()), TOPOLOGY)
             ),
             () -> assertThrows(
                 IllegalArgumentException.class,
@@ -160,7 +165,7 @@ class AbstractEnergyMachinePortIntegrationTest {
 
     @Test
     void shouldSupportFixedAndConfigurablePortModesWithoutCallingHooksDuringConstruction() {
-        for (EnergyPortRules rules : List.of(
+        for (PortRules<EnergyPortId, EnergyPortMode> rules : List.of(
             rules(FIXED, INPUT, Set.of(INPUT)),
             rules(FIXED, OUTPUT, Set.of(OUTPUT)),
             rules(CONFIGURABLE, INPUT, Set.of(INPUT, DISABLED)),
@@ -219,7 +224,7 @@ class AbstractEnergyMachinePortIntegrationTest {
         DefaultMachine machine = new DefaultMachine();
         assertTrue(machine.isStructureReady());
         assertTrue(machine.isEnergyPortPhysicallyAvailable(POINT));
-        assertFalse(machine.isEnergyPortPhysicallyAvailable(new EnergyPortPoint(
+        assertFalse(machine.isEnergyPortPhysicallyAvailable(new PortPoint<>(
             TOP,
             new BlockPos(1, 0, 0),
             Direction.UP
@@ -250,7 +255,7 @@ class AbstractEnergyMachinePortIntegrationTest {
             load(source, state(4_321L, mode));
             CompoundTag root = save(source);
             CompoundTag energy = assertInstanceOf(CompoundTag.class, root.get("energy"));
-            CompoundTag ports = assertInstanceOf(CompoundTag.class, root.get("energy_ports"));
+            CompoundTag ports = assertVersionedModes(root, "energy_ports");
             assertEquals(
                 4_321L,
                 assertInstanceOf(LongTag.class, energy.get("stored_energy")).longValue()
@@ -301,16 +306,20 @@ class AbstractEnergyMachinePortIntegrationTest {
         assertTrue(machine.events.isEmpty());
     }
 
-    private static EnergyPortRules rules(
-        EnergyPortRules.ConfigurationType type,
+    private static PortRules<EnergyPortId, EnergyPortMode> rules(
+        PortRules.ConfigurationType type,
         EnergyPortMode mode,
         Set<EnergyPortMode> allowed
     )
     {
-        return new EnergyPortRules(type, List.of(new EnergyPortRule(TOP, mode, allowed)));
+        return new PortRules<>(type, List.of(new PortRule<>(TOP, mode, allowed)));
     }
 
-    private static TestMachine machine(EnergyPortRules rules, EnergyPortTopology topology) {
+    private static TestMachine machine(
+        PortRules<EnergyPortId, EnergyPortMode> rules,
+        PortTopology<EnergyPortId> topology
+    )
+    {
         return new TestMachine(
             BlockEntityType.FURNACE,
             POSITION,
@@ -328,7 +337,7 @@ class AbstractEnergyMachinePortIntegrationTest {
         root.put("energy", energy);
         CompoundTag ports = new CompoundTag();
         ports.putString(TOP.value(), mode.name());
-        root.put("energy_ports", ports);
+        root.put("energy_ports", versionedModes(ports));
         return root;
     }
 
@@ -364,8 +373,8 @@ class AbstractEnergyMachinePortIntegrationTest {
             BlockPos pos,
             BlockState state,
             long capacity,
-            EnergyPortRules rules,
-            EnergyPortTopology topology
+            PortRules<EnergyPortId, EnergyPortMode> rules,
+            PortTopology<EnergyPortId> topology
         )
         {
             super(type, pos, state, capacity, rules, topology);
@@ -384,7 +393,7 @@ class AbstractEnergyMachinePortIntegrationTest {
         }
 
         @Override
-        protected boolean isEnergyPortPhysicallyAvailable(@NonNull EnergyPortPoint point) {
+        protected boolean isEnergyPortPhysicallyAvailable(@NonNull PortPoint<EnergyPortId> point) {
             events.add("availability");
             return super.isEnergyPortPhysicallyAvailable(point);
         }

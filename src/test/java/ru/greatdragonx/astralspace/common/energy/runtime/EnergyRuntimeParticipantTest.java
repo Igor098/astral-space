@@ -17,9 +17,15 @@ import org.jspecify.annotations.NonNull;
 import org.junit.jupiter.api.Test;
 import ru.greatdragonx.astralspace.common.energy.component.EnergyComponent;
 import ru.greatdragonx.astralspace.common.energy.port.*;
+import ru.greatdragonx.astralspace.common.machine.FailingBlockPos;
 import ru.greatdragonx.astralspace.common.machine.WorldPortPoint;
 import ru.greatdragonx.astralspace.common.machine.lifecycle.MachineResourceChanges;
 import ru.greatdragonx.astralspace.common.machine.lifecycle.MachineRuntimeContext;
+import ru.greatdragonx.astralspace.common.machine.port.PortPoint;
+import ru.greatdragonx.astralspace.common.machine.port.PortPolicy;
+import ru.greatdragonx.astralspace.common.machine.port.PortRule;
+import ru.greatdragonx.astralspace.common.machine.port.PortRules;
+import ru.greatdragonx.astralspace.common.machine.port.PortTopology;
 
 import java.util.*;
 import java.util.stream.Stream;
@@ -27,8 +33,9 @@ import java.util.stream.Stream;
 import static net.minecraft.core.Direction.*;
 import static org.junit.jupiter.api.Assertions.*;
 import static ru.greatdragonx.astralspace.common.energy.port.EnergyPortMode.*;
-import static ru.greatdragonx.astralspace.common.energy.port.EnergyPortRules.ConfigurationType.CONFIGURABLE;
-import static ru.greatdragonx.astralspace.common.energy.port.EnergyPortRules.ConfigurationType.FIXED;
+import static ru.greatdragonx.astralspace.common.machine.port.PortRules.ConfigurationType.CONFIGURABLE;
+import static ru.greatdragonx.astralspace.common.machine.port.PortRules.ConfigurationType.FIXED;
+import static ru.greatdragonx.astralspace.common.machine.port.serialization.PortConfigurationNbtTestSupport.*;
 
 class EnergyRuntimeParticipantTest {
     private static final long CAPACITY = 10_000L;
@@ -39,15 +46,14 @@ class EnergyRuntimeParticipantTest {
     private static final BlockPos BACK_POS = new BlockPos(100, 64, 201);
     private static final BlockPos ROTATED_BACK_POS = new BlockPos(99, 64, 200);
     private static final Set<EnergyPortMode> ALL_MODES = Set.of(INPUT, OUTPUT, DISABLED);
-    private static final EnergyPortTopology TOPOLOGY =
-        new EnergyPortTopology(List.of(
-            new EnergyPortPoint(BACK, new BlockPos(0, 0, 1), SOUTH),
-            new EnergyPortPoint(TOP, BlockPos.ZERO, UP)
-        ));
-    private static final EnergyPortRules RULES = new EnergyPortRules(
+    private static final PortTopology<EnergyPortId> TOPOLOGY = new PortTopology<>(List.of(
+        new PortPoint<>(BACK, new BlockPos(0, 0, 1), SOUTH),
+        new PortPoint<>(TOP, BlockPos.ZERO, UP)
+    ));
+    private static final PortRules<EnergyPortId, EnergyPortMode> RULES = new PortRules<>(
         CONFIGURABLE, List.of(
-        new EnergyPortRule(BACK, OUTPUT, ALL_MODES),
-        new EnergyPortRule(TOP, INPUT, Set.of(INPUT, DISABLED))
+        new PortRule<>(BACK, OUTPUT, ALL_MODES),
+        new PortRule<>(TOP, INPUT, Set.of(INPUT, DISABLED))
     )
     );
 
@@ -75,21 +81,25 @@ class EnergyRuntimeParticipantTest {
         assertThrows(IllegalArgumentException.class, () -> f.create(-1L, RULES, TOPOLOGY));
         assertThrows(
             IllegalArgumentException.class,
-            () -> f.create(CAPACITY, RULES, new EnergyPortTopology(List.of()))
+            () -> f.create(CAPACITY, RULES, new PortTopology<>(List.of()))
         );
         assertThrows(
             IllegalArgumentException.class,
-            () -> f.create(CAPACITY, new EnergyPortRules(FIXED, List.of()), TOPOLOGY)
+            () -> f.create(
+                CAPACITY,
+                new PortRules<EnergyPortId, EnergyPortMode>(FIXED, List.of()),
+                TOPOLOGY
+            )
         );
         assertTrue(f.events.isEmpty());
     }
 
     @Test
     void shouldRejectConfigurablePortWithoutDisabledMode() {
-        EnergyPortRules rules = new EnergyPortRules(
+        PortRules<EnergyPortId, EnergyPortMode> rules = new PortRules<>(
             CONFIGURABLE, List.of(
-            new EnergyPortRule(BACK, INPUT, Set.of(INPUT, OUTPUT)),
-            new EnergyPortRule(TOP, INPUT, Set.of(INPUT, DISABLED))
+            new PortRule<>(BACK, INPUT, Set.of(INPUT, OUTPUT)),
+            new PortRule<>(TOP, INPUT, Set.of(INPUT, DISABLED))
         )
         );
         assertThrows(IllegalArgumentException.class, () -> new Fixture(rules, TOPOLOGY));
@@ -100,8 +110,7 @@ class EnergyRuntimeParticipantTest {
         Fixture f = new Fixture();
         assertAll(
             () -> assertThrows(
-                NullPointerException.class,
-                () -> new EnergyRuntimeParticipant(
+                NullPointerException.class, () -> new EnergyRuntimeParticipant(
                     null, CAPACITY, RULES, TOPOLOGY, () -> true, p -> true, (id, p) -> true, () -> {
                 }, id -> {
                 }, () -> {
@@ -114,8 +123,7 @@ class EnergyRuntimeParticipantTest {
             ),
             () -> assertThrows(NullPointerException.class, () -> f.create(CAPACITY, RULES, null)),
             () -> assertThrows(
-                NullPointerException.class,
-                () -> new EnergyRuntimeParticipant(
+                NullPointerException.class, () -> new EnergyRuntimeParticipant(
                     f.context, CAPACITY, RULES, TOPOLOGY, null, p -> true, (id, p) -> true, () -> {
                 }, id -> {
                 }, () -> {
@@ -123,8 +131,7 @@ class EnergyRuntimeParticipantTest {
                 )
             ),
             () -> assertThrows(
-                NullPointerException.class,
-                () -> new EnergyRuntimeParticipant(
+                NullPointerException.class, () -> new EnergyRuntimeParticipant(
                     f.context, CAPACITY, RULES, TOPOLOGY, () -> true, null, (id, p) -> true, () -> {
                 }, id -> {
                 }, () -> {
@@ -132,8 +139,7 @@ class EnergyRuntimeParticipantTest {
                 )
             ),
             () -> assertThrows(
-                NullPointerException.class,
-                () -> new EnergyRuntimeParticipant(
+                NullPointerException.class, () -> new EnergyRuntimeParticipant(
                     f.context, CAPACITY, RULES, TOPOLOGY, () -> true, p -> true, null, () -> {
                 }, id -> {
                 }, () -> {
@@ -221,8 +227,8 @@ class EnergyRuntimeParticipantTest {
     @Test
     void shouldOpenAndCloseEmptyFixedContourWithoutBinding() {
         Fixture f = new Fixture(
-            new EnergyPortRules(FIXED, List.of()),
-            new EnergyPortTopology(List.of())
+            new PortRules<EnergyPortId, EnergyPortMode>(FIXED, List.of()),
+            new PortTopology<>(List.of())
         );
         assertDoesNotThrow(f.participant::validateRuntimeDependencies);
         assertThrows(IllegalStateException.class, f::bind);
@@ -240,10 +246,10 @@ class EnergyRuntimeParticipantTest {
     @Test
     void shouldSupportFixedInputAndOutputWithoutConfigurationChanges() {
         Fixture f = new Fixture(
-            new EnergyPortRules(
+            new PortRules<>(
                 FIXED, List.of(
-                new EnergyPortRule(BACK, OUTPUT, Set.of(OUTPUT)),
-                new EnergyPortRule(TOP, INPUT, Set.of(INPUT))
+                new PortRule<>(BACK, OUTPUT, Set.of(OUTPUT)),
+                new PortRule<>(TOP, INPUT, Set.of(INPUT))
             )
             ), TOPOLOGY
         );
@@ -260,9 +266,15 @@ class EnergyRuntimeParticipantTest {
         ports.putString(BACK.value(), "DISABLED");
         ports.putString(TOP.value(), "OUTPUT");
         CompoundTag root = new CompoundTag();
-        root.put("energy_ports", ports);
+        root.put("energy_ports", versionedModes(ports));
         f.close();
         f.clearEvents();
+        f.load(root);
+        assertEquals(OUTPUT, f.participant.getPortMode(BACK));
+        assertEquals(INPUT, f.participant.getPortMode(TOP));
+        assertTrue(f.events.isEmpty());
+
+        root.put("energy_ports", versionedModes(2, ports));
         f.load(root);
         assertEquals(OUTPUT, f.participant.getPortMode(BACK));
         assertEquals(INPUT, f.participant.getPortMode(TOP));
@@ -365,7 +377,10 @@ class EnergyRuntimeParticipantTest {
 
         assertTrue(f.participant.changePortMode(BACK, INPUT));
         assertSame(handler, f.handler(BACK));
-        assertEquals(List.of("dirty", "sync", "neighbors", "configuration:" + BACK.value()), f.events);
+        assertEquals(
+            List.of("dirty", "sync", "neighbors", "configuration:" + BACK.value()),
+            f.events
+        );
         assertTrue(f.invalidations.isEmpty());
         assertEquals(List.of(List.of(BACK_POS)), f.neighborChanges);
         try (Transaction tx = Transaction.openRoot()) {
@@ -376,7 +391,10 @@ class EnergyRuntimeParticipantTest {
         f.clearEvents();
         assertTrue(f.participant.changePortMode(BACK, OUTPUT));
         assertSame(handler, f.handler(BACK));
-        assertEquals(List.of("dirty", "sync", "neighbors", "configuration:" + BACK.value()), f.events);
+        assertEquals(
+            List.of("dirty", "sync", "neighbors", "configuration:" + BACK.value()),
+            f.events
+        );
         assertTrue(f.invalidations.isEmpty());
         assertEquals(List.of(List.of(BACK_POS)), f.neighborChanges);
         try (Transaction tx = Transaction.openRoot()) {
@@ -397,7 +415,13 @@ class EnergyRuntimeParticipantTest {
         assertEquals(List.of(List.of(BACK_POS)), f.invalidations);
         assertEquals(f.invalidations, f.neighborChanges);
         assertEquals(
-            List.of("dirty", "sync", "invalidate", "neighbors", "configuration:" + BACK.value()),
+            List.of(
+                "dirty",
+                "sync",
+                "invalidate",
+                "neighbors",
+                "configuration:" + BACK.value()
+            ),
             f.events
         );
         assertEquals(500L, handler.getAmountAsLong());
@@ -421,7 +445,7 @@ class EnergyRuntimeParticipantTest {
         CompoundTag root = new CompoundTag();
         CompoundTag ports = new CompoundTag();
         ports.putString(BACK.value(), "DISABLED");
-        root.put("energy_ports", ports);
+        root.put("energy_ports", versionedModes(ports));
         f.load(root);
         f.bind();
         f.open();
@@ -605,8 +629,11 @@ class EnergyRuntimeParticipantTest {
     @Test
     void shouldInvalidateChangedFaceAtSameWorldPositionOnlyOnce() {
         Fixture f = new Fixture(
-            new EnergyPortRules(FIXED, List.of(new EnergyPortRule(BACK, OUTPUT, Set.of(OUTPUT)))),
-            new EnergyPortTopology(List.of(new EnergyPortPoint(BACK, BlockPos.ZERO, SOUTH)))
+            new PortRules<>(
+                FIXED,
+                List.of(new PortRule<>(BACK, OUTPUT, Set.of(OUTPUT)))
+            ),
+            new PortTopology<>(List.of(new PortPoint<>(BACK, BlockPos.ZERO, SOUTH)))
         );
         f.bind();
         f.open();
@@ -622,9 +649,9 @@ class EnergyRuntimeParticipantTest {
     @Test
     void shouldDeduplicateChangedPositionsAcrossDifferentPorts() {
         Fixture f = new Fixture(
-            RULES, new EnergyPortTopology(List.of(
-            new EnergyPortPoint(BACK, BlockPos.ZERO, SOUTH),
-            new EnergyPortPoint(TOP, BlockPos.ZERO, UP)
+            RULES, new PortTopology<>(List.of(
+            new PortPoint<>(BACK, BlockPos.ZERO, SOUTH),
+            new PortPoint<>(TOP, BlockPos.ZERO, UP)
         ))
         );
         f.bind();
@@ -641,7 +668,7 @@ class EnergyRuntimeParticipantTest {
     void shouldCloseAndReopenWithoutReplacingPersistentEnergyInfrastructure() {
         Fixture f = opened();
         EnergyComponent energy = f.participant.getEnergyComponent();
-        EnergyPortPolicy policy = f.participant.getPortPolicy();
+        PortPolicy<EnergyPortId, EnergyPortMode> policy = f.participant.getPortPolicy();
         EnergyHandler oldBack = f.handler(BACK);
         EnergyHandler oldTop = f.handler(TOP);
         energy.restoreStoredEnergy(600L);
@@ -693,13 +720,7 @@ class EnergyRuntimeParticipantTest {
         RuntimeException failure = new IllegalStateException("transfer sync failed");
         f.syncFailure = failure;
 
-        assertSame(
-            failure,
-            assertThrows(
-                IllegalStateException.class,
-                () -> f.prepare()
-            )
-        );
+        assertSame(failure, assertThrows(IllegalStateException.class, () -> f.prepare()));
         assertTrue(f.participant.getPortPolicy().allowsExtract(BACK));
         assertFalse(f.participant.isRuntimeReady());
 
@@ -721,9 +742,10 @@ class EnergyRuntimeParticipantTest {
         f.runtimeOpen = false;
         MachineResourceChanges changes = new MachineResourceChanges();
 
-        assertSame(failure, assertThrows(
-            IllegalStateException.class, () -> f.participant.close(changes)
-        ));
+        assertSame(
+            failure,
+            assertThrows(IllegalStateException.class, () -> f.participant.close(changes))
+        );
 
         assertEquals(List.of(BACK_POS, ORIGIN), List.copyOf(changes.getCapabilityChanges()));
         assertEquals(List.of(BACK_POS, ORIGIN), List.copyOf(changes.getNeighborChanges()));
@@ -746,6 +768,53 @@ class EnergyRuntimeParticipantTest {
         assertNotSame(oldTop, f.handler(TOP));
     }
 
+    // RPEXPOSE-05
+    @Test
+    void shouldRevokeBindingsAndAggregateTransferFailureWhenExposureCloseFails() {
+        Fixture f = new Fixture();
+        FailingBlockPos origin = new FailingBlockPos(ORIGIN);
+        f.origin = origin;
+        f.bind();
+        f.open();
+        EnergyHandler oldBack = f.handler(BACK);
+        EnergyHandler oldTop = f.handler(TOP);
+        assertNotNull(oldBack);
+        assertNotNull(oldTop);
+
+        RuntimeException exposureFailure = new IllegalStateException("Exposure close failed");
+        Error transferFailure = new AssertionError("Transfer sync failed");
+        origin.setFailure(exposureFailure);
+        f.syncFailure = transferFailure;
+        f.clearEvents();
+        f.runtimeOpen = false;
+        MachineResourceChanges changes = new MachineResourceChanges();
+
+        assertSame(exposureFailure,
+            assertThrows(IllegalStateException.class, () -> f.participant.close(changes)));
+        assertArrayEquals(new Throwable[]{transferFailure}, exposureFailure.getSuppressed());
+        assertEquals(List.of(BACK_POS), List.copyOf(changes.getCapabilityChanges()));
+        assertEquals(List.of(BACK_POS), List.copyOf(changes.getNeighborChanges()));
+        assertEquals(List.of(List.of()), f.transferSnapshots);
+        assertInvalid(oldBack);
+        assertInvalid(oldTop);
+        assertTrue(f.invalidations.isEmpty());
+        assertTrue(f.neighborChanges.isEmpty());
+
+        origin.setFailure(null);
+        f.syncFailure = null;
+        f.clearEvents();
+        f.close();
+        assertTrue(f.lifecyclePositions.isEmpty());
+        // Direct participant test: the real machine coordinator blocks reopening after failed cleanup.
+        f.open();
+        assertNotNull(f.handler(BACK));
+        assertNotNull(f.handler(TOP));
+        assertNotSame(oldBack, f.handler(BACK));
+        assertNotSame(oldTop, f.handler(TOP));
+        assertInvalid(oldBack);
+        assertInvalid(oldTop);
+    }
+
     @Test
     void shouldPropagateTransferErrorAfterClosingAllBindings() {
         Fixture f = opened();
@@ -755,9 +824,7 @@ class EnergyRuntimeParticipantTest {
         f.runtimeOpen = false;
         MachineResourceChanges changes = new MachineResourceChanges();
 
-        assertSame(failure, assertThrows(
-            AssertionError.class, () -> f.participant.close(changes)
-        ));
+        assertSame(failure, assertThrows(AssertionError.class, () -> f.participant.close(changes)));
 
         assertEquals(0, failure.getSuppressed().length);
         assertEquals(List.of(BACK_POS, ORIGIN), List.copyOf(changes.getCapabilityChanges()));
@@ -803,7 +870,7 @@ class EnergyRuntimeParticipantTest {
             6_000L,
             assertInstanceOf(LongTag.class, energy.get("stored_energy")).longValue()
         );
-        CompoundTag ports = assertInstanceOf(CompoundTag.class, root.get("energy_ports"));
+        CompoundTag ports = assertVersionedModes(root, "energy_ports");
         assertEquals(2, ports.size());
         assertEquals(StringTag.valueOf("INPUT"), ports.get(BACK.value()));
         assertEquals(StringTag.valueOf("DISABLED"), ports.get(TOP.value()));
@@ -868,7 +935,7 @@ class EnergyRuntimeParticipantTest {
         ports.putString(BACK.value(), "INPUT");
         ports.putString(TOP.value(), "DISABLED");
         ports.putString(UNKNOWN.value(), "OUTPUT");
-        root.put("energy_ports", ports);
+        root.put("energy_ports", versionedModes(ports));
         f.load(root);
         assertEquals(INPUT, f.participant.getPortMode(BACK));
         assertEquals(DISABLED, f.participant.getPortMode(TOP));
@@ -876,7 +943,7 @@ class EnergyRuntimeParticipantTest {
 
         CompoundTag partial = new CompoundTag();
         partial.putString(TOP.value(), "DISABLED");
-        root.put("energy_ports", partial);
+        root.put("energy_ports", versionedModes(partial));
         f.load(root);
         assertEquals(OUTPUT, f.participant.getPortMode(BACK));
         assertEquals(DISABLED, f.participant.getPortMode(TOP));
@@ -900,7 +967,7 @@ class EnergyRuntimeParticipantTest {
             CompoundTag ports = new CompoundTag();
             ports.put(BACK.value(), invalid);
             ports.putString(TOP.value(), "OUTPUT");
-            root.put("energy_ports", ports);
+            root.put("energy_ports", versionedModes(ports));
 
             f.load(root);
             assertEquals(DISABLED, f.participant.getPortMode(BACK));
@@ -919,6 +986,23 @@ class EnergyRuntimeParticipantTest {
         assertEquals(DISABLED, f.participant.getPortMode(BACK));
         assertEquals(DISABLED, f.participant.getPortMode(TOP));
         assertFalse(f.participant.isRuntimeReady());
+        assertTrue(f.events.isEmpty());
+    }
+
+    @Test
+    void shouldRejectUnsupportedPortVersionWithoutRestoringModes() {
+        Fixture f = new Fixture();
+        CompoundTag ports = new CompoundTag();
+        ports.putString(BACK.value(), "INPUT");
+        ports.putString(TOP.value(), "DISABLED");
+        CompoundTag root = new CompoundTag();
+        root.put("energy_ports", versionedModes(ports));
+        f.load(root);
+        root.put("energy_ports", versionedModes(2, new CompoundTag()));
+
+        assertThrows(IllegalStateException.class, () -> f.load(root));
+        assertEquals(INPUT, f.participant.getPortMode(BACK));
+        assertEquals(DISABLED, f.participant.getPortMode(TOP));
         assertTrue(f.events.isEmpty());
     }
 
@@ -953,6 +1037,7 @@ class EnergyRuntimeParticipantTest {
         boolean runtimeOpen;
         boolean ownerPresent = true;
         boolean structureReady = true;
+        BlockPos origin = ORIGIN;
         Direction facing = NORTH;
         int contextReads;
         Throwable syncFailure;
@@ -969,7 +1054,7 @@ class EnergyRuntimeParticipantTest {
             return ownerPresent;
         }, () -> {
             contextReads++;
-            return ORIGIN;
+            return origin;
         }, () -> {
             contextReads++;
             return facing;
@@ -990,15 +1075,15 @@ class EnergyRuntimeParticipantTest {
             this(RULES, TOPOLOGY);
         }
 
-        Fixture(EnergyPortRules rules, EnergyPortTopology topology) {
+        Fixture(PortRules<EnergyPortId, EnergyPortMode> rules, PortTopology<EnergyPortId> topology) {
             participant = create(CAPACITY, rules, topology);
             operations = new ComponentOperations(participant.getEnergyComponent());
         }
 
         EnergyRuntimeParticipant create(
             long capacity,
-            EnergyPortRules rules,
-            EnergyPortTopology topology
+            PortRules<EnergyPortId, EnergyPortMode> rules,
+            PortTopology<EnergyPortId> topology
         )
         {
             return new EnergyRuntimeParticipant(

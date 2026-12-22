@@ -4,6 +4,8 @@ import org.junit.jupiter.api.Test;
 import ru.greatdragonx.astralspace.common.item.storage.ItemSlotDefinition;
 import ru.greatdragonx.astralspace.common.item.storage.ItemSlotId;
 import ru.greatdragonx.astralspace.common.item.storage.ItemSlotRole;
+import ru.greatdragonx.astralspace.common.machine.port.PortRule;
+import ru.greatdragonx.astralspace.common.machine.port.PortRules;
 
 import java.util.*;
 
@@ -22,14 +24,14 @@ class ItemPortRoutingTest {
         new ItemSlotDefinition(PRODUCT, ItemSlotRole.OUTPUT, 64, resource -> true)
     );
 
-    private static ItemPortRules fixed(
+    private static PortRules<ItemPortId, ItemPortMode> fixed(
         ItemPortId portId,
         ItemPortMode mode
     )
     {
-        return new ItemPortRules(
-            ItemPortRules.ConfigurationType.FIXED,
-            List.of(new ItemPortRule(portId, mode, Set.of(mode)))
+        return new PortRules<>(
+            PortRules.ConfigurationType.FIXED,
+            List.of(new PortRule<>(portId, mode, Set.of(mode)))
         );
     }
 
@@ -74,7 +76,7 @@ class ItemPortRoutingTest {
         ItemPortRouting routing = new ItemPortRouting(
             Map.of(),
             List.of(),
-            new ItemPortRules(ItemPortRules.ConfigurationType.FIXED, List.of())
+            new PortRules<ItemPortId, ItemPortMode>(PortRules.ConfigurationType.FIXED, List.of())
         );
 
         assertAll(
@@ -91,9 +93,9 @@ class ItemPortRoutingTest {
             List.of(FUEL, CATALYST)
         );
         Map<ItemPortId, ItemPortRoute> routes = new HashMap<>(Map.of(LEFT, original));
-        ItemPortRules rules = new ItemPortRules(
-            ItemPortRules.ConfigurationType.CONFIGURABLE,
-            List.of(new ItemPortRule(
+        PortRules<ItemPortId, ItemPortMode> rules = new PortRules<>(
+            PortRules.ConfigurationType.CONFIGURABLE,
+            List.of(new PortRule<>(
                 LEFT,
                 ItemPortMode.INPUT,
                 Set.of(ItemPortMode.INPUT, ItemPortMode.SERVICE)
@@ -123,11 +125,11 @@ class ItemPortRoutingTest {
     void shouldKeepRoutesOfDifferentPortsIndependent() {
         ItemPortRoute leftRoute = input(FUEL);
         ItemPortRoute rightRoute = input(CATALYST);
-        ItemPortRules rules = new ItemPortRules(
-            ItemPortRules.ConfigurationType.FIXED,
+        PortRules<ItemPortId, ItemPortMode> rules = new PortRules<>(
+            PortRules.ConfigurationType.FIXED,
             List.of(
-                new ItemPortRule(LEFT, ItemPortMode.INPUT, Set.of(ItemPortMode.INPUT)),
-                new ItemPortRule(RIGHT, ItemPortMode.INPUT, Set.of(ItemPortMode.INPUT))
+                new PortRule<>(LEFT, ItemPortMode.INPUT, Set.of(ItemPortMode.INPUT)),
+                new PortRule<>(RIGHT, ItemPortMode.INPUT, Set.of(ItemPortMode.INPUT))
             )
         );
         ItemPortRouting routing = new ItemPortRouting(
@@ -162,8 +164,8 @@ class ItemPortRoutingTest {
 
     @Test
     void shouldAcceptEmptyRoutesWithEmptyRulesOfBothTypes() {
-        for (ItemPortRules.ConfigurationType type : ItemPortRules.ConfigurationType.values()) {
-            ItemPortRules rules = new ItemPortRules(type, List.of());
+        for (PortRules.ConfigurationType type : PortRules.ConfigurationType.values()) {
+            PortRules<ItemPortId, ItemPortMode> rules = new PortRules<ItemPortId, ItemPortMode>(type, List.of());
             ItemPortRouting routing = new ItemPortRouting(Map.of(), SLOT_DEFINITIONS, rules);
 
             assertAll(
@@ -176,7 +178,7 @@ class ItemPortRoutingTest {
 
     @Test
     void shouldRejectNullConstructorArguments() {
-        ItemPortRules rules = fixed(LEFT, ItemPortMode.INPUT);
+        PortRules<ItemPortId, ItemPortMode> rules = fixed(LEFT, ItemPortMode.INPUT);
         Map<ItemPortId, ItemPortRoute> routes = Map.of(LEFT, input(FUEL));
 
         assertAll(
@@ -201,7 +203,7 @@ class ItemPortRoutingTest {
         nullKey.put(null, input(FUEL));
         Map<ItemPortId, ItemPortRoute> nullValue = new HashMap<>();
         nullValue.put(LEFT, null);
-        ItemPortRules rules = fixed(LEFT, ItemPortMode.INPUT);
+        PortRules<ItemPortId, ItemPortMode> rules = fixed(LEFT, ItemPortMode.INPUT);
 
         assertAll(
             () -> assertThrows(
@@ -232,7 +234,7 @@ class ItemPortRoutingTest {
 
     @Test
     void shouldRejectSemanticErrorsDuringConstruction() {
-        ItemPortRules rules = fixed(LEFT, ItemPortMode.INPUT);
+        PortRules<ItemPortId, ItemPortMode> rules = fixed(LEFT, ItemPortMode.INPUT);
         ItemPortRoute duplicate = new ItemPortRoute(List.of(FUEL, FUEL), List.of(), List.of());
         ItemPortRoute empty = new ItemPortRoute(List.of(), List.of(), List.of());
         List<ItemSlotDefinition> definitions = new ArrayList<>(SLOT_DEFINITIONS);

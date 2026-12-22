@@ -4,6 +4,8 @@ import net.neoforged.neoforge.transfer.TransferPreconditions;
 import net.neoforged.neoforge.transfer.energy.EnergyHandler;
 import net.neoforged.neoforge.transfer.transaction.TransactionContext;
 import org.jspecify.annotations.NonNull;
+import ru.greatdragonx.astralspace.common.machine.port.PortId;
+import ru.greatdragonx.astralspace.common.machine.port.PortPolicy;
 
 import java.util.Objects;
 
@@ -17,7 +19,7 @@ import java.util.Objects;
  *
  * <p>Перед каждой операцией приёма или извлечения
  * энергии проверяет разрешение соответствующей
- * операции через {@link EnergyPortPolicy}.</p>
+ * операции через {@link PortPolicy}.</p>
  *
  * <p>Не кэширует текущий режим и доступность порта.
  * Изменения политики учитываются при последующих
@@ -33,12 +35,12 @@ import java.util.Objects;
  * {@link EnergyPortOperations}.</p>
  *
  * @see EnergyHandler
- * @see EnergyPortPolicy
+ * @see PortPolicy
  * @see EnergyPortOperations
  */
 public final class EnergyPortHandler implements EnergyHandler {
     private final EnergyPortId portId;
-    private final EnergyPortPolicy policy;
+    private final PortPolicy<EnergyPortId, EnergyPortMode> policy;
     private final EnergyPortOperations operations;
 
     /**
@@ -61,7 +63,7 @@ public final class EnergyPortHandler implements EnergyHandler {
      */
     public EnergyPortHandler(
         EnergyPortId portId,
-        EnergyPortPolicy policy,
+        PortPolicy<EnergyPortId, EnergyPortMode> policy,
         EnergyPortOperations operations
     )
     {
@@ -111,7 +113,7 @@ public final class EnergyPortHandler implements EnergyHandler {
      *
      * <p>Приём энергии разрешается только при
      * положительном результате проверки
-     * {@link EnergyPortPolicy#allowsInsert(EnergyPortId)}.</p>
+     * {@link PortPolicy#allowsInsert(PortId)}.</p>
      *
      * <p>Если политика запрещает приём энергии,
      * возвращает {@code 0} без делегирования операции.</p>
@@ -147,7 +149,7 @@ public final class EnergyPortHandler implements EnergyHandler {
      *
      * <p>Извлечение энергии разрешается только при
      * положительном результате проверки
-     * {@link EnergyPortPolicy#allowsExtract(EnergyPortId)}.</p>
+     * {@link PortPolicy#allowsExtract(PortId)}.</p>
      *
      * <p>Если политика запрещает извлечение энергии,
      * возвращает {@code 0} без делегирования операции.</p>

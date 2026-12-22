@@ -11,6 +11,7 @@ import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.gametest.framework.TestData;
 import net.minecraft.gametest.framework.TestEnvironmentDefinition;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.IntTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
@@ -50,19 +51,30 @@ import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import ru.greatdragonx.astralspace.AstralSpace;
 import ru.greatdragonx.astralspace.common.energy.blockentities.AbstractEnergyMachineBlockEntity;
-import ru.greatdragonx.astralspace.common.energy.port.*;
-import ru.greatdragonx.astralspace.common.fluid.port.*;
+import ru.greatdragonx.astralspace.common.energy.port.EnergyPortId;
+import ru.greatdragonx.astralspace.common.energy.port.EnergyPortMode;
+import ru.greatdragonx.astralspace.common.energy.port.EnergyPortOperations;
+import ru.greatdragonx.astralspace.common.fluid.port.FluidPortId;
+import ru.greatdragonx.astralspace.common.fluid.port.FluidPortMode;
+import ru.greatdragonx.astralspace.common.fluid.port.FluidPortRoute;
 import ru.greatdragonx.astralspace.common.fluid.runtime.FluidRuntimeParticipant;
 import ru.greatdragonx.astralspace.common.fluid.storage.FluidTankDefinition;
 import ru.greatdragonx.astralspace.common.fluid.storage.FluidTankId;
 import ru.greatdragonx.astralspace.common.fluid.storage.FluidTankRole;
-import ru.greatdragonx.astralspace.common.item.port.*;
+import ru.greatdragonx.astralspace.common.item.port.ItemPortId;
+import ru.greatdragonx.astralspace.common.item.port.ItemPortMode;
+import ru.greatdragonx.astralspace.common.item.port.ItemPortRoute;
 import ru.greatdragonx.astralspace.common.item.runtime.ItemRuntimeParticipant;
 import ru.greatdragonx.astralspace.common.item.storage.ItemSlotDefinition;
 import ru.greatdragonx.astralspace.common.item.storage.ItemSlotId;
 import ru.greatdragonx.astralspace.common.item.storage.ItemSlotRole;
 import ru.greatdragonx.astralspace.common.machine.WorldPortPoint;
 import ru.greatdragonx.astralspace.common.machine.lifecycle.MachineRuntimeState;
+import ru.greatdragonx.astralspace.common.machine.port.PortPoint;
+import ru.greatdragonx.astralspace.common.machine.port.PortRule;
+import ru.greatdragonx.astralspace.common.machine.port.PortRules;
+import ru.greatdragonx.astralspace.common.machine.port.PortTopology;
+import ru.greatdragonx.astralspace.common.machine.port.ResourceEndpointHandler;
 import ru.greatdragonx.astralspace.gametest.AstralSpaceGameTestMod;
 import ru.greatdragonx.astralspace.gametest.support.world.GameTestNeighborObserverBlock;
 
@@ -100,48 +112,48 @@ public final class EnergyItemFluidIntegrationGameTests {
     private static final ItemSlotId FUEL = new ItemSlotId("fuel");
     private static final ItemSlotId RESULT = new ItemSlotId("result");
     private static final ItemSlotId UNUSED = new ItemSlotId("unused");
-    private static final EnergyPortRules ENERGY_RULES = new EnergyPortRules(
-        EnergyPortRules.ConfigurationType.CONFIGURABLE, List.of(
-        new EnergyPortRule(
+    private static final PortRules<EnergyPortId, EnergyPortMode> ENERGY_RULES = new PortRules<>(
+        PortRules.ConfigurationType.CONFIGURABLE, List.of(
+        new PortRule<>(
             FE_FRONT,
             EnergyPortMode.INPUT,
             Set.of(EnergyPortMode.INPUT, EnergyPortMode.OUTPUT, EnergyPortMode.DISABLED)
         ),
-        new EnergyPortRule(
+        new PortRule<>(
             FE_TOP,
             EnergyPortMode.INPUT,
             Set.of(EnergyPortMode.INPUT, EnergyPortMode.DISABLED)
         )
     )
     );
-    private static final EnergyPortTopology ENERGY_TOPOLOGY =
-        new EnergyPortTopology(List.of(
-            new EnergyPortPoint(FE_FRONT, BlockPos.ZERO, NORTH),
-            new EnergyPortPoint(FE_TOP, BlockPos.ZERO, UP)
+    private static final PortTopology<EnergyPortId> ENERGY_TOPOLOGY =
+        new PortTopology<>(List.of(
+            new PortPoint<>(FE_FRONT, BlockPos.ZERO, NORTH),
+            new PortPoint<>(FE_TOP, BlockPos.ZERO, UP)
         ));
-    private static final ItemPortRules ITEM_RULES = new ItemPortRules(
-        ItemPortRules.ConfigurationType.CONFIGURABLE, List.of(
-        new ItemPortRule(
+    private static final PortRules<ItemPortId, ItemPortMode> ITEM_RULES = new PortRules<>(
+        PortRules.ConfigurationType.CONFIGURABLE, List.of(
+        new PortRule<>(
             ITEM_FRONT,
             ItemPortMode.INPUT,
             Set.of(ItemPortMode.INPUT, ItemPortMode.SERVICE, ItemPortMode.DISABLED)
         ),
-        new ItemPortRule(
+        new PortRule<>(
             ITEM_TOP,
             ItemPortMode.INPUT,
             Set.of(ItemPortMode.INPUT, ItemPortMode.DISABLED)
         ),
-        new ItemPortRule(
+        new PortRule<>(
             ITEM_BACK,
             ItemPortMode.OUTPUT,
             Set.of(ItemPortMode.OUTPUT, ItemPortMode.DISABLED)
         )
     )
     );
-    private static final ItemPortTopology ITEM_TOPOLOGY = new ItemPortTopology(List.of(
-        new ItemPortPoint(ITEM_FRONT, BlockPos.ZERO, NORTH),
-        new ItemPortPoint(ITEM_TOP, BlockPos.ZERO, UP),
-        new ItemPortPoint(ITEM_BACK, BlockPos.ZERO, SOUTH)
+    private static final PortTopology<ItemPortId> ITEM_TOPOLOGY = new PortTopology<>(List.of(
+        new PortPoint<>(ITEM_FRONT, BlockPos.ZERO, NORTH),
+        new PortPoint<>(ITEM_TOP, BlockPos.ZERO, UP),
+        new PortPoint<>(ITEM_BACK, BlockPos.ZERO, SOUTH)
     ));
     private static final Map<ItemPortId, ItemPortRoute> ITEM_ROUTES = Map.of(
         ITEM_FRONT,
@@ -152,35 +164,35 @@ public final class EnergyItemFluidIntegrationGameTests {
         new ItemPortRoute(List.of(), List.of(RESULT), List.of())
     );
 
-    private static final FluidPortRules FLUID_RULES = new FluidPortRules(
-        FluidPortRules.ConfigurationType.CONFIGURABLE, List.of(
-        new FluidPortRule(
+    private static final PortRules<FluidPortId, FluidPortMode> FLUID_RULES = new PortRules<>(
+        PortRules.ConfigurationType.CONFIGURABLE, List.of(
+        new PortRule<>(
             FLUID_FRONT,
             FluidPortMode.INPUT,
             Set.of(FluidPortMode.INPUT, FluidPortMode.SERVICE, FluidPortMode.DISABLED)
         ),
-        new FluidPortRule(
+        new PortRule<>(
             FLUID_TOP,
             FluidPortMode.INPUT,
             Set.of(FluidPortMode.INPUT, FluidPortMode.DISABLED)
         ),
-        new FluidPortRule(
+        new PortRule<>(
             FLUID_BACK,
             FluidPortMode.OUTPUT,
             Set.of(FluidPortMode.OUTPUT, FluidPortMode.DISABLED)
         ),
-        new FluidPortRule(
+        new PortRule<>(
             FLUID_REMOTE,
             FluidPortMode.DISABLED,
             Set.of(FluidPortMode.INPUT, FluidPortMode.DISABLED)
         )
     )
     );
-    private static final FluidPortTopology FLUID_TOPOLOGY = new FluidPortTopology(List.of(
-        new FluidPortPoint(FLUID_FRONT, BlockPos.ZERO, NORTH),
-        new FluidPortPoint(FLUID_TOP, BlockPos.ZERO, UP),
-        new FluidPortPoint(FLUID_BACK, BlockPos.ZERO, SOUTH),
-        new FluidPortPoint(FLUID_REMOTE, REMOTE_OFFSET, EAST)
+    private static final PortTopology<FluidPortId> FLUID_TOPOLOGY = new PortTopology<>(List.of(
+        new PortPoint<>(FLUID_FRONT, BlockPos.ZERO, NORTH),
+        new PortPoint<>(FLUID_TOP, BlockPos.ZERO, UP),
+        new PortPoint<>(FLUID_BACK, BlockPos.ZERO, SOUTH),
+        new PortPoint<>(FLUID_REMOTE, REMOTE_OFFSET, EAST)
     ));
     private static final Map<FluidPortId, FluidPortRoute> FLUID_ROUTES = Map.of(
         FLUID_FRONT,
@@ -291,7 +303,8 @@ public final class EnergyItemFluidIntegrationGameTests {
 
     private static void registerGameTests(RegisterGameTestsEvent event) {
         Holder<TestEnvironmentDefinition> environment = event.registerEnvironment(
-            id("energy_item_fluid_runtime/environment"),
+            id(
+                "energy_item_fluid_runtime/environment"),
             new TestEnvironmentDefinition.AllOf(List.of())
         );
         for (Entry entry : TESTS) {
@@ -432,7 +445,7 @@ public final class EnergyItemFluidIntegrationGameTests {
             return fluid.getHandlerForSide(side);
         }
 
-        private boolean fluidAvailable(FluidPortPoint point) {
+        private boolean fluidAvailable(PortPoint<FluidPortId> point) {
             GateObservation observation = observation();
             fluidChecks.add(observation);
             if (!observation.open()) {
@@ -471,7 +484,7 @@ public final class EnergyItemFluidIntegrationGameTests {
             return item.getHandlerForSide(side);
         }
 
-        private boolean itemAvailable(ItemPortPoint point) {
+        private boolean itemAvailable(PortPoint<ItemPortId> point) {
             GateObservation observation = observation();
             itemChecks.add(observation);
             // Direct providers are safe to inspect while the gate is closed; none
@@ -618,10 +631,7 @@ public final class EnergyItemFluidIntegrationGameTests {
         return h.getLevel().getCapability(Capabilities.Item.BLOCK, h.absolutePos(POS), side);
     }
 
-    private static @Nullable ResourceHandler<FluidResource> fluid(
-        GameTestHelper h,
-        Direction side
-    )
+    private static @Nullable ResourceHandler<FluidResource> fluid(GameTestHelper h, Direction side)
     {
         return h.getLevel().getCapability(Capabilities.Fluid.BLOCK, h.absolutePos(POS), side);
     }
@@ -667,10 +677,7 @@ public final class EnergyItemFluidIntegrationGameTests {
         }
     }
 
-    private static void assertFluidRevoked(
-        GameTestHelper h,
-        ResourceHandler<FluidResource> handler
-    )
+    private static void assertFluidRevoked(GameTestHelper h, ResourceHandler<FluidResource> handler)
     {
         check(h, handler != null, "Missing revoked Fluid binding");
         equal(h, 0, handler.size(), "Revoked Fluid size");
@@ -805,7 +812,7 @@ public final class EnergyItemFluidIntegrationGameTests {
                 var liquids = requireFluid(h, NORTH);
                 check(
                     h,
-                    liquids instanceof FluidEndpointHandler && liquids != g.fluid.getStorage(),
+                    liquids instanceof ResourceEndpointHandler<?> && liquids != g.fluid.getStorage(),
                     "Raw Fluid storage exposed"
                 );
                 check(
@@ -1417,6 +1424,15 @@ public final class EnergyItemFluidIntegrationGameTests {
                     );
                 }
 
+                for (String key : List.of("energy_ports", "item_ports", "fluid_ports")) {
+                    CompoundTag ports = root.getCompoundOrEmpty(key);
+                    check(
+                        h,
+                        IntTag.valueOf(1).equals(ports.get("version")) &&
+                            ports.get("modes") instanceof CompoundTag,
+                        "Invalid port configuration section: " + key
+                    );
+                }
                 h.setBlock(POS, Blocks.AIR);
                 assertClosed(h, old);
                 Machine restored = new Machine(h.absolutePos(POS), BLOCK.get().defaultBlockState());

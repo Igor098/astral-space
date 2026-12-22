@@ -10,6 +10,7 @@ import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.gametest.framework.TestData;
 import net.minecraft.gametest.framework.TestEnvironmentDefinition;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.IntTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.Items;
@@ -427,6 +428,15 @@ public final class CoalGeneratorLifecycleGameTests {
                         tag.get("item_ports") instanceof CompoundTag,
                     "Missing resource sections"
                 );
+                for (String key : List.of("energy_ports", "item_ports")) {
+                    CompoundTag ports = tag.getCompoundOrEmpty(key);
+                    check(
+                        h,
+                        IntTag.valueOf(1).equals(ports.get("version")) &&
+                            ports.get("modes") instanceof CompoundTag,
+                        "Invalid port configuration section: " + key
+                    );
+                }
                 CompoundTag cycle = tag.getCompoundOrEmpty("generation_process").getCompoundOrEmpty(
                     "fuel_cycle");
                 equal(h, 1599, cycle.getIntOr("remaining_ticks", -1), "Saved remaining ticks");

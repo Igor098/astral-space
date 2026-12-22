@@ -1,6 +1,13 @@
 package ru.greatdragonx.astralspace.common.energy.port;
 
 import org.junit.jupiter.api.Test;
+import ru.greatdragonx.astralspace.common.machine.port.ConfigurablePortPolicy;
+import ru.greatdragonx.astralspace.common.machine.port.FixedPortPolicy;
+import ru.greatdragonx.astralspace.common.machine.port.PortConfiguration;
+import ru.greatdragonx.astralspace.common.machine.port.PortPolicy;
+import ru.greatdragonx.astralspace.common.machine.port.PortPolicyFactory;
+import ru.greatdragonx.astralspace.common.machine.port.PortRule;
+import ru.greatdragonx.astralspace.common.machine.port.PortRules;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -12,8 +19,8 @@ import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static ru.greatdragonx.astralspace.common.energy.port.EnergyPortMode.*;
-import static ru.greatdragonx.astralspace.common.energy.port.EnergyPortRules.ConfigurationType.CONFIGURABLE;
-import static ru.greatdragonx.astralspace.common.energy.port.EnergyPortRules.ConfigurationType.FIXED;
+import static ru.greatdragonx.astralspace.common.machine.port.PortRules.ConfigurationType.CONFIGURABLE;
+import static ru.greatdragonx.astralspace.common.machine.port.PortRules.ConfigurationType.FIXED;
 
 class EnergyPortPolicyFactoryTest {
     private static final EnergyPortId BACK = new EnergyPortId("test.back");
@@ -21,62 +28,71 @@ class EnergyPortPolicyFactoryTest {
     private static final EnergyPortId RIGHT = new EnergyPortId("test.right");
     private static final EnergyPortId UNKNOWN = new EnergyPortId("test.unknown");
 
-    private static EnergyPortRules fixedRules() {
-        return new EnergyPortRules(FIXED, List.of(
-            new EnergyPortRule(BACK, OUTPUT, Set.of(OUTPUT)),
-            new EnergyPortRule(LEFT, INPUT, Set.of(INPUT)),
-            new EnergyPortRule(RIGHT, DISABLED, Set.of(DISABLED))
+    private static PortRules<EnergyPortId, EnergyPortMode> fixedRules() {
+        return new PortRules<>(FIXED, List.of(
+            new PortRule<>(BACK, OUTPUT, Set.of(OUTPUT)),
+            new PortRule<>(LEFT, INPUT, Set.of(INPUT)),
+            new PortRule<>(RIGHT, DISABLED, Set.of(DISABLED))
         ));
     }
 
-    private static EnergyPortRules configurableRules() {
-        return new EnergyPortRules(CONFIGURABLE, List.of(
-            new EnergyPortRule(BACK, OUTPUT, Set.of(OUTPUT, DISABLED)),
-            new EnergyPortRule(LEFT, INPUT, Set.of(INPUT, DISABLED)),
-            new EnergyPortRule(RIGHT, DISABLED, Set.of(INPUT, OUTPUT, DISABLED))
+    private static PortRules<EnergyPortId, EnergyPortMode> configurableRules() {
+        return new PortRules<>(CONFIGURABLE, List.of(
+            new PortRule<>(BACK, OUTPUT, Set.of(OUTPUT, DISABLED)),
+            new PortRule<>(LEFT, INPUT, Set.of(INPUT, DISABLED)),
+            new PortRule<>(RIGHT, DISABLED, Set.of(INPUT, OUTPUT, DISABLED))
         ));
     }
 
-    private static EnergyPortPolicyFactory.Result create(EnergyPortRules rules) {
-        return EnergyPortPolicyFactory.create(rules, ignored -> true, ignored -> {});
+    private static PortPolicyFactory.Result<EnergyPortId, EnergyPortMode> create(
+        PortRules<EnergyPortId, EnergyPortMode> rules
+    )
+    {
+        return PortPolicyFactory.create(rules, DISABLED, ignored -> true, ignored -> {});
     }
 
     @Test
     void shouldRejectNullRules() {
         assertThrows(NullPointerException.class,
-            () -> EnergyPortPolicyFactory.create(null, ignored -> true, ignored -> {}));
+            () -> PortPolicyFactory.<EnergyPortId, EnergyPortMode>create(
+                null, DISABLED, ignored -> true, ignored -> {}
+            ));
     }
 
     @Test
     void shouldRejectNullAvailabilityForBothConfigurationTypes() {
-        for (EnergyPortRules rules : List.of(fixedRules(), configurableRules())) {
+        for (PortRules<EnergyPortId, EnergyPortMode> rules : List.of(fixedRules(), configurableRules())) {
             assertThrows(NullPointerException.class,
-                () -> EnergyPortPolicyFactory.create(rules, null, ignored -> {}));
+                () -> PortPolicyFactory.create(rules, DISABLED, null, ignored -> {}));
         }
     }
 
     @Test
     void shouldRejectNullCallbackEvenForFixedRules() {
-        for (EnergyPortRules rules : List.of(fixedRules(), configurableRules())) {
+        for (PortRules<EnergyPortId, EnergyPortMode> rules : List.of(fixedRules(), configurableRules())) {
             assertThrows(NullPointerException.class,
-                () -> EnergyPortPolicyFactory.create(rules, ignored -> true, null));
+                () -> PortPolicyFactory.create(rules, DISABLED, ignored -> true, null));
         }
     }
 
     @Test
     void shouldRejectNullPolicyInResult() {
-        EnergyPortConfiguration configuration = new EnergyPortConfiguration(
-            configurableRules().defaultModes(), ignored -> {}
+        PortConfiguration<EnergyPortId, EnergyPortMode> configuration = new PortConfiguration<>(
+            configurableRules().defaultModes(), DISABLED, ignored -> {}
         );
-        assertThrows(NullPointerException.class, () -> new EnergyPortPolicyFactory.Result(null, null));
-        assertThrows(NullPointerException.class, () -> new EnergyPortPolicyFactory.Result(null, configuration));
+        assertThrows(NullPointerException.class, () -> new PortPolicyFactory.Result<EnergyPortId, EnergyPortMode>(
+            null, null
+        ));
+        assertThrows(NullPointerException.class, () -> new PortPolicyFactory.Result<EnergyPortId, EnergyPortMode>(
+            null, configuration
+        ));
     }
 
     @Test
     void shouldCreateFixedPolicyWithoutMutableConfiguration() {
         var result = create(fixedRules());
         assertAll(
-            () -> assertInstanceOf(FixedEnergyPortPolicy.class, result.policy()),
+            () -> assertInstanceOf(FixedPortPolicy.class, result.policy()),
             () -> assertNull(result.configuration())
         );
     }
@@ -85,7 +101,7 @@ class EnergyPortPolicyFactoryTest {
     void shouldCreateConfigurablePolicyWithMutableConfiguration() {
         var result = create(configurableRules());
         assertAll(
-            () -> assertInstanceOf(ConfigurableEnergyPortPolicy.class, result.policy()),
+            () -> assertInstanceOf(ConfigurablePortPolicy.class, result.policy()),
             () -> assertNotNull(result.configuration())
         );
     }
@@ -152,7 +168,7 @@ class EnergyPortPolicyFactoryTest {
     @Test
     void shouldObserveChangesToReturnedConfiguration() {
         List<EnergyPortId> notifications = new ArrayList<>();
-        var result = EnergyPortPolicyFactory.create(configurableRules(), ignored -> true, notifications::add);
+        var result = PortPolicyFactory.create(configurableRules(), DISABLED, ignored -> true, notifications::add);
         var configuration = result.configuration();
         assertNotNull(configuration);
         var policy = result.policy();
@@ -169,8 +185,8 @@ class EnergyPortPolicyFactoryTest {
     @Test
     void shouldNotifyAfterNewModeBecomesVisibleToPolicy() {
         List<EnergyPortId> notifications = new ArrayList<>();
-        AtomicReference<EnergyPortPolicy> policyRef = new AtomicReference<>();
-        var result = EnergyPortPolicyFactory.create(configurableRules(), ignored -> true, portId -> {
+        AtomicReference<PortPolicy<EnergyPortId, EnergyPortMode>> policyRef = new AtomicReference<>();
+        var result = PortPolicyFactory.create(configurableRules(), DISABLED, ignored -> true, portId -> {
             assertEquals(BACK, portId);
             assertEquals(DISABLED, policyRef.get().getMode(portId));
             assertFalse(policyRef.get().allowsExtract(portId));
@@ -186,7 +202,7 @@ class EnergyPortPolicyFactoryTest {
     @Test
     void shouldNotNotifyForRejectedOrUnchangedModes() {
         List<EnergyPortId> notifications = new ArrayList<>();
-        var result = EnergyPortPolicyFactory.create(configurableRules(), ignored -> true, notifications::add);
+        var result = PortPolicyFactory.create(configurableRules(), DISABLED, ignored -> true, notifications::add);
         var configuration = result.configuration();
         assertNotNull(configuration);
         var policy = result.policy();
@@ -200,7 +216,7 @@ class EnergyPortPolicyFactoryTest {
     @Test
     void shouldObserveSilentRestorationThroughReturnedConfiguration() {
         List<EnergyPortId> notifications = new ArrayList<>();
-        var result = EnergyPortPolicyFactory.create(configurableRules(), ignored -> true, notifications::add);
+        var result = PortPolicyFactory.create(configurableRules(), DISABLED, ignored -> true, notifications::add);
         var configuration = result.configuration();
         assertNotNull(configuration);
         configuration.restoreModes(Map.of(BACK, DISABLED, LEFT, OUTPUT, RIGHT, INPUT, UNKNOWN, OUTPUT), result.policy());
@@ -224,10 +240,10 @@ class EnergyPortPolicyFactoryTest {
         assertLiveAvailability(configurableRules());
     }
 
-    private static void assertLiveAvailability(EnergyPortRules rules) {
+    private static void assertLiveAvailability(PortRules<EnergyPortId, EnergyPortMode> rules) {
         AtomicBoolean available = new AtomicBoolean(false);
-        var policy = EnergyPortPolicyFactory.create(
-            rules, id -> available.get() && id.equals(BACK), ignored -> {}
+        var policy = PortPolicyFactory.create(
+            rules, DISABLED, id -> available.get() && id.equals(BACK), ignored -> {}
         ).policy();
         assertEquals(OUTPUT, policy.getMode(BACK));
         assertFalse(policy.isAvailable(BACK));
@@ -245,7 +261,7 @@ class EnergyPortPolicyFactoryTest {
     @Test
     void shouldAllowConfiguredModeChangesWhilePortUnavailable() {
         List<EnergyPortId> notifications = new ArrayList<>();
-        var result = EnergyPortPolicyFactory.create(configurableRules(), ignored -> false, notifications::add);
+        var result = PortPolicyFactory.create(configurableRules(), DISABLED, ignored -> false, notifications::add);
         var configuration = result.configuration();
         assertNotNull(configuration);
         assertTrue(configuration.changeMode(RIGHT, OUTPUT, result.policy()));
@@ -257,8 +273,8 @@ class EnergyPortPolicyFactoryTest {
 
     @Test
     void shouldRejectUnknownPortsWithoutConsultingAvailability() {
-        for (EnergyPortRules rules : List.of(fixedRules(), configurableRules())) {
-            var policy = EnergyPortPolicyFactory.create(rules, id -> {
+        for (PortRules<EnergyPortId, EnergyPortMode> rules : List.of(fixedRules(), configurableRules())) {
+            var policy = PortPolicyFactory.create(rules, DISABLED, id -> {
                 fail("Unknown port must not reach availability predicate");
                 return true;
             }, ignored -> {}).policy();
@@ -282,10 +298,10 @@ class EnergyPortPolicyFactoryTest {
         assertNoCallbacksDuringCreation(configurableRules());
     }
 
-    private static void assertNoCallbacksDuringCreation(EnergyPortRules rules) {
+    private static void assertNoCallbacksDuringCreation(PortRules<EnergyPortId, EnergyPortMode> rules) {
         AtomicInteger availabilityCalls = new AtomicInteger();
         List<EnergyPortId> notifications = new ArrayList<>();
-        var result = EnergyPortPolicyFactory.create(rules, id -> {
+        var result = PortPolicyFactory.create(rules, DISABLED, id -> {
             availabilityCalls.incrementAndGet();
             return true;
         }, notifications::add);
@@ -296,8 +312,8 @@ class EnergyPortPolicyFactoryTest {
 
     @Test
     void shouldSupportEmptyFixedRules() {
-        var result = create(new EnergyPortRules(FIXED, List.of()));
-        assertInstanceOf(FixedEnergyPortPolicy.class, result.policy());
+        var result = create(new PortRules<EnergyPortId, EnergyPortMode>(FIXED, List.of()));
+        assertInstanceOf(FixedPortPolicy.class, result.policy());
         assertNull(result.configuration());
         assertEquals(DISABLED, result.policy().getMode(BACK));
         assertFalse(result.policy().isAvailable(BACK));
@@ -307,10 +323,13 @@ class EnergyPortPolicyFactoryTest {
     @Test
     void shouldSupportEmptyConfigurableRules() {
         List<EnergyPortId> notifications = new ArrayList<>();
-        var result = EnergyPortPolicyFactory.create(
-            new EnergyPortRules(CONFIGURABLE, List.of()), ignored -> true, notifications::add
+        var result = PortPolicyFactory.create(
+            new PortRules<EnergyPortId, EnergyPortMode>(CONFIGURABLE, List.of()),
+            DISABLED,
+            ignored -> true,
+            notifications::add
         );
-        assertInstanceOf(ConfigurableEnergyPortPolicy.class, result.policy());
+        assertInstanceOf(ConfigurablePortPolicy.class, result.policy());
         var configuration = result.configuration();
         assertNotNull(configuration);
         assertTrue(configuration.snapshot().isEmpty());
@@ -323,12 +342,12 @@ class EnergyPortPolicyFactoryTest {
 
     @Test
     void shouldCreateIndependentConfigurableComponentsForEachCall() {
-        EnergyPortRules rules = configurableRules();
+        PortRules<EnergyPortId, EnergyPortMode> rules = configurableRules();
         List<EnergyPortId> firstNotifications = new ArrayList<>();
         List<EnergyPortId> secondNotifications = new ArrayList<>();
         AtomicBoolean firstAvailable = new AtomicBoolean(true);
-        var first = EnergyPortPolicyFactory.create(rules, ignored -> firstAvailable.get(), firstNotifications::add);
-        var second = EnergyPortPolicyFactory.create(rules, ignored -> true, secondNotifications::add);
+        var first = PortPolicyFactory.create(rules, DISABLED, ignored -> firstAvailable.get(), firstNotifications::add);
+        var second = PortPolicyFactory.create(rules, DISABLED, ignored -> true, secondNotifications::add);
         var firstConfiguration = first.configuration();
         var secondConfiguration = second.configuration();
         assertNotNull(firstConfiguration);
@@ -352,9 +371,9 @@ class EnergyPortPolicyFactoryTest {
 
     @Test
     void shouldCreateIndependentFixedPoliciesForEachCall() {
-        EnergyPortRules rules = fixedRules();
-        var first = EnergyPortPolicyFactory.create(rules, ignored -> false, ignored -> {});
-        var second = EnergyPortPolicyFactory.create(rules, ignored -> true, ignored -> {});
+        PortRules<EnergyPortId, EnergyPortMode> rules = fixedRules();
+        var first = PortPolicyFactory.create(rules, DISABLED, ignored -> false, ignored -> {});
+        var second = PortPolicyFactory.create(rules, DISABLED, ignored -> true, ignored -> {});
         assertNotSame(first.policy(), second.policy());
         assertNull(first.configuration());
         assertNull(second.configuration());
@@ -365,7 +384,7 @@ class EnergyPortPolicyFactoryTest {
     @Test
     void shouldForwardChangedPortIdsInOrderToProvidedConsumer() {
         List<EnergyPortId> notifications = new ArrayList<>();
-        var result = EnergyPortPolicyFactory.create(configurableRules(), ignored -> true, notifications::add);
+        var result = PortPolicyFactory.create(configurableRules(), DISABLED, ignored -> true, notifications::add);
         var configuration = result.configuration();
         assertNotNull(configuration);
         var policy = result.policy();
@@ -381,10 +400,10 @@ class EnergyPortPolicyFactoryTest {
 
     @Test
     void shouldExposeUpdatedModesThroughPolicyForEachNotifiedPort() {
-        AtomicReference<EnergyPortPolicy> policyRef = new AtomicReference<>();
+        AtomicReference<PortPolicy<EnergyPortId, EnergyPortMode>> policyRef = new AtomicReference<>();
         List<EnergyPortId> notifications = new ArrayList<>();
         List<EnergyPortMode> observedModes = new ArrayList<>();
-        var result = EnergyPortPolicyFactory.create(configurableRules(), ignored -> true, portId -> {
+        var result = PortPolicyFactory.create(configurableRules(), DISABLED, ignored -> true, portId -> {
             notifications.add(portId);
             observedModes.add(policyRef.get().getMode(portId));
         });

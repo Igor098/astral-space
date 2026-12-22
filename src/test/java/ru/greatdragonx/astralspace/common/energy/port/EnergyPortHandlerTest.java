@@ -4,6 +4,9 @@ import net.neoforged.neoforge.transfer.transaction.Transaction;
 import net.neoforged.neoforge.transfer.transaction.TransactionContext;
 import org.jspecify.annotations.NonNull;
 import org.junit.jupiter.api.Test;
+import ru.greatdragonx.astralspace.common.machine.port.ConfigurablePortPolicy;
+import ru.greatdragonx.astralspace.common.machine.port.FixedPortPolicy;
+import ru.greatdragonx.astralspace.common.machine.port.PortPolicy;
 
 import java.util.EnumSet;
 import java.util.Map;
@@ -17,9 +20,12 @@ class EnergyPortHandlerTest {
     private static final EnergyPortId PORT = new EnergyPortId("test.main");
     private static final EnergyPortId OTHER_PORT = new EnergyPortId("test.other");
 
-    private static @NonNull EnergyPortPolicy fixedPolicy(EnergyPortId portId, EnergyPortMode mode)
+    private static @NonNull PortPolicy<EnergyPortId, EnergyPortMode> fixedPolicy(
+        EnergyPortId portId,
+        EnergyPortMode mode
+    )
     {
-        return new FixedEnergyPortPolicy(Map.of(portId, mode), ignored -> true);
+        return new FixedPortPolicy<>(Map.of(portId, mode), EnergyPortMode.DISABLED, ignored -> true);
     }
 
     private static @NonNull EnergyPortHandler handler(
@@ -31,13 +37,14 @@ class EnergyPortHandlerTest {
         return new EnergyPortHandler(portId, fixedPolicy(portId, mode), operations);
     }
 
-    private static @NonNull EnergyPortPolicy configurablePolicy(
+    private static @NonNull PortPolicy<EnergyPortId, EnergyPortMode> configurablePolicy(
         AtomicReference<EnergyPortMode> mode,
         AtomicBoolean available
     )
     {
-        return new ConfigurableEnergyPortPolicy(
+        return new ConfigurablePortPolicy<>(
             Map.of(PORT, EnumSet.allOf(EnergyPortMode.class)),
+            EnergyPortMode.DISABLED,
             ignored -> mode.get(),
             ignored -> available.get()
         );
@@ -46,7 +53,7 @@ class EnergyPortHandlerTest {
     @Test
     void shouldRejectNullConstructorArguments() {
         RecordingOperations operations = new RecordingOperations();
-        EnergyPortPolicy policy = fixedPolicy(PORT, EnergyPortMode.OUTPUT);
+        PortPolicy<EnergyPortId, EnergyPortMode> policy = fixedPolicy(PORT, EnergyPortMode.OUTPUT);
 
         assertAll(
             () -> assertThrows(
@@ -163,7 +170,7 @@ class EnergyPortHandlerTest {
     @Test
     void shouldDenyBothOperationsForUnknownPort() {
         RecordingOperations operations = new RecordingOperations();
-        EnergyPortPolicy policy = fixedPolicy(OTHER_PORT, EnergyPortMode.OUTPUT);
+        PortPolicy<EnergyPortId, EnergyPortMode> policy = fixedPolicy(OTHER_PORT, EnergyPortMode.OUTPUT);
         EnergyPortHandler handler = new EnergyPortHandler(PORT, policy, operations);
 
         try (Transaction tx = Transaction.openRoot()) {
@@ -230,7 +237,7 @@ class EnergyPortHandlerTest {
         RecordingOperations operations = new RecordingOperations();
         AtomicReference<EnergyPortMode> mode = new AtomicReference<>(EnergyPortMode.INPUT);
         AtomicBoolean available = new AtomicBoolean(true);
-        EnergyPortPolicy policy = configurablePolicy(mode, available);
+        PortPolicy<EnergyPortId, EnergyPortMode> policy = configurablePolicy(mode, available);
         EnergyPortHandler handler = new EnergyPortHandler(PORT, policy, operations);
 
         try (Transaction tx = Transaction.openRoot()) {

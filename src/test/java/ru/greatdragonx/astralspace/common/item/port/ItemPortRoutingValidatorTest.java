@@ -4,6 +4,8 @@ import org.junit.jupiter.api.Test;
 import ru.greatdragonx.astralspace.common.item.storage.ItemSlotDefinition;
 import ru.greatdragonx.astralspace.common.item.storage.ItemSlotId;
 import ru.greatdragonx.astralspace.common.item.storage.ItemSlotRole;
+import ru.greatdragonx.astralspace.common.machine.port.PortRule;
+import ru.greatdragonx.astralspace.common.machine.port.PortRules;
 
 import java.util.*;
 
@@ -34,26 +36,27 @@ class ItemPortRoutingValidatorTest {
         return new ItemSlotDefinition(id, role, 64, resource -> true);
     }
 
-    private static ItemPortRule rule(
+    private static PortRule<ItemPortId, ItemPortMode> rule(
         ItemPortId portId,
         ItemPortMode mode
     )
     {
-        return new ItemPortRule(portId, mode, Set.of(mode));
+        return new PortRule<>(portId, mode, Set.of(mode));
     }
 
-    private static ItemPortRules fixed(ItemPortRule... rules) {
-        return new ItemPortRules(ItemPortRules.ConfigurationType.FIXED, List.of(rules));
+    @SafeVarargs
+    private static PortRules<ItemPortId, ItemPortMode> fixed(PortRule<ItemPortId, ItemPortMode>... rules) {
+        return new PortRules<>(PortRules.ConfigurationType.FIXED, List.of(rules));
     }
 
-    private static ItemPortRules configurable(
+    private static PortRules<ItemPortId, ItemPortMode> configurable(
         ItemPortMode defaultMode,
         ItemPortMode... allowedModes
     )
     {
-        return new ItemPortRules(
-            ItemPortRules.ConfigurationType.CONFIGURABLE,
-            List.of(new ItemPortRule(LEFT, defaultMode, Set.of(allowedModes)))
+        return new PortRules<>(
+            PortRules.ConfigurationType.CONFIGURABLE,
+            List.of(new PortRule<>(LEFT, defaultMode, Set.of(allowedModes)))
         );
     }
 
@@ -83,8 +86,8 @@ class ItemPortRoutingValidatorTest {
 
     @Test
     void shouldAcceptEmptyRoutesWithEmptyRulesOfBothTypes() {
-        for (ItemPortRules.ConfigurationType type : ItemPortRules.ConfigurationType.values()) {
-            ItemPortRules rules = new ItemPortRules(type, List.of());
+        for (PortRules.ConfigurationType type : PortRules.ConfigurationType.values()) {
+            PortRules<ItemPortId, ItemPortMode> rules = new PortRules<ItemPortId, ItemPortMode>(type, List.of());
 
             assertAll(
                 () -> assertDoesNotThrow(() -> ItemPortRoutingValidator.validate(
@@ -127,7 +130,7 @@ class ItemPortRoutingValidatorTest {
             List.of(),
             List.of(new ItemSlotId("fuel"))
         );
-        ItemPortRules rules = configurable(
+        PortRules<ItemPortId, ItemPortMode> rules = configurable(
             ItemPortMode.DISABLED,
             ItemPortMode.INPUT,
             ItemPortMode.SERVICE,
@@ -170,7 +173,7 @@ class ItemPortRoutingValidatorTest {
 
     @Test
     void shouldRejectNullArguments() {
-        ItemPortRules rules = fixed();
+        PortRules<ItemPortId, ItemPortMode> rules = fixed();
 
         assertAll(
             () -> assertThrows(
@@ -194,7 +197,7 @@ class ItemPortRoutingValidatorTest {
         nullKey.put(null, input(FUEL));
         Map<ItemPortId, ItemPortRoute> nullValue = new HashMap<>();
         nullValue.put(LEFT, null);
-        ItemPortRules rules = fixed(rule(LEFT, ItemPortMode.INPUT));
+        PortRules<ItemPortId, ItemPortMode> rules = fixed(rule(LEFT, ItemPortMode.INPUT));
 
         assertAll(
             () -> assertThrows(
@@ -428,7 +431,7 @@ class ItemPortRoutingValidatorTest {
 
     @Test
     void shouldRequireAllAllowedRoutesEvenWhenDefaultModeIsDisabled() {
-        ItemPortRules rules = configurable(
+        PortRules<ItemPortId, ItemPortMode> rules = configurable(
             ItemPortMode.DISABLED,
             ItemPortMode.DISABLED,
             ItemPortMode.INPUT,
@@ -472,7 +475,7 @@ class ItemPortRoutingValidatorTest {
 
     @Test
     void shouldRejectDisallowedOutputRouteForConfigurablePort() {
-        ItemPortRules rules = configurable(
+        PortRules<ItemPortId, ItemPortMode> rules = configurable(
             ItemPortMode.DISABLED,
             ItemPortMode.DISABLED,
             ItemPortMode.INPUT,
@@ -488,7 +491,7 @@ class ItemPortRoutingValidatorTest {
 
     @Test
     void shouldAcceptConfigurableRulesWithoutDisabledMode() {
-        ItemPortRules rules = configurable(
+        PortRules<ItemPortId, ItemPortMode> rules = configurable(
             ItemPortMode.INPUT,
             ItemPortMode.INPUT,
             ItemPortMode.OUTPUT
@@ -522,17 +525,17 @@ class ItemPortRoutingValidatorTest {
         );
         ItemPortRoute route = new ItemPortRoute(List.of(FUEL), List.of(), List.of(FUEL));
         Map<ItemPortId, ItemPortRoute> routes = new HashMap<>();
-        List<ItemPortRule> portRules = new ArrayList<>();
+        List<PortRule<ItemPortId, ItemPortMode>> portRules = new ArrayList<>();
         for (ItemPortId portId : portIds) {
             routes.put(portId, route);
-            portRules.add(new ItemPortRule(
+            portRules.add(new PortRule<>(
                 portId,
                 portId.equals(top) ? ItemPortMode.INPUT : ItemPortMode.DISABLED,
                 modes
             ));
         }
-        ItemPortRules rules = new ItemPortRules(
-            ItemPortRules.ConfigurationType.CONFIGURABLE,
+        PortRules<ItemPortId, ItemPortMode> rules = new PortRules<>(
+            PortRules.ConfigurationType.CONFIGURABLE,
             portRules
         );
         ItemPortRouting routing = new ItemPortRouting(
@@ -583,10 +586,10 @@ class ItemPortRoutingValidatorTest {
         List<ItemSlotDefinition> definitions = new ArrayList<>(List.of(fuel, catalyst));
         ItemPortRoute route = input(FUEL);
         Map<ItemPortId, ItemPortRoute> routes = new LinkedHashMap<>(Map.of(LEFT, route));
-        ItemPortRules rules = fixed(rule(LEFT, ItemPortMode.INPUT));
+        PortRules<ItemPortId, ItemPortMode> rules = fixed(rule(LEFT, ItemPortMode.INPUT));
         List<ItemSlotDefinition> expectedDefinitions = List.copyOf(definitions);
         Map<ItemPortId, ItemPortRoute> expectedRoutes = Map.copyOf(routes);
-        List<ItemPortRule> expectedRules = List.copyOf(rules.rules());
+        List<PortRule<ItemPortId, ItemPortMode>> expectedRules = List.copyOf(rules.rules());
 
         assertDoesNotThrow(() -> ItemPortRoutingValidator.validate(routes, definitions, rules));
         assertDoesNotThrow(() -> new ItemPortRouting(routes, definitions, rules));

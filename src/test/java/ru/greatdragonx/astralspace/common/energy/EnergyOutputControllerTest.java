@@ -6,7 +6,7 @@ import org.junit.jupiter.api.Test;
 import ru.greatdragonx.astralspace.common.energy.component.EnergyComponent;
 import ru.greatdragonx.astralspace.common.energy.port.EnergyPortId;
 import ru.greatdragonx.astralspace.common.energy.port.EnergyPortMode;
-import ru.greatdragonx.astralspace.common.energy.port.EnergyPortPolicy;
+import ru.greatdragonx.astralspace.common.machine.port.PortPolicy;
 
 import java.lang.reflect.Field;
 import java.util.*;
@@ -25,7 +25,7 @@ class EnergyOutputControllerTest {
     private static final long TICK = 100L;
     private static final int LIMIT = 80;
 
-    private static final class TestPolicy implements EnergyPortPolicy {
+    private static final class TestPolicy implements PortPolicy<EnergyPortId, EnergyPortMode> {
         private final Map<EnergyPortId, EnergyPortMode> modes = new HashMap<>();
         private final Set<EnergyPortId> available = new HashSet<>();
         private final List<EnergyPortId> checks = new ArrayList<>();
@@ -54,7 +54,7 @@ class EnergyOutputControllerTest {
         @Override
         public boolean allowsExtract(@NonNull EnergyPortId portId) {
             checks.add(portId);
-            return EnergyPortPolicy.super.allowsExtract(portId);
+            return PortPolicy.super.allowsExtract(portId);
         }
     }
 

@@ -2,6 +2,7 @@ package ru.greatdragonx.astralspace.common.fluid.port;
 
 import org.jspecify.annotations.NonNull;
 import ru.greatdragonx.astralspace.common.fluid.storage.FluidTankId;
+import ru.greatdragonx.astralspace.common.machine.port.PortPolicy;
 
 import java.util.List;
 import java.util.Objects;
@@ -47,7 +48,7 @@ import java.util.Objects;
  * режим порта и не выполняет операции передачи ресурсов.
  * Фактическое разрешение операций определяется
  * обработчиком {@link FluidPortHandler} с учётом
- * {@link FluidPortPolicy}.</p>
+ * {@link PortPolicy}.</p>
  *
  * @param inputTanks   идентификаторы резервуаров,
  *                     доступных для обычной вставки жидкости

@@ -3,6 +3,7 @@ package ru.greatdragonx.astralspace.common.item.port;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import org.junit.jupiter.api.Test;
+import ru.greatdragonx.astralspace.common.machine.port.PortPoint;
 
 import java.util.HashSet;
 import java.util.Set;
@@ -17,7 +18,7 @@ class ItemPortPointTest {
     @Test
     void shouldCreatePointWithProvidedValues() {
         BlockPos offset = new BlockPos(-2, 3, -4);
-        ItemPortPoint point = new ItemPortPoint(PORT, offset, Direction.SOUTH);
+        PortPoint<ItemPortId> point = new PortPoint<>(PORT, offset, Direction.SOUTH);
 
         assertAll(
             () -> assertEquals(PORT, point.portId()),
@@ -28,7 +29,7 @@ class ItemPortPointTest {
 
     @Test
     void shouldAcceptZeroOffsetForSingleBlockMachine() {
-        ItemPortPoint point = new ItemPortPoint(PORT, BlockPos.ZERO, Direction.SOUTH);
+        PortPoint<ItemPortId> point = new PortPoint<>(PORT, BlockPos.ZERO, Direction.SOUTH);
 
         assertEquals(BlockPos.ZERO, point.localOffset());
     }
@@ -36,7 +37,7 @@ class ItemPortPointTest {
     @Test
     void shouldAcceptNegativeCoordinatesAndNonZeroVerticalOffset() {
         BlockPos offset = new BlockPos(-2, -3, -4);
-        ItemPortPoint point = new ItemPortPoint(PORT, offset, Direction.DOWN);
+        PortPoint<ItemPortId> point = new PortPoint<>(PORT, offset, Direction.DOWN);
 
         assertEquals(offset, point.localOffset());
     }
@@ -44,7 +45,7 @@ class ItemPortPointTest {
     @Test
     void shouldAcceptAllSixOutwardFaces() {
         for (Direction face : Direction.values()) {
-            ItemPortPoint point = new ItemPortPoint(PORT, BlockPos.ZERO, face);
+            PortPoint<ItemPortId> point = new PortPoint<>(PORT, BlockPos.ZERO, face);
 
             assertEquals(face, point.localOutwardFace(), "Face: " + face);
         }
@@ -54,7 +55,7 @@ class ItemPortPointTest {
     void shouldRejectNullPortId() {
         assertThrows(
             NullPointerException.class,
-            () -> new ItemPortPoint(null, BlockPos.ZERO, Direction.SOUTH)
+            () -> new PortPoint<>(null, BlockPos.ZERO, Direction.SOUTH)
         );
     }
 
@@ -62,7 +63,7 @@ class ItemPortPointTest {
     void shouldRejectNullLocalOffset() {
         assertThrows(
             NullPointerException.class,
-            () -> new ItemPortPoint(PORT, null, Direction.SOUTH)
+            () -> new PortPoint<>(PORT, null, Direction.SOUTH)
         );
     }
 
@@ -70,14 +71,14 @@ class ItemPortPointTest {
     void shouldRejectNullLocalOutwardFace() {
         assertThrows(
             NullPointerException.class,
-            () -> new ItemPortPoint(PORT, BlockPos.ZERO, null)
+            () -> new PortPoint<>(PORT, BlockPos.ZERO, null)
         );
     }
 
     @Test
     void shouldDefensivelyCopyMutableBlockPos() {
         BlockPos.MutableBlockPos offset = new BlockPos.MutableBlockPos(1, 0, 2);
-        ItemPortPoint point = new ItemPortPoint(PORT, offset, Direction.SOUTH);
+        PortPoint<ItemPortId> point = new PortPoint<>(PORT, offset, Direction.SOUTH);
 
         offset.set(6, 3, -4);
 
@@ -91,13 +92,13 @@ class ItemPortPointTest {
     @Test
     void shouldPreserveHashAndSetMembershipAfterOriginalOffsetChanges() {
         BlockPos.MutableBlockPos offset = new BlockPos.MutableBlockPos(-1, 0, 2);
-        ItemPortPoint point = new ItemPortPoint(PORT, offset, Direction.SOUTH);
-        ItemPortPoint expected = new ItemPortPoint(
+        PortPoint<ItemPortId> point = new PortPoint<>(PORT, offset, Direction.SOUTH);
+        PortPoint<ItemPortId> expected = new PortPoint<>(
             new ItemPortId(PORT.value()),
             new BlockPos(-1, 0, 2),
             Direction.SOUTH
         );
-        Set<ItemPortPoint> points = new HashSet<>(Set.of(point));
+        Set<PortPoint<ItemPortId>> points = new HashSet<>(Set.of(point));
         int originalHash = point.hashCode();
 
         offset.set(5, 1, -7);
@@ -111,8 +112,8 @@ class ItemPortPointTest {
 
     @Test
     void shouldComparePointsByAllThreeValues() {
-        ItemPortPoint point = new ItemPortPoint(PORT, BlockPos.ZERO, Direction.SOUTH);
-        ItemPortPoint equal = new ItemPortPoint(
+        PortPoint<ItemPortId> point = new PortPoint<>(PORT, BlockPos.ZERO, Direction.SOUTH);
+        PortPoint<ItemPortId> equal = new PortPoint<>(
             new ItemPortId(PORT.value()),
             new BlockPos(0, 0, 0),
             Direction.SOUTH
@@ -123,13 +124,13 @@ class ItemPortPointTest {
             () -> assertEquals(point.hashCode(), equal.hashCode()),
             () -> assertNotEquals(
                 point,
-                new ItemPortPoint(OTHER_PORT, BlockPos.ZERO, Direction.SOUTH)
+                new PortPoint<>(OTHER_PORT, BlockPos.ZERO, Direction.SOUTH)
             ),
             () -> assertNotEquals(
                 point,
-                new ItemPortPoint(PORT, new BlockPos(1, 0, 0), Direction.SOUTH)
+                new PortPoint<>(PORT, new BlockPos(1, 0, 0), Direction.SOUTH)
             ),
-            () -> assertNotEquals(point, new ItemPortPoint(PORT, BlockPos.ZERO, Direction.EAST))
+            () -> assertNotEquals(point, new PortPoint<>(PORT, BlockPos.ZERO, Direction.EAST))
         );
     }
 }

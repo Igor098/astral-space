@@ -10,6 +10,8 @@ import net.minecraft.gametest.framework.FunctionGameTestInstance;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.gametest.framework.TestData;
 import net.minecraft.gametest.framework.TestEnvironmentDefinition;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.IntTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
 import net.minecraft.resources.Identifier;
@@ -915,6 +917,15 @@ public final class CoalGeneratorMenuGameTests {
                     "redstone_control_mode"
                 ))
                     check(h, tag.contains(key), "Missing update section " + key);
+                for (String key : List.of("energy_ports", "item_ports")) {
+                    CompoundTag ports = tag.getCompoundOrEmpty(key);
+                    check(
+                        h,
+                        IntTag.valueOf(1).equals(ports.get("version")) &&
+                            ports.get("modes") instanceof CompoundTag,
+                        "Invalid port configuration section: " + key
+                    );
+                }
                 check(
                     h,
                     g.getUpdatePacket() instanceof ClientboundBlockEntityDataPacket,

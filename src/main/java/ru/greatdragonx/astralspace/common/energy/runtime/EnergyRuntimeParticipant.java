@@ -2,10 +2,6 @@ package ru.greatdragonx.astralspace.common.energy.runtime;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.StringTag;
-import net.minecraft.nbt.Tag;
-import net.minecraft.util.ExtraCodecs;
 import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
 import net.neoforged.neoforge.transfer.energy.EnergyHandler;
@@ -18,6 +14,8 @@ import ru.greatdragonx.astralspace.common.machine.WorldPortPoint;
 import ru.greatdragonx.astralspace.common.machine.lifecycle.MachineResourceChanges;
 import ru.greatdragonx.astralspace.common.machine.lifecycle.MachineRuntimeContext;
 import ru.greatdragonx.astralspace.common.machine.lifecycle.MachineRuntimeParticipant;
+import ru.greatdragonx.astralspace.common.machine.port.*;
+import ru.greatdragonx.astralspace.common.machine.port.serialization.PortConfigurationSerializer;
 import ru.greatdragonx.astralspace.common.serialization.StrictNbtReader;
 
 import java.util.*;
@@ -64,8 +62,10 @@ import java.util.function.Predicate;
  * @see MachineRuntimeParticipant
  * @see MachineRuntimeContext
  * @see EnergyComponent
- * @see EnergyPortPolicy
+ * @see PortPolicy
  * @see MachineResourceChanges
+ * @see PortEndpointRegistry
+ * @see PortExposureTracker
  */
 public final class EnergyRuntimeParticipant implements MachineRuntimeParticipant {
     private static final String ENERGY_KEY = "energy";
@@ -75,77 +75,24 @@ public final class EnergyRuntimeParticipant implements MachineRuntimeParticipant
     private final MachineRuntimeContext context;
 
     private final EnergyComponent energy;
-    private final EnergyPortRules portRules;
-    private final EnergyPortTopology portTopology;
-    private final EnergyPortPolicy portPolicy;
-    private final @Nullable EnergyPortConfiguration portConfiguration;
+    private final PortRules<EnergyPortId, EnergyPortMode> portRules;
+    private final PortTopology<EnergyPortId> portTopology;
+    private final PortPolicy<EnergyPortId, EnergyPortMode> portPolicy;
+    private final @Nullable PortConfiguration<EnergyPortId, EnergyPortMode> portConfiguration;
 
     private @Nullable Map<EnergyPortId, EnergyPortHandler> portHandlers;
-    private final Map<EnergyPortId, EnergyEndpointBinding> endpointBindings = new HashMap<>();
-    private Map<EnergyPortId, WorldPortPoint> exposedPorts = Collections.emptyMap();
+    private final PortEndpointRegistry<EnergyPortId, EnergyHandler> endpointRegistry;
+    private final PortExposureTracker<EnergyPortId> exposureTracker;
 
     private boolean runtimePrepared = false;
 
     private final BooleanSupplier structureReady;
-    private final Predicate<EnergyPortPoint> portPhysicallyAvailable;
+    private final Predicate<PortPoint<EnergyPortId>> portPhysicallyAvailable;
     private final BiPredicate<EnergyPortId, WorldPortPoint> endpointPresent;
 
     private final Runnable onEnergyChanged;
     private final Consumer<EnergyPortId> onConfigurationChanged;
     private final Runnable synchronizeTransferPorts;
-
-    private final class EnergyEndpointBinding {
-        /**
-         * Стабильный идентификатор логического
-         * энергетического порта.
-         */
-        private final EnergyPortId portId;
-        /**
-         * Мировая позиция и внешняя сторона порта,
-         * к которым относится данная физическая привязка.
-         */
-        private final WorldPortPoint worldPoint;
-        /**
-         * Внешний энергетический обработчик,
-         * проверяющий актуальность данной привязки
-         * перед делегированием энергетических операций.
-         */
-        private final EnergyEndpointHandler handler;
-
-        /**
-         * Создаёт физическую привязку
-         * энергетического порта.
-         *
-         * <p>Формирует внешний обработчик, делегирующий
-         * энергетические операции логическому обработчику
-         * порта после проверки актуальности
-         * создаваемой привязки.</p>
-         *
-         * <p>Создание объекта самостоятельно
-         * не регистрирует привязку в карте владельца
-         * и не делает её действительной.</p>
-         *
-         * @param portId     идентификатор логического порта
-         * @param worldPoint мировая точка подключения порта
-         * @param delegate   логический энергетический
-         *                   обработчик порта
-         * @throws NullPointerException если любой аргумент
-         *                              равен {@code null}
-         */
-        private EnergyEndpointBinding(
-            @NonNull EnergyPortId portId,
-            @NonNull WorldPortPoint worldPoint,
-            @NonNull EnergyPortHandler delegate
-        )
-        {
-            this.portId = Objects.requireNonNull(portId, "portId cannot be null");
-            this.worldPoint = Objects.requireNonNull(worldPoint, "worldPoint cannot be null");
-            this.handler = new EnergyEndpointHandler(
-                delegate,
-                () -> EnergyRuntimeParticipant.this.isEnergyEndpointValid(this)
-            );
-        }
-    }
 
     /**
      * Создаёт энергетического участника жизненного цикла
@@ -199,10 +146,10 @@ public final class EnergyRuntimeParticipant implements MachineRuntimeParticipant
     public EnergyRuntimeParticipant(
         @NonNull MachineRuntimeContext context,
         long capacity,
-        @NonNull EnergyPortRules portRules,
-        @NonNull EnergyPortTopology portTopology,
+        @NonNull PortRules<EnergyPortId, EnergyPortMode> portRules,
+        @NonNull PortTopology<EnergyPortId> portTopology,
         @NonNull BooleanSupplier structureReady,
-        @NonNull Predicate<EnergyPortPoint> portPhysicallyAvailable,
+        @NonNull Predicate<PortPoint<EnergyPortId>> portPhysicallyAvailable,
         @NonNull BiPredicate<EnergyPortId, WorldPortPoint> endpointPresent,
         @NonNull Runnable onEnergyChanged,
         @NonNull Consumer<EnergyPortId> onConfigurationChanged,
@@ -235,22 +182,30 @@ public final class EnergyRuntimeParticipant implements MachineRuntimeParticipant
             "synchronizeTransferPorts cannot be null"
         );
 
-        validatePortIds(portRules, portTopology);
-        validateAllowedPortModes(portRules);
+        PortRuntimeValidator.validate(portRules, portTopology, EnergyPortMode.DISABLED);
         this.portRules = portRules;
         this.portTopology = portTopology;
 
         this.energy = new EnergyComponent(capacity, this::handleEnergyChanged);
 
-        EnergyPortPolicyFactory.Result policyConfig = EnergyPortPolicyFactory.create(
-            this.portRules,
-            this::isEnergyPortAvailable,
-            this::handleEnergyPortConfigurationChanged
-        );
+        PortPolicyFactory.Result<EnergyPortId, EnergyPortMode> policyConfig =
+            PortPolicyFactory.create(
+                this.portRules,
+                EnergyPortMode.DISABLED,
+                this::isEnergyPortAvailable,
+                this::handleEnergyPortConfigurationChanged
+            );
 
         this.portPolicy = policyConfig.policy();
         this.portConfiguration = policyConfig.configuration();
         this.portHandlers = this.portRules.portIds().isEmpty() ? Map.of() : null;
+        this.endpointRegistry = new PortEndpointRegistry<>(
+            this::getEnergyPortHandler,
+            EnergyEndpointHandler::new,
+            this::isRuntimeReady,
+            this::isEnergyEndpointValid
+        );
+        this.exposureTracker = new PortExposureTracker<>(this.portRules.portIds());
     }
 
     /**
@@ -323,7 +278,7 @@ public final class EnergyRuntimeParticipant implements MachineRuntimeParticipant
         Objects.requireNonNull(currentFacing, "currentFacing cannot be null");
         Objects.requireNonNull(changes, "changes cannot be null");
 
-        this.revokeMovedEnergyEndpointBindings();
+        this.endpointRegistry.revokeMoved(this::resolvePort);
         this.synchronizeTransferPorts.run();
         this.synchronizeExposedEnergyPorts(Collections.emptySet(), changes);
     }
@@ -369,21 +324,13 @@ public final class EnergyRuntimeParticipant implements MachineRuntimeParticipant
 
         Throwable failure = null;
 
-        for (EnergyPortId portId : this.portRules.portIds()) {
-            WorldPortPoint point = this.exposedPorts.get(portId);
-
-            try {
-                if (point != null) {
-                    changes.addCapabilityChange(point.worldPos());
-                    changes.addNeighborChange(point.worldPos());
-                }
-            } catch (RuntimeException | Error exception) {
-                failure = accumulateFailure(failure, exception);
-            }
+        try {
+            this.exposureTracker.close(changes);
+        } catch (RuntimeException | Error exception) {
+            failure = accumulateFailure(failure, exception);
         }
 
-        this.endpointBindings.clear();
-        this.exposedPorts = Map.of();
+        this.endpointRegistry.clear();
 
         try {
             this.synchronizeTransferPorts.run();
@@ -415,7 +362,7 @@ public final class EnergyRuntimeParticipant implements MachineRuntimeParticipant
      *
      * @return правила энергетических портов
      */
-    public @NonNull EnergyPortRules getPortRules() {
+    public @NonNull PortRules<EnergyPortId, EnergyPortMode> getPortRules() {
         return this.portRules;
     }
 
@@ -428,7 +375,7 @@ public final class EnergyRuntimeParticipant implements MachineRuntimeParticipant
      *
      * @return топология энергетических портов
      */
-    public @NonNull EnergyPortTopology getPortTopology() {
+    public @NonNull PortTopology<EnergyPortId> getPortTopology() {
         return this.portTopology;
     }
 
@@ -445,7 +392,7 @@ public final class EnergyRuntimeParticipant implements MachineRuntimeParticipant
      *
      * @return политика энергетических портов
      */
-    public @NonNull EnergyPortPolicy getPortPolicy() {
+    public @NonNull PortPolicy<EnergyPortId, EnergyPortMode> getPortPolicy() {
         return this.portPolicy;
     }
 
@@ -553,7 +500,7 @@ public final class EnergyRuntimeParticipant implements MachineRuntimeParticipant
 
         WorldPortPoint point = new WorldPortPoint(worldPos, side);
 
-        return this.getOrCreateEnergyEndpointHandler(portId, point);
+        return this.endpointRegistry.getOrCreate(portId, point);
     }
 
     /**
@@ -761,11 +708,11 @@ public final class EnergyRuntimeParticipant implements MachineRuntimeParticipant
             return;
         }
 
-        this.endpointBindings.remove(portId);
+        this.endpointRegistry.revoke(portId);
 
-        WorldPortPoint previousPoint = this.exposedPorts.get(portId);
-        Set<BlockPos> additionalPositions = previousPoint == null ? Collections.emptySet() : Set.of(
-            previousPoint.worldPos());
+        Set<BlockPos> additionalPositions = this.exposureTracker.getExposedPoint(portId)
+            .map(point -> Set.of(point.worldPos()))
+            .orElseGet(Collections::emptySet);
 
         this.synchronizeTransferPorts.run();
         this.synchronizeExposedEnergyPorts(additionalPositions);
@@ -855,8 +802,12 @@ public final class EnergyRuntimeParticipant implements MachineRuntimeParticipant
      * незавершённых энергетических транзакций.</p>
      *
      * @param input контекст восстановления состояния
-     * @throws NullPointerException если input равен null
+     * @throws NullPointerException  если input равен null
+     * @throws IllegalStateException если версия формата
+     *                               конфигурации портов
+     *                               не поддерживается
      * @see EnergyComponent#restoreStoredEnergy(long)
+     * @see PortConfigurationSerializer
      */
     public void load(@NonNull ValueInput input) {
         Objects.requireNonNull(input, "input cannot be null");
@@ -921,8 +872,8 @@ public final class EnergyRuntimeParticipant implements MachineRuntimeParticipant
             return false;
         }
 
-        Optional<EnergyPortPoint> point = this.portTopology.points().stream().filter(p -> p.portId()
-            .equals(portId)).findFirst();
+        Optional<PortPoint<EnergyPortId>> point =
+            this.portTopology.points().stream().filter(p -> p.portId().equals(portId)).findFirst();
 
         return point.filter(this.portPhysicallyAvailable).isPresent();
     }
@@ -950,65 +901,40 @@ public final class EnergyRuntimeParticipant implements MachineRuntimeParticipant
     }
 
     /**
-     * Проверяет актуальность ранее созданной физической
-     * привязки энергетического порта.
+     * Проверяет физическую действительность
+     * точки подключения энергетического порта.
      *
-     * <p>Привязка считается действительной при соблюдении
-     * всех следующих условий:</p>
+     * <p>Проверяет присутствие владельца,
+     * соответствие актуальной мировой точки
+     * и наличие физической точки подключения.</p>
      *
-     * <ul>
-     *     <li>серверная энергетическая подсистема готова
-     *     к внешнему взаимодействию;</li>
-     *     <li>привязка является текущим экземпляром,
-     *     зарегистрированным для логического порта;</li>
-     *     <li>владелец энергетической подсистемы
-     *     по-прежнему присутствует в игровом мире;</li>
-     *     <li>актуальная мировая точка подключения
-     *     совпадает с сохранённой точкой привязки;</li>
-     *     <li>физический endpoint присутствует
-     *     и соответствует требованиям владельца.</li>
-     * </ul>
+     * <p>Проверки runtime-допуска и идентичности
+     * зарегистрированной привязки выполняются
+     * реестром физических привязок.</p>
      *
      * <p>Не проверяет текущий режим порта, готовность
      * конструкции и доступность операций передачи.</p>
      *
-     * <p>Временно отключённый или недоступный порт
-     * может сохранять действительную физическую
-     * привязку. Допустимость конкретных операций
-     * определяется актуальной политикой порта.</p>
-     *
-     * <p>Проверка не изменяет состояние подсистемы,
-     * не создаёт новые привязки и не инициирует
-     * загрузку чанков.</p>
-     *
-     * @param binding проверяемая физическая привязка
-     * @return true, если привязка остаётся действительной
-     * @throws NullPointerException если binding равен null
+     * @param portId     идентификатор энергетического порта
+     * @param worldPoint проверяемая мировая точка
+     * @return true, если физическая точка действительна
+     * @see PortEndpointRegistry
      */
     private boolean isEnergyEndpointValid(
-        @NonNull EnergyEndpointBinding binding
+        @NonNull EnergyPortId portId,
+        @NonNull WorldPortPoint worldPoint
     )
     {
-        Objects.requireNonNull(binding, "binding cannot be null");
-
-        if (!isRuntimeReady()) {
-            return false;
-        }
-
-        if (this.endpointBindings.get(binding.portId) != binding) {
-            return false;
-        }
-
         if (!this.context.ownerPresent().getAsBoolean()) {
             return false;
         }
 
-        Optional<WorldPortPoint> point = this.resolvePort(binding.portId);
-        if (point.isEmpty() || !point.get().equals(binding.worldPoint)) {
+        Optional<WorldPortPoint> point = this.resolvePort(portId);
+        if (point.isEmpty() || !point.get().equals(worldPoint)) {
             return false;
         }
 
-        return this.endpointPresent.test(binding.portId, binding.worldPoint);
+        return this.endpointPresent.test(portId, worldPoint);
     }
 
     /**
@@ -1083,48 +1009,19 @@ public final class EnergyRuntimeParticipant implements MachineRuntimeParticipant
     }
 
     /**
-     * Возвращает существующий или создаёт новый физический
-     * обработчик указанной точки подключения.
+     * Возвращает логический обработчик
+     * указанного энергетического порта.
      *
-     * <p>При наличии текущей привязки с совпадающей
-     * мировой точкой возвращает существующий обработчик.</p>
-     *
-     * <p>В противном случае создаёт новую привязку
-     * на основании логического обработчика порта
-     * и регистрирует её как текущую.</p>
-     *
-     * <p>Замена записи окончательно отзывает предыдущую
-     * физическую привязку соответствующего порта.</p>
-     *
-     * <p>Не пересоздаёт логические обработчики
-     * и энергетическое хранилище.</p>
-     *
-     * <p>Предназначен для использования после проверки
-     * допустимости предоставления capability.</p>
-     *
-     * @param portId     логический идентификатор порта
-     * @param worldPoint мировая точка подключения
-     * @return физический энергетический обработчик
-     * @throws NullPointerException  если любой аргумент
-     *                               равен null
+     * @param portId идентификатор энергетического порта
+     * @return логический энергетический обработчик
      * @throws IllegalStateException если операции портов
      *                               не привязаны или
-     *                               логический обработчик
-     *                               отсутствует
+     *                               обработчик отсутствует
      */
-    private @NonNull EnergyEndpointHandler getOrCreateEnergyEndpointHandler(
-        @NonNull EnergyPortId portId,
-        @NonNull WorldPortPoint worldPoint
+    private @NonNull EnergyPortHandler getEnergyPortHandler(
+        @NonNull EnergyPortId portId
     )
     {
-        Objects.requireNonNull(portId, "portId cannot be null");
-        Objects.requireNonNull(worldPoint, "worldPoint cannot be null");
-
-        EnergyEndpointBinding binding = this.endpointBindings.get(portId);
-        if (binding != null && binding.worldPoint.equals(worldPoint)) {
-            return binding.handler;
-        }
-
         if (this.portHandlers == null) {
             throw new IllegalStateException("Energy port operations are not bound");
         }
@@ -1134,69 +1031,7 @@ public final class EnergyRuntimeParticipant implements MachineRuntimeParticipant
             throw new IllegalStateException("Energy port handler is missing for port: " + portId);
         }
 
-        EnergyEndpointBinding newBinding = new EnergyEndpointBinding(portId, worldPoint, handler);
-        this.endpointBindings.put(portId, newBinding);
-
-        return newBinding.handler;
-    }
-
-    /**
-     * Регистрирует изменения предоставляемых
-     * энергетических портов.
-     *
-     * <p>Сравнивает предыдущий и текущий снимки
-     * по логическим идентификаторам объявленных портов.</p>
-     *
-     * <p>Регистрирует инвалидацию capabilities
-     * и уведомление соседних блоков для предыдущих
-     * позиций исчезнувших портов, текущих позиций
-     * появившихся портов, а также предыдущих
-     * и текущих позиций перемещённых точек подключения.</p>
-     *
-     * <p>Изменением мировой точки считается изменение
-     * мировой позиции или внешней стороны порта.</p>
-     *
-     * <p>Обход выполняется в порядке объявления портов.
-     * Предыдущая позиция регистрируется раньше текущей.</p>
-     *
-     * <p>Не изменяет переданные снимки и не публикует
-     * накопленные ресурсные изменения самостоятельно.</p>
-     *
-     * @param previous предыдущий снимок портов
-     * @param current  текущий снимок портов
-     * @param changes  накопитель изменений
-     *                 ресурсной инфраструктуры
-     * @throws NullPointerException если хотя бы один
-     *                              аргумент равен null
-     */
-    private void collectEnergyPortChanges(
-        @NonNull Map<EnergyPortId, WorldPortPoint> previous,
-        @NonNull Map<EnergyPortId, WorldPortPoint> current,
-        @NonNull MachineResourceChanges changes
-    )
-    {
-        Objects.requireNonNull(previous, "previous cannot be null");
-        Objects.requireNonNull(current, "current cannot be null");
-        Objects.requireNonNull(changes, "changes cannot be null");
-
-        for (EnergyPortId portId : this.portRules.portIds()) {
-            WorldPortPoint previousPoint = previous.get(portId);
-            WorldPortPoint currentPoint = current.get(portId);
-
-            if (Objects.equals(previousPoint, currentPoint)) {
-                continue;
-            }
-
-            if (previousPoint != null) {
-                changes.addCapabilityChange(previousPoint.worldPos());
-                changes.addNeighborChange(previousPoint.worldPos());
-            }
-
-            if (currentPoint != null) {
-                changes.addCapabilityChange(currentPoint.worldPos());
-                changes.addNeighborChange(currentPoint.worldPos());
-            }
-        }
+        return handler;
     }
 
     /**
@@ -1240,10 +1075,8 @@ public final class EnergyRuntimeParticipant implements MachineRuntimeParticipant
 
         this.synchronizeExposedEnergyPorts(Collections.emptySet(), changes);
 
-        WorldPortPoint currentPoint = this.exposedPorts.get(portId);
-        if (currentPoint != null) {
-            changes.addNeighborChange(currentPoint.worldPos());
-        }
+        this.exposureTracker.getExposedPoint(portId).ifPresent(point -> changes.addNeighborChange(
+            point.worldPos()));
 
         if (!changes.isEmpty()) {
             this.context.resourceChangesPublisher().accept(changes);
@@ -1267,38 +1100,6 @@ public final class EnergyRuntimeParticipant implements MachineRuntimeParticipant
     private void handleEnergyChanged() {
         this.context.markDirty().run();
         this.onEnergyChanged.run();
-    }
-
-    /**
-     * Отзывает физические привязки энергетических портов,
-     * мировые точки подключения которых изменились.
-     *
-     * <p>Повторно разрешает каждый связанный логический
-     * порт в актуальную мировую точку подключения.</p>
-     *
-     * <p>Удаляет привязку, если мировая точка отсутствует
-     * или отличается от сохранённой по позиции
-     * либо внешней стороне.</p>
-     *
-     * <p>Сохраняет привязки неизменившихся точек
-     * независимо от текущего режима и доступности порта.</p>
-     *
-     * <p>Отозванные привязки не восстанавливают
-     * действительность при последующем возвращении
-     * порта в прежнюю мировую точку.</p>
-     *
-     * <p>Не создаёт новые привязки и самостоятельно
-     * не инвалидирует capabilities.</p>
-     */
-    private void revokeMovedEnergyEndpointBindings() {
-        this.endpointBindings.entrySet().removeIf(entry -> {
-            EnergyPortId portId = entry.getKey();
-            EnergyEndpointBinding binding = entry.getValue();
-
-            Optional<WorldPortPoint> currentPoint = this.resolvePort(portId);
-
-            return currentPoint.filter(binding.worldPoint::equals).isEmpty();
-        });
     }
 
     /**
@@ -1348,10 +1149,7 @@ public final class EnergyRuntimeParticipant implements MachineRuntimeParticipant
         }
 
         Map<EnergyPortId, WorldPortPoint> current = this.collectExposedEnergyPorts();
-        this.collectEnergyPortChanges(this.exposedPorts, current, changes);
-        additionalCapabilityPositions.forEach(changes::addCapabilityChange);
-
-        this.exposedPorts = current;
+        this.exposureTracker.synchronize(current, additionalCapabilityPositions, changes);
     }
 
     /**
@@ -1404,236 +1202,52 @@ public final class EnergyRuntimeParticipant implements MachineRuntimeParticipant
      * Сохраняет текущие режимы настраиваемых
      * энергетических портов механизма.
      *
-     * <p>Для механизмов с фиксированными
-     * режимами портов завершает выполнение
-     * без создания секции сохранённых
-     * настроек.</p>
+     * <p>Для механизмов с фиксированными режимами
+     * портов не создаёт секцию сохранённых настроек.</p>
      *
-     * <p>Для изменяемой конфигурации создаёт
-     * дочернюю секцию {@code energy_ports},
-     * содержащую текущие сохранённые
-     * режимы энергетических портов.</p>
-     *
-     * <p>Ключом каждой записи является
-     * строковое значение стабильного
-     * идентификатора порта, а значением —
-     * строковое имя текущего режима.</p>
-     *
-     * <p>Сохраняются именно настройки портов,
-     * независимо от их физической доступности
-     * и готовности серверной подсистемы.</p>
-     *
-     * <p>Не сохраняет логические обработчики,
-     * физические привязки, мировые точки
-     * подключения и временное состояние
-     * энергетической подсистемы.</p>
-     *
-     * <p>Не изменяет текущую конфигурацию
-     * энергетических портов.</p>
+     * <p>Делегирует сохранение версионированной
+     * конфигурации общему сериализатору.</p>
      *
      * @param output контекст сохранения
      *               энергетического состояния механизма
+     * @see PortConfigurationSerializer
      */
     private void saveEnergyPorts(@NonNull ValueOutput output) {
         if (this.portConfiguration == null) {
             return;
         }
 
-        ValueOutput portsOutput = output.child(ENERGY_PORTS_KEY);
-
-        Map<EnergyPortId, EnergyPortMode> currentModes = this.portConfiguration.snapshot();
-        for (Map.Entry<EnergyPortId, EnergyPortMode> entry : currentModes.entrySet()) {
-            portsOutput.putString(entry.getKey().value(), entry.getValue().name());
-        }
+        PortConfigurationSerializer.save(output, ENERGY_PORTS_KEY, this.portConfiguration);
     }
 
     /**
      * Восстанавливает сохранённые режимы
      * настраиваемых энергетических портов.
      *
-     * <p>Для механизмов с фиксированными
-     * режимами портов завершает выполнение
-     * без чтения сохранённых настроек.</p>
+     * <p>Для механизмов с фиксированными режимами
+     * портов игнорирует сохранённые настройки.</p>
      *
-     * <p>Восстановление начинается с независимой
-     * копии режимов по умолчанию, определённых
-     * конфигурацией механизма.</p>
-     *
-     * <p>Затем выполняется чтение секции
-     * {@code energy_ports} и проверка
-     * сохранённых значений.</p>
-     *
-     * <h4>Правила восстановления</h4>
-     *
-     * <ul>
-     *     <li>при отсутствии секции используются
-     *     режимы по умолчанию;</li>
-     *
-     *     <li>при отсутствии записи конкретного
-     *     порта используется его режим
-     *     по умолчанию;</li>
-     *
-     *     <li>при некорректном типе секции
-     *     для всех известных настраиваемых
-     *     портов выбирается режим
-     *     {@link EnergyPortMode#DISABLED};</li>
-     *
-     *     <li>при некорректном типе значения
-     *     конкретного порта для него выбирается
-     *     режим {@link EnergyPortMode#DISABLED};</li>
-     *
-     *     <li>при неизвестном строковом имени
-     *     режима для соответствующего порта
-     *     выбирается режим
-     *     {@link EnergyPortMode#DISABLED};</li>
-     *
-     *     <li>если сохранённый режим существует,
-     *     но запрещён политикой конкретного
-     *     порта, для него выбирается
-     *     режим {@link EnergyPortMode#DISABLED};</li>
-     *
-     *     <li>записи неизвестных энергетических
-     *     портов игнорируются.</li>
-     * </ul>
-     *
-     * <p>Строковые имена режимов интерпретируются
-     * в соответствии с точными именами
-     * значений {@link EnergyPortMode},
-     * без преобразования регистра
-     * и удаления пробельных символов.</p>
-     *
-     * <p>После обработки сохранённых данных
-     * восстановленные режимы передаются
-     * изменяемой конфигурации и проходят
-     * окончательную проверку политикой портов.</p>
-     *
-     * <p>Восстановление выполняется без вызова
-     * обычного обработчика изменения конфигурации,
-     * пометки блок-сущности как изменённой,
-     * синхронизации энергетической подсистемы
-     * и инвалидации capabilities.</p>
-     *
-     * <p>Повторное восстановление при отсутствии
-     * сохранённых настроек возвращает
-     * настраиваемые порты к режимам
-     * по умолчанию, а не сохраняет ранее
-     * установленные значения.</p>
+     * <p>Делегирует тихое восстановление
+     * конфигурации общему сериализатору.</p>
      *
      * @param input контекст восстановления
      *              энергетического состояния механизма
+     * @throws IllegalStateException если версия
+     *                               формата не поддерживается
+     * @see PortConfigurationSerializer
      */
     private void loadEnergyPorts(@NonNull ValueInput input) {
         if (this.portConfiguration == null) {
             return;
         }
 
-        Map<EnergyPortId, EnergyPortMode> restoredModes =
-            new HashMap<>(this.portRules.defaultModes());
-
-        Optional<Tag> sectionOptional = input.read(ENERGY_PORTS_KEY, ExtraCodecs.NBT);
-        if (sectionOptional.isPresent()) {
-            if (!(sectionOptional.get() instanceof CompoundTag compoundTag)) {
-                restoredModes.replaceAll((portId, mode) -> EnergyPortMode.DISABLED);
-            } else {
-                for (Map.Entry<EnergyPortId, EnergyPortMode> entry : restoredModes.entrySet()) {
-                    EnergyPortId portId = entry.getKey();
-                    Tag modeTag = compoundTag.get(portId.value());
-
-                    if (modeTag == null) {
-                        continue;
-                    }
-
-                    if (modeTag instanceof StringTag(String value)) {
-                        EnergyPortMode mode;
-
-                        try {
-                            mode = EnergyPortMode.valueOf(value);
-                        } catch (IllegalArgumentException e) {
-                            mode = EnergyPortMode.DISABLED;
-                        }
-
-                        if (!this.portPolicy.canChangeMode(portId, mode)) {
-                            mode = EnergyPortMode.DISABLED;
-                        }
-
-                        entry.setValue(mode);
-                    } else {
-                        entry.setValue(EnergyPortMode.DISABLED);
-                    }
-                }
-            }
-        }
-
-        this.portConfiguration.restoreModes(restoredModes, this.portPolicy);
-    }
-
-    /**
-     * Проверяет соответствие логических идентификаторов
-     * энергетических портов в правилах и топологии.
-     *
-     * <p>Множества идентификаторов должны полностью
-     * совпадать независимо от порядка их объявления.</p>
-     *
-     * @param portRules    правила энергетических портов
-     * @param portTopology топология энергетических портов
-     * @throws NullPointerException     если любой аргумент
-     *                                  равен null
-     * @throws IllegalArgumentException если множества
-     *                                  идентификаторов
-     *                                  не совпадают
-     */
-    private static void validatePortIds(
-        @NonNull EnergyPortRules portRules,
-        @NonNull EnergyPortTopology portTopology
-    )
-    {
-        Objects.requireNonNull(portRules, "portRules cannot be null");
-        Objects.requireNonNull(portTopology, "portTopology cannot be null");
-
-        Set<EnergyPortId> rulesPortIds = new HashSet<>(portRules.portIds());
-        Set<EnergyPortId> topologyPortIds = new HashSet<>(portTopology.portIds());
-
-        if (!rulesPortIds.equals(topologyPortIds)) {
-            throw new IllegalArgumentException(
-                "Energy port rules and topology must contain the same port IDs");
-        }
-    }
-
-    /**
-     * Проверяет допустимые режимы энергетических портов
-     * при сборке энергетического участника.
-     *
-     * <p>Каждый порт изменяемой конфигурации должен
-     * поддерживать режим {@link EnergyPortMode#DISABLED},
-     * используемый для отключения порта и безопасного
-     * восстановления повреждённых сохранённых настроек.</p>
-     *
-     * <p>Для фиксированной конфигурации дополнительная
-     * проверка допустимых режимов не выполняется.</p>
-     *
-     * @param portRules правила энергетических портов
-     * @throws IllegalArgumentException если изменяемый
-     *                                  порт не поддерживает
-     *                                  режим DISABLED
-     */
-    private static void validateAllowedPortModes(
-        @NonNull EnergyPortRules portRules
-    )
-    {
-        if (portRules.configurationType() == EnergyPortRules.ConfigurationType.FIXED) {
-            return;
-        }
-
-        for (Map.Entry<EnergyPortId, Set<EnergyPortMode>> entry : portRules.allowedModes()
-            .entrySet()) {
-            EnergyPortId portId = entry.getKey();
-            Set<EnergyPortMode> modes = entry.getValue();
-
-            if (!modes.contains(EnergyPortMode.DISABLED)) {
-                throw new IllegalArgumentException(
-                    "Configurable energy port must allow DISABLED mode: " + portId.value());
-            }
-        }
+        PortConfigurationSerializer.load(
+            input,
+            ENERGY_PORTS_KEY,
+            this.portRules,
+            this.portConfiguration,
+            this.portPolicy
+        );
     }
 
     /**

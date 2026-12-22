@@ -1,6 +1,7 @@
 package ru.greatdragonx.astralspace.common.fluid.port;
 
 import org.junit.jupiter.api.Test;
+import ru.greatdragonx.astralspace.common.machine.port.PortRule;
 
 import java.util.EnumSet;
 import java.util.HashSet;
@@ -13,7 +14,7 @@ class FluidPortRuleTest {
 
     @Test
     void shouldCreateRuleWithMultipleAllowedModes() {
-        FluidPortRule rule = new FluidPortRule(
+        PortRule<FluidPortId, FluidPortMode> rule = new PortRule<>(
             PORT,
             FluidPortMode.OUTPUT,
             Set.of(FluidPortMode.OUTPUT, FluidPortMode.DISABLED)
@@ -31,7 +32,7 @@ class FluidPortRuleTest {
 
     @Test
     void shouldAcceptSingleAllowedMode() {
-        FluidPortRule rule = new FluidPortRule(
+        PortRule<FluidPortId, FluidPortMode> rule = new PortRule<>(
             PORT,
             FluidPortMode.OUTPUT,
             Set.of(FluidPortMode.OUTPUT)
@@ -44,7 +45,7 @@ class FluidPortRuleTest {
     @Test
     void shouldAcceptEveryModeAsDefaultMode() {
         for (FluidPortMode mode : FluidPortMode.values()) {
-            FluidPortRule rule = new FluidPortRule(PORT, mode, Set.of(mode));
+            PortRule<FluidPortId, FluidPortMode> rule = new PortRule<>(PORT, mode, Set.of(mode));
 
             assertEquals(mode, rule.defaultMode());
             assertTrue(rule.allowsMode(mode));
@@ -53,7 +54,7 @@ class FluidPortRuleTest {
 
     @Test
     void shouldAcceptAllFluidPortModes() {
-        FluidPortRule rule = new FluidPortRule(
+        PortRule<FluidPortId, FluidPortMode> rule = new PortRule<>(
             PORT,
             FluidPortMode.INPUT,
             Set.of(
@@ -77,7 +78,7 @@ class FluidPortRuleTest {
     void shouldRejectNullPortId() {
         assertThrows(
             NullPointerException.class,
-            () -> new FluidPortRule(null, FluidPortMode.OUTPUT, Set.of(FluidPortMode.OUTPUT))
+            () -> new PortRule<FluidPortId, FluidPortMode>(null, FluidPortMode.OUTPUT, Set.of(FluidPortMode.OUTPUT))
         );
     }
 
@@ -85,7 +86,7 @@ class FluidPortRuleTest {
     void shouldRejectNullDefaultMode() {
         assertThrows(
             NullPointerException.class,
-            () -> new FluidPortRule(PORT, null, Set.of(FluidPortMode.OUTPUT))
+            () -> new PortRule<>(PORT, null, Set.of(FluidPortMode.OUTPUT))
         );
     }
 
@@ -93,7 +94,7 @@ class FluidPortRuleTest {
     void shouldRejectNullAllowedModes() {
         assertThrows(
             NullPointerException.class,
-            () -> new FluidPortRule(PORT, FluidPortMode.OUTPUT, null)
+            () -> new PortRule<>(PORT, FluidPortMode.OUTPUT, null)
         );
     }
 
@@ -105,7 +106,7 @@ class FluidPortRuleTest {
 
         assertThrows(
             NullPointerException.class,
-            () -> new FluidPortRule(PORT, FluidPortMode.OUTPUT, modes)
+            () -> new PortRule<>(PORT, FluidPortMode.OUTPUT, modes)
         );
     }
 
@@ -113,7 +114,7 @@ class FluidPortRuleTest {
     void shouldRejectEmptyAllowedModes() {
         assertThrows(
             IllegalArgumentException.class,
-            () -> new FluidPortRule(PORT, FluidPortMode.OUTPUT, Set.of())
+            () -> new PortRule<>(PORT, FluidPortMode.OUTPUT, Set.of())
         );
     }
 
@@ -121,7 +122,7 @@ class FluidPortRuleTest {
     void shouldRejectDefaultModeOutsideAllowedModes() {
         assertThrows(
             IllegalArgumentException.class,
-            () -> new FluidPortRule(
+            () -> new PortRule<>(
                 PORT,
                 FluidPortMode.SERVICE,
                 Set.of(FluidPortMode.OUTPUT, FluidPortMode.DISABLED)
@@ -132,7 +133,7 @@ class FluidPortRuleTest {
     @Test
     void shouldDefensivelyCopyAllowedModes() {
         Set<FluidPortMode> modes = EnumSet.of(FluidPortMode.OUTPUT, FluidPortMode.DISABLED);
-        FluidPortRule rule = new FluidPortRule(PORT, FluidPortMode.OUTPUT, modes);
+        PortRule<FluidPortId, FluidPortMode> rule = new PortRule<>(PORT, FluidPortMode.OUTPUT, modes);
 
         modes.remove(FluidPortMode.OUTPUT);
         modes.add(FluidPortMode.SERVICE);
@@ -149,7 +150,7 @@ class FluidPortRuleTest {
 
     @Test
     void shouldExposeUnmodifiableAllowedModes() {
-        FluidPortRule rule = new FluidPortRule(
+        PortRule<FluidPortId, FluidPortMode> rule = new PortRule<>(
             PORT,
             FluidPortMode.OUTPUT,
             Set.of(FluidPortMode.OUTPUT, FluidPortMode.DISABLED)
@@ -174,7 +175,7 @@ class FluidPortRuleTest {
 
     @Test
     void shouldAllowOnlyModesPresentInAllowedModes() {
-        FluidPortRule rule = new FluidPortRule(
+        PortRule<FluidPortId, FluidPortMode> rule = new PortRule<>(
             PORT,
             FluidPortMode.OUTPUT,
             Set.of(FluidPortMode.OUTPUT, FluidPortMode.DISABLED)
@@ -190,7 +191,7 @@ class FluidPortRuleTest {
 
     @Test
     void shouldRejectNullModeInAllowsMode() {
-        FluidPortRule rule = new FluidPortRule(
+        PortRule<FluidPortId, FluidPortMode> rule = new PortRule<>(
             PORT,
             FluidPortMode.OUTPUT,
             Set.of(FluidPortMode.OUTPUT)
@@ -201,27 +202,27 @@ class FluidPortRuleTest {
 
     @Test
     void shouldCompareRulesByValue() {
-        FluidPortRule first = new FluidPortRule(
+        PortRule<FluidPortId, FluidPortMode> first = new PortRule<>(
             PORT,
             FluidPortMode.OUTPUT,
             Set.of(FluidPortMode.OUTPUT, FluidPortMode.SERVICE)
         );
-        FluidPortRule equivalent = new FluidPortRule(
+        PortRule<FluidPortId, FluidPortMode> equivalent = new PortRule<>(
             new FluidPortId("test.port"),
             FluidPortMode.OUTPUT,
             EnumSet.of(FluidPortMode.SERVICE, FluidPortMode.OUTPUT)
         );
-        FluidPortRule differentPort = new FluidPortRule(
+        PortRule<FluidPortId, FluidPortMode> differentPort = new PortRule<>(
             new FluidPortId("test.other"),
             FluidPortMode.OUTPUT,
             first.allowedModes()
         );
-        FluidPortRule differentDefault = new FluidPortRule(
+        PortRule<FluidPortId, FluidPortMode> differentDefault = new PortRule<>(
             PORT,
             FluidPortMode.SERVICE,
             first.allowedModes()
         );
-        FluidPortRule differentModes = new FluidPortRule(
+        PortRule<FluidPortId, FluidPortMode> differentModes = new PortRule<>(
             PORT,
             FluidPortMode.OUTPUT,
             Set.of(FluidPortMode.OUTPUT)
@@ -238,7 +239,7 @@ class FluidPortRuleTest {
 
     @Test
     void shouldAcceptAllowedModesWithoutDisabled() {
-        FluidPortRule rule = new FluidPortRule(
+        PortRule<FluidPortId, FluidPortMode> rule = new PortRule<>(
             PORT,
             FluidPortMode.INPUT,
             Set.of(FluidPortMode.INPUT, FluidPortMode.SERVICE)

@@ -7,7 +7,8 @@ import net.neoforged.neoforge.transfer.transaction.TransactionContext;
 import org.jspecify.annotations.NonNull;
 import ru.greatdragonx.astralspace.common.energy.component.EnergyComponent;
 import ru.greatdragonx.astralspace.common.energy.port.EnergyPortId;
-import ru.greatdragonx.astralspace.common.energy.port.EnergyPortPolicy;
+import ru.greatdragonx.astralspace.common.energy.port.EnergyPortMode;
+import ru.greatdragonx.astralspace.common.machine.port.PortPolicy;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -63,13 +64,13 @@ import java.util.Objects;
  *
  * @see EnergyOutputController
  * @see EnergyComponent
- * @see EnergyPortPolicy
+ * @see PortPolicy
  * @see EnergyHandlerUtil
  */
 public final class EnergyPushTransfer {
     private final EnergyComponent energy;
     private final EnergyOutputController outputController;
-    private final EnergyPortPolicy policy;
+    private final PortPolicy<EnergyPortId, EnergyPortMode> policy;
     private final Map<EnergyPortId, EnergyHandler> sourceHandlers = new HashMap<>();
 
     /**
@@ -115,7 +116,7 @@ public final class EnergyPushTransfer {
     public EnergyPushTransfer(
         @NonNull EnergyComponent energy,
         @NonNull EnergyOutputController outputController,
-        @NonNull EnergyPortPolicy policy
+        @NonNull PortPolicy<EnergyPortId, EnergyPortMode> policy
     )
     {
         this.energy = Objects.requireNonNull(energy, "energy cannot be null");

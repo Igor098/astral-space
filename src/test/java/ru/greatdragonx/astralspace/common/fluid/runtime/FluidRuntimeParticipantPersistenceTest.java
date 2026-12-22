@@ -23,14 +23,19 @@ import ru.greatdragonx.astralspace.common.fluid.storage.FluidTankRole;
 import ru.greatdragonx.astralspace.common.fluid.storage.MachineFluidStorage;
 import ru.greatdragonx.astralspace.common.machine.lifecycle.MachineResourceChanges;
 import ru.greatdragonx.astralspace.common.machine.lifecycle.MachineRuntimeContext;
+import ru.greatdragonx.astralspace.common.machine.port.PortPoint;
+import ru.greatdragonx.astralspace.common.machine.port.PortRule;
+import ru.greatdragonx.astralspace.common.machine.port.PortRules;
+import ru.greatdragonx.astralspace.common.machine.port.PortTopology;
 
 import java.util.*;
 
 import static net.minecraft.core.Direction.*;
 import static org.junit.jupiter.api.Assertions.*;
 import static ru.greatdragonx.astralspace.common.fluid.port.FluidPortMode.*;
-import static ru.greatdragonx.astralspace.common.fluid.port.FluidPortRules.ConfigurationType.CONFIGURABLE;
-import static ru.greatdragonx.astralspace.common.fluid.port.FluidPortRules.ConfigurationType.FIXED;
+import static ru.greatdragonx.astralspace.common.machine.port.PortRules.ConfigurationType.CONFIGURABLE;
+import static ru.greatdragonx.astralspace.common.machine.port.PortRules.ConfigurationType.FIXED;
+import static ru.greatdragonx.astralspace.common.machine.port.serialization.PortConfigurationNbtTestSupport.*;
 
 class FluidRuntimeParticipantPersistenceTest {
     private static final String STORAGE_KEY = "fluid_storage";
@@ -45,17 +50,17 @@ class FluidRuntimeParticipantPersistenceTest {
     private static final FluidTankId RESULT = new FluidTankId("result");
     private static final BlockPos ORIGIN = new BlockPos(100, 64, 200);
     private static final BlockPos BACK_POS = new BlockPos(100, 64, 201);
-    private static final FluidPortRules RULES = new FluidPortRules(
+    private static final PortRules<FluidPortId, FluidPortMode> RULES = new PortRules<>(
         CONFIGURABLE, List.of(
-        new FluidPortRule(BACK, INPUT, Set.of(INPUT, SERVICE, DISABLED)),
-        new FluidPortRule(TOP, INPUT, Set.of(INPUT, DISABLED)),
-        new FluidPortRule(BOTTOM, OUTPUT, Set.of(OUTPUT, DISABLED))
+        new PortRule<>(BACK, INPUT, Set.of(INPUT, SERVICE, DISABLED)),
+        new PortRule<>(TOP, INPUT, Set.of(INPUT, DISABLED)),
+        new PortRule<>(BOTTOM, OUTPUT, Set.of(OUTPUT, DISABLED))
     )
     );
-    private static final FluidPortTopology TOPOLOGY = new FluidPortTopology(List.of(
-        new FluidPortPoint(BACK, new BlockPos(0, 0, 1), SOUTH),
-        new FluidPortPoint(TOP, BlockPos.ZERO, UP),
-        new FluidPortPoint(BOTTOM, BlockPos.ZERO, DOWN)
+    private static final PortTopology<FluidPortId> TOPOLOGY = new PortTopology<>(List.of(
+        new PortPoint<>(BACK, new BlockPos(0, 0, 1), SOUTH),
+        new PortPoint<>(TOP, BlockPos.ZERO, UP),
+        new PortPoint<>(BOTTOM, BlockPos.ZERO, DOWN)
     ));
     private static final Map<FluidPortId, FluidPortRoute> ROUTES = Map.of(
         BACK,
@@ -86,7 +91,7 @@ class FluidRuntimeParticipantPersistenceTest {
         CompoundTag storage = section(root, STORAGE_KEY);
         assertEquals(1, storage.size());
         assertEquals(3, assertInstanceOf(ListTag.class, storage.get(STACKS_KEY)).size());
-        CompoundTag modes = section(root, PORTS_KEY);
+        CompoundTag modes = assertVersionedModes(root, PORTS_KEY);
         assertEquals(3, modes.size());
         assertEquals(StringTag.valueOf("SERVICE"), modes.get(BACK.value()));
         assertEquals(StringTag.valueOf("DISABLED"), modes.get(TOP.value()));
@@ -243,11 +248,11 @@ class FluidRuntimeParticipantPersistenceTest {
 
     @Test
     void shouldSaveFixedStorageAndIgnoreStoredPortModes() {
-        FluidPortRules fixed = new FluidPortRules(
+        PortRules<FluidPortId, FluidPortMode> fixed = new PortRules<>(
             FIXED,
-            List.of(new FluidPortRule(BACK, INPUT, Set.of(INPUT)))
+            List.of(new PortRule<>(BACK, INPUT, Set.of(INPUT)))
         );
-        FluidPortTopology topology = new FluidPortTopology(List.of(new FluidPortPoint(
+        PortTopology<FluidPortId> topology = new PortTopology<>(List.of(new PortPoint<>(
             BACK,
             new BlockPos(0, 0, 1),
             SOUTH
@@ -269,6 +274,10 @@ class FluidRuntimeParticipantPersistenceTest {
         assertEquals(INPUT, target.participant.getPortMode(BACK));
         assertContents(target, 0, namedLava(), 700);
         assertNull(target.save().get(PORTS_KEY));
+        root.put(PORTS_KEY, versionedModes(2, new CompoundTag()));
+        target.load(root);
+        assertEquals(INPUT, target.participant.getPortMode(BACK));
+        assertNull(target.save().get(PORTS_KEY));
         target.load(withInvalidPortsSection());
         assertEquals(INPUT, target.participant.getPortMode(BACK));
         assertContents(target, 0, namedLava(), 700);
@@ -277,18 +286,18 @@ class FluidRuntimeParticipantPersistenceTest {
 
     @Test
     void shouldPersistStorageWithoutAnyDeclaredPorts() {
-        for (var type : FluidPortRules.ConfigurationType.values()) {
-            FluidPortRules rules = new FluidPortRules(type, List.of());
-            FluidPortTopology topology = new FluidPortTopology(List.of());
+        for (var type : PortRules.ConfigurationType.values()) {
+            PortRules<FluidPortId, FluidPortMode> rules = new PortRules<FluidPortId, FluidPortMode>(type, List.of());
+            PortTopology<FluidPortId> topology = new PortTopology<>(List.of());
             Fixture f = new Fixture(rules, topology, Map.of());
             f.storage().set(0, namedLava(), 700);
             f.clearObservations();
             CompoundTag root = f.save();
-            Tag modes = root.get(PORTS_KEY);
+            Tag portSection = root.get(PORTS_KEY);
             if (type == FIXED) {
-                assertNull(modes);
-            } else if (modes != null) {
-                assertEquals(0, assertInstanceOf(CompoundTag.class, modes).size());
+                assertNull(portSection);
+            } else {
+                assertEquals(0, assertVersionedModes(root, PORTS_KEY).size());
             }
             Fixture restored = new Fixture(rules, topology, Map.of());
             restored.load(root);
@@ -307,14 +316,28 @@ class FluidRuntimeParticipantPersistenceTest {
         CompoundTag root = new CompoundTag();
         CompoundTag modes = new CompoundTag();
         modes.putString(TOP.value(), "DISABLED");
-        root.put(PORTS_KEY, modes);
+        root.put(PORTS_KEY, versionedModes(modes));
         f.load(root);
         assertEquals(INPUT, f.participant.getPortMode(BACK));
         assertEquals(DISABLED, f.participant.getPortMode(TOP));
         assertEquals(OUTPUT, f.participant.getPortMode(BOTTOM));
-        root.put(PORTS_KEY, new CompoundTag());
+        root.put(PORTS_KEY, versionedModes(new CompoundTag()));
         f.load(root);
         assertDefaults(f);
+        f.assertQuiet();
+    }
+
+    @Test
+    void shouldRejectUnsupportedPortVersionWithoutRestoringModes() {
+        Fixture f = new Fixture();
+        f.load(withModes(SERVICE, DISABLED, DISABLED));
+        CompoundTag root = new CompoundTag();
+        root.put(PORTS_KEY, versionedModes(2, new CompoundTag()));
+
+        assertThrows(IllegalStateException.class, () -> f.load(root));
+        assertEquals(SERVICE, f.participant.getPortMode(BACK));
+        assertEquals(DISABLED, f.participant.getPortMode(TOP));
+        assertEquals(DISABLED, f.participant.getPortMode(BOTTOM));
         f.assertQuiet();
     }
 
@@ -349,7 +372,7 @@ class FluidRuntimeParticipantPersistenceTest {
         )) {
             Fixture f = new Fixture();
             CompoundTag root = withModes(SERVICE, INPUT, OUTPUT);
-            section(root, PORTS_KEY).put(BACK.value(), invalid);
+            assertVersionedModes(root, PORTS_KEY).put(BACK.value(), invalid);
             f.load(root);
             assertEquals(DISABLED, f.participant.getPortMode(BACK));
             assertEquals(INPUT, f.participant.getPortMode(TOP));
@@ -377,35 +400,39 @@ class FluidRuntimeParticipantPersistenceTest {
     void shouldIgnoreUnknownPortIdsAndLeaveUnrelatedResourceSectionsUntouched() {
         Fixture f = new Fixture();
         CompoundTag root = withModes(SERVICE, DISABLED, OUTPUT);
-        section(root, PORTS_KEY).putString(UNKNOWN.value(), "INPUT");
+        assertVersionedModes(root, PORTS_KEY).putString(UNKNOWN.value(), "INPUT");
         CompoundTag energy = new CompoundTag();
         energy.putLong("stored_energy", 123L);
         CompoundTag energyPorts = new CompoundTag();
         energyPorts.putString(BACK.value(), "OUTPUT");
         root.put("energy", energy);
-        root.put("energy_ports", energyPorts);
+        root.put("energy_ports", versionedModes(energyPorts));
         CompoundTag itemStorage = new CompoundTag();
         itemStorage.putString("sentinel", "unchanged");
         CompoundTag itemPorts = new CompoundTag();
         itemPorts.putString(BACK.value(), "OUTPUT");
         root.put("item_storage", itemStorage);
-        root.put("item_ports", itemPorts);
+        root.put("item_ports", versionedModes(itemPorts));
         f.load(root);
         assertEquals(SERVICE, f.participant.getPortMode(BACK));
         assertEquals(DISABLED, f.participant.getPortMode(UNKNOWN));
         TagValueOutput output = newOutput();
         output.child("energy").putLong("stored_energy", 123L);
-        output.child("energy_ports").putString(BACK.value(), "OUTPUT");
+        var energyPortOutput = output.child("energy_ports");
+        energyPortOutput.putInt("version", 1);
+        energyPortOutput.child("modes").putString(BACK.value(), "OUTPUT");
         output.child("item_storage").putString("sentinel", "unchanged");
-        output.child("item_ports").putString(BACK.value(), "OUTPUT");
+        var itemPortOutput = output.child("item_ports");
+        itemPortOutput.putInt("version", 1);
+        itemPortOutput.child("modes").putString(BACK.value(), "OUTPUT");
         f.participant.save(output);
         CompoundTag saved = output.buildResult();
         assertEquals(6, saved.size());
         assertEquals(energy, saved.get("energy"));
-        assertEquals(energyPorts, saved.get("energy_ports"));
+        assertEquals(versionedModes(energyPorts), saved.get("energy_ports"));
         assertEquals(itemStorage, saved.get("item_storage"));
-        assertEquals(itemPorts, saved.get("item_ports"));
-        assertNull(section(saved, PORTS_KEY).get(UNKNOWN.value()));
+        assertEquals(versionedModes(itemPorts), saved.get("item_ports"));
+        assertNull(assertVersionedModes(saved, PORTS_KEY).get(UNKNOWN.value()));
         f.assertQuiet();
     }
 
@@ -485,7 +512,7 @@ class FluidRuntimeParticipantPersistenceTest {
         modes.putString(BACK.value(), back.name());
         modes.putString(TOP.value(), top.name());
         modes.putString(BOTTOM.value(), bottom.name());
-        root.put(PORTS_KEY, modes);
+        root.put(PORTS_KEY, versionedModes(modes));
         return root;
     }
 
@@ -540,8 +567,8 @@ class FluidRuntimeParticipantPersistenceTest {
         }
 
         Fixture(
-            FluidPortRules rules,
-            FluidPortTopology topology,
+            PortRules<FluidPortId, FluidPortMode> rules,
+            PortTopology<FluidPortId> topology,
             Map<FluidPortId, FluidPortRoute> routes
         )
         {

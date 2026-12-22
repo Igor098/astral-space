@@ -1,6 +1,7 @@
 package ru.greatdragonx.astralspace.common.fluid.port;
 
-import java.util.Objects;
+import ru.greatdragonx.astralspace.common.machine.port.PortId;
+import ru.greatdragonx.astralspace.common.machine.port.PortIdValidator;
 
 /**
  * Уникальный идентификатор жидкостного порта
@@ -18,7 +19,7 @@ import java.util.Objects;
  * @param value стабильное непустое строковое
  *              обозначение жидкостного порта
  */
-public record FluidPortId(String value) {
+public record FluidPortId(String value) implements PortId<FluidPortMode> {
     /**
      * Создаёт идентификатор логического
      * жидкостного порта.
@@ -47,13 +48,6 @@ public record FluidPortId(String value) {
      *                                  в начале или конце
      */
     public FluidPortId {
-        Objects.requireNonNull(value, "Fluid port value cannot be null");
-        if (value.isBlank()) {
-            throw new IllegalArgumentException("Fluid port value cannot be blank");
-        }
-        if (!value.equals(value.strip())) {
-            throw new IllegalArgumentException(
-                "Fluid port value must not have leading or trailing whitespace");
-        }
+        PortIdValidator.validate(value);
     }
 }

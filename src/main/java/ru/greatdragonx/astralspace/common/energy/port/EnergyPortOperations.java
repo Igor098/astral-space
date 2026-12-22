@@ -2,6 +2,7 @@ package ru.greatdragonx.astralspace.common.energy.port;
 
 import net.neoforged.neoforge.transfer.transaction.TransactionContext;
 import org.jspecify.annotations.NonNull;
+import ru.greatdragonx.astralspace.common.machine.port.PortPolicy;
 
 /**
  * Контракт энергетических операций механизма,
@@ -32,7 +33,7 @@ import org.jspecify.annotations.NonNull;
  *
  * @see EnergyPortId
  * @see EnergyPortHandler
- * @see EnergyPortPolicy
+ * @see PortPolicy
  */
 public interface EnergyPortOperations {
     /**

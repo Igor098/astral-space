@@ -3,7 +3,8 @@ package ru.greatdragonx.astralspace.common.energy;
 import org.jspecify.annotations.NonNull;
 import ru.greatdragonx.astralspace.common.energy.component.EnergyComponent;
 import ru.greatdragonx.astralspace.common.energy.port.EnergyPortId;
-import ru.greatdragonx.astralspace.common.energy.port.EnergyPortPolicy;
+import ru.greatdragonx.astralspace.common.energy.port.EnergyPortMode;
+import ru.greatdragonx.astralspace.common.machine.port.PortPolicy;
 
 import java.util.List;
 import java.util.Objects;
@@ -148,7 +149,7 @@ public final class EnergyOutputFactory {
     public static @NonNull Result create(
         @NonNull EnergyComponent energy,
         @NonNull List<EnergyPortId> ports,
-        @NonNull EnergyPortPolicy policy,
+        @NonNull PortPolicy<EnergyPortId, EnergyPortMode> policy,
         int maxOutputPerTick,
         @NonNull LongSupplier currentTickSupplier
     )

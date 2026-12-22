@@ -11,6 +11,7 @@ import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.gametest.framework.TestData;
 import net.minecraft.gametest.framework.TestEnvironmentDefinition;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.IntTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
@@ -48,14 +49,23 @@ import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import ru.greatdragonx.astralspace.AstralSpace;
 import ru.greatdragonx.astralspace.common.energy.blockentities.AbstractEnergyMachineBlockEntity;
-import ru.greatdragonx.astralspace.common.energy.port.*;
-import ru.greatdragonx.astralspace.common.item.port.*;
+import ru.greatdragonx.astralspace.common.energy.port.EnergyPortId;
+import ru.greatdragonx.astralspace.common.energy.port.EnergyPortMode;
+import ru.greatdragonx.astralspace.common.energy.port.EnergyPortOperations;
+import ru.greatdragonx.astralspace.common.item.port.ItemPortId;
+import ru.greatdragonx.astralspace.common.item.port.ItemPortMode;
+import ru.greatdragonx.astralspace.common.item.port.ItemPortRoute;
 import ru.greatdragonx.astralspace.common.item.runtime.ItemRuntimeParticipant;
 import ru.greatdragonx.astralspace.common.item.storage.ItemSlotDefinition;
 import ru.greatdragonx.astralspace.common.item.storage.ItemSlotId;
 import ru.greatdragonx.astralspace.common.item.storage.ItemSlotRole;
 import ru.greatdragonx.astralspace.common.machine.WorldPortPoint;
 import ru.greatdragonx.astralspace.common.machine.lifecycle.MachineRuntimeState;
+import ru.greatdragonx.astralspace.common.machine.port.PortPoint;
+import ru.greatdragonx.astralspace.common.machine.port.PortRule;
+import ru.greatdragonx.astralspace.common.machine.port.PortRules;
+import ru.greatdragonx.astralspace.common.machine.port.PortTopology;
+import ru.greatdragonx.astralspace.common.machine.port.ResourceEndpointHandler;
 import ru.greatdragonx.astralspace.gametest.AstralSpaceGameTestMod;
 
 import java.lang.ref.Reference;
@@ -86,54 +96,54 @@ public final class EnergyItemIntegrationGameTests {
     private static final ItemSlotId FUEL = new ItemSlotId("fuel");
     private static final ItemSlotId RESULT = new ItemSlotId("result");
     private static final ItemSlotId UNUSED = new ItemSlotId("unused");
-    private static final EnergyPortRules ENERGY_RULES = new EnergyPortRules(
-        EnergyPortRules.ConfigurationType.CONFIGURABLE, List.of(
-        new EnergyPortRule(
+    private static final PortRules<EnergyPortId, EnergyPortMode> ENERGY_RULES = new PortRules<>(
+        PortRules.ConfigurationType.CONFIGURABLE, List.of(
+        new PortRule<>(
             FE_FRONT,
             EnergyPortMode.INPUT,
             Set.of(EnergyPortMode.INPUT, EnergyPortMode.OUTPUT, EnergyPortMode.DISABLED)
         ),
-        new EnergyPortRule(
+        new PortRule<>(
             FE_TOP,
             EnergyPortMode.INPUT,
             Set.of(EnergyPortMode.INPUT, EnergyPortMode.DISABLED)
         )
     )
     );
-    private static final EnergyPortTopology ENERGY_TOPOLOGY =
-        new EnergyPortTopology(List.of(
-            new EnergyPortPoint(FE_FRONT, BlockPos.ZERO, NORTH),
-            new EnergyPortPoint(FE_TOP, BlockPos.ZERO, UP)
+    private static final PortTopology<EnergyPortId> ENERGY_TOPOLOGY =
+        new PortTopology<>(List.of(
+            new PortPoint<>(FE_FRONT, BlockPos.ZERO, NORTH),
+            new PortPoint<>(FE_TOP, BlockPos.ZERO, UP)
         ));
-    private static final ItemPortRules ITEM_RULES = new ItemPortRules(
-        ItemPortRules.ConfigurationType.CONFIGURABLE, List.of(
-        new ItemPortRule(
+    private static final PortRules<ItemPortId, ItemPortMode> ITEM_RULES = new PortRules<>(
+        PortRules.ConfigurationType.CONFIGURABLE, List.of(
+        new PortRule<>(
             ITEM_FRONT,
             ItemPortMode.INPUT,
             Set.of(ItemPortMode.INPUT, ItemPortMode.SERVICE, ItemPortMode.DISABLED)
         ),
-        new ItemPortRule(
+        new PortRule<>(
             ITEM_TOP,
             ItemPortMode.INPUT,
             Set.of(ItemPortMode.INPUT, ItemPortMode.DISABLED)
         ),
-        new ItemPortRule(
+        new PortRule<>(
             ITEM_BACK,
             ItemPortMode.OUTPUT,
             Set.of(ItemPortMode.OUTPUT, ItemPortMode.DISABLED)
         ),
-        new ItemPortRule(
+        new PortRule<>(
             ITEM_REMOTE,
             ItemPortMode.DISABLED,
             Set.of(ItemPortMode.INPUT, ItemPortMode.DISABLED)
         )
     )
     );
-    private static final ItemPortTopology ITEM_TOPOLOGY = new ItemPortTopology(List.of(
-        new ItemPortPoint(ITEM_FRONT, BlockPos.ZERO, NORTH),
-        new ItemPortPoint(ITEM_TOP, BlockPos.ZERO, UP),
-        new ItemPortPoint(ITEM_BACK, BlockPos.ZERO, SOUTH),
-        new ItemPortPoint(ITEM_REMOTE, REMOTE_OFFSET, EAST)
+    private static final PortTopology<ItemPortId> ITEM_TOPOLOGY = new PortTopology<>(List.of(
+        new PortPoint<>(ITEM_FRONT, BlockPos.ZERO, NORTH),
+        new PortPoint<>(ITEM_TOP, BlockPos.ZERO, UP),
+        new PortPoint<>(ITEM_BACK, BlockPos.ZERO, SOUTH),
+        new PortPoint<>(ITEM_REMOTE, REMOTE_OFFSET, EAST)
     ));
     private static final Map<ItemPortId, ItemPortRoute> ROUTES = Map.of(
         ITEM_FRONT,
@@ -340,7 +350,7 @@ public final class EnergyItemIntegrationGameTests {
             return item.getHandlerForSide(side);
         }
 
-        private boolean itemAvailable(ItemPortPoint point) {
+        private boolean itemAvailable(PortPoint<ItemPortId> point) {
             GateObservation observation = observation();
             itemChecks.add(observation);
             // Direct providers are safe to inspect while the gate is closed; neither
@@ -602,7 +612,7 @@ public final class EnergyItemIntegrationGameTests {
                 var fe = requireFe(h, NORTH);
                 var item = requireItem(h, NORTH);
                 check(h, item != g.item.getStorage(), "Raw storage exposed");
-                check(h, item instanceof ItemEndpointHandler, "Not a physical Item endpoint");
+                check(h, item instanceof ResourceEndpointHandler<?>, "Not a physical Item endpoint");
                 check(
                     h,
                     g.itemChecks.stream().anyMatch(o -> o.state() == OPENING && !o.open()),
@@ -1072,6 +1082,15 @@ public final class EnergyItemIntegrationGameTests {
                         root.get("item_ports") instanceof CompoundTag,
                     "Missing combined sections"
                 );
+                for (String key : List.of("energy_ports", "item_ports")) {
+                    CompoundTag ports = root.getCompoundOrEmpty(key);
+                    check(
+                        h,
+                        IntTag.valueOf(1).equals(ports.get("version")) &&
+                            ports.get("modes") instanceof CompoundTag,
+                        "Invalid port configuration section: " + key
+                    );
+                }
                 h.setBlock(POS, Blocks.AIR);
                 assertClosed(h, old);
                 Machine restored = new Machine(h.absolutePos(POS), BLOCK.get().defaultBlockState());

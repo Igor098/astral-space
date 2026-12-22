@@ -32,7 +32,9 @@ import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import ru.greatdragonx.astralspace.common.energy.*;
 import ru.greatdragonx.astralspace.common.energy.component.EnergyComponent;
-import ru.greatdragonx.astralspace.common.energy.port.*;
+import ru.greatdragonx.astralspace.common.energy.port.EnergyPortHandler;
+import ru.greatdragonx.astralspace.common.energy.port.EnergyPortId;
+import ru.greatdragonx.astralspace.common.energy.port.EnergyPortMode;
 import ru.greatdragonx.astralspace.common.fluid.port.*;
 import ru.greatdragonx.astralspace.common.fluid.storage.FluidTankDefinition;
 import ru.greatdragonx.astralspace.common.fluid.storage.FluidTankId;
@@ -40,6 +42,7 @@ import ru.greatdragonx.astralspace.common.fluid.storage.FluidTankRole;
 import ru.greatdragonx.astralspace.common.fluid.storage.MachineFluidStorage;
 import ru.greatdragonx.astralspace.common.machine.MachineSide;
 import ru.greatdragonx.astralspace.common.machine.MachineSideDirections;
+import ru.greatdragonx.astralspace.common.machine.port.*;
 import ru.greatdragonx.astralspace.common.machine.redstone.RedstoneControlMode;
 import ru.greatdragonx.astralspace.common.machine.serialization.MachinePortDataCodec;
 import ru.greatdragonx.astralspace.common.machine.visual.*;
@@ -108,7 +111,8 @@ public class LavaGeneratorBlockEntity extends BlockEntity implements MenuProvide
         MachineSide.BOTTOM,
         new FluidPortId("lava_generator.bottom")
     );
-    private static final FluidPortRules FLUID_PORT_RULES = createFluidPortRules();
+    private static final PortRules<FluidPortId, FluidPortMode> FLUID_PORT_RULES =
+        createFluidPortRules();
     private static final List<FluidTankDefinition> FLUID_TANK_DEFINITIONS =
         List.of(new FluidTankDefinition(
             LAVA_TANK_ID,
@@ -136,11 +140,11 @@ public class LavaGeneratorBlockEntity extends BlockEntity implements MenuProvide
         ), FLUID_TANK_DEFINITIONS, FLUID_PORT_RULES
     );
 
-    private final EnergyPortConfiguration energyPortConfiguration;
-    private final EnergyPortPolicy energyPortPolicy;
+    private final PortConfiguration<EnergyPortId, EnergyPortMode> energyPortConfiguration;
+    private final PortPolicy<EnergyPortId, EnergyPortMode> energyPortPolicy;
     private final MachineFluidStorage fluidStorage;
-    private final FluidPortPolicy fluidPortPolicy;
-    private final FluidPortConfiguration fluidPortConfiguration;
+    private final PortPolicy<FluidPortId, FluidPortMode> fluidPortPolicy;
+    private final PortConfiguration<FluidPortId, FluidPortMode> fluidPortConfiguration;
     private final Map<MachineSide, FluidPortHandler> fluidPortHandlers;
     private final EnergyComponent energyComponent;
     private final EnergyTransferTracker transferTracker;
@@ -253,13 +257,15 @@ public class LavaGeneratorBlockEntity extends BlockEntity implements MenuProvide
             initialEnergyModes.put(portId, mode);
         }
 
-        this.energyPortConfiguration = new EnergyPortConfiguration(
+        this.energyPortConfiguration = new PortConfiguration<>(
             initialEnergyModes,
+            EnergyPortMode.DISABLED,
             energyPortId -> this.onPortConfigurationChanged()
         );
 
-        this.energyPortPolicy = new ConfigurableEnergyPortPolicy(
+        this.energyPortPolicy = new ConfigurablePortPolicy<>(
             createAllowedEnergyModes(),
+            EnergyPortMode.DISABLED,
             this.energyPortConfiguration::getMode,
             portId -> true
         );
@@ -271,13 +277,15 @@ public class LavaGeneratorBlockEntity extends BlockEntity implements MenuProvide
 
         this.fluidStorage = new MachineFluidStorage(FLUID_TANK_DEFINITIONS, this::setChanged);
 
-        this.fluidPortConfiguration = new FluidPortConfiguration(
+        this.fluidPortConfiguration = new PortConfiguration<>(
             FLUID_PORT_RULES.defaultModes(),
+            FluidPortMode.DISABLED,
             portId -> this.onPortConfigurationChanged()
         );
 
-        this.fluidPortPolicy = new ConfigurableFluidPortPolicy(
+        this.fluidPortPolicy = new ConfigurablePortPolicy<>(
             FLUID_PORT_RULES.allowedModes(),
+            FluidPortMode.DISABLED,
             this.fluidPortConfiguration::getMode,
             portId -> true
         );
@@ -713,7 +721,7 @@ public class LavaGeneratorBlockEntity extends BlockEntity implements MenuProvide
      * @return неизменяемое описание правил
      * жидкостных портов генератора
      */
-    private static @NonNull FluidPortRules createFluidPortRules()
+    private static @NonNull PortRules<FluidPortId, FluidPortMode> createFluidPortRules()
     {
         Set<FluidPortMode> allowedModes = Set.of(
             FluidPortMode.INPUT,
@@ -721,16 +729,16 @@ public class LavaGeneratorBlockEntity extends BlockEntity implements MenuProvide
             FluidPortMode.DISABLED
         );
 
-        List<FluidPortRule> rules = new ArrayList<>();
+        List<PortRule<FluidPortId, FluidPortMode>> rules = new ArrayList<>();
 
         for (Map.Entry<MachineSide, FluidPortId> entry : FLUID_PORT_IDS.entrySet()) {
             FluidPortMode defaultMode =
                 entry.getKey() == MachineSide.RIGHT ? FluidPortMode.INPUT : FluidPortMode.DISABLED;
 
-            rules.add(new FluidPortRule(entry.getValue(), defaultMode, allowedModes));
+            rules.add(new PortRule<>(entry.getValue(), defaultMode, allowedModes));
         }
 
-        return new FluidPortRules(FluidPortRules.ConfigurationType.CONFIGURABLE, rules);
+        return new PortRules<>(PortRules.ConfigurationType.CONFIGURABLE, rules);
     }
 
     private boolean tryStartBurning() {

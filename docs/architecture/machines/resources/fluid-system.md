@@ -6,7 +6,7 @@ ADR: [003](../decisions/AS-MACHINE-003.md), [005](../decisions/AS-MACHINE-005.md
 
 ## Состояние реализации
 
-Реализованы FluidTankId, FluidTankRole, FluidTankDefinition, MachineFluidStorage, жидкостные политики и конфигурация, FluidPortRule, FluidPortRules, FluidPortPolicyFactory, FluidPortRoute, FluidPortRouting, FluidPortRoutingValidator, FluidPortHandler, FluidPortPoint, FluidPortTopology, FluidEndpointHandler и FluidRuntimeParticipant. Собственные жидкостные сети, автоматическая выдача производственных результатов и интеграция рецептов/мультиблоков остаются целевыми задачами.
+Реализованы FluidTankId, FluidTankRole, FluidTankDefinition, MachineFluidStorage, общие PortRule, PortRules, PortPolicy, FixedPortPolicy, ConfigurablePortPolicy, PortConfiguration, PortPolicyFactory, PortPoint, PortTopology, PortRuntimeValidator, ResourceEndpointHandler, PortEndpointRegistry, PortExposureTracker и PortConfigurationSerializer, FluidPortRoute, FluidPortRouting, FluidPortRoutingValidator, FluidPortHandler и FluidRuntimeParticipant. Собственные жидкостные сети, автоматическая выдача производственных результатов и интеграция рецептов/мультиблоков остаются целевыми задачами. Ниже описан действующий Fluid API; базовые контракты, декларативные правила, политики, конфигурация, фабрика, топология, runtime-валидация, внешний обработчик, реестр физических привязок, отслеживание предоставления и сериализация режимов [общих портов](../core/resource-port-system.md) используются непосредственно.
 
 ## Целевые правила хранилищ
 
@@ -70,7 +70,7 @@ public final class MachineFluidStorage extends FluidStacksResourceHandler {
 }
 ```
 
-FluidTankId и FluidPortId проверяют null (NPE), isBlank и равенство исходной строки её strip (IAE при нарушении); сохраняют точную строку без нормализации. ID уникален в пределах соответствующего механизма/набора, не является мировой координатой. FluidTankDefinition требует ненулевые id, role, acceptedFluid и положительную capacity. Предикат при создании не вызывается.
+FluidPortId реализует `PortId<FluidPortMode>` и делегирует валидацию `PortIdValidator.validate`. FluidTankId остаётся самостоятельным ID резервуара. Оба ID проверяют null (NPE), isBlank и равенство исходной строки её strip (IAE при нарушении); сохраняют точную строку без нормализации. ID уникален в пределах соответствующего механизма/набора, не является мировой координатой. FluidTankDefinition требует ненулевые id, role, acceptedFluid и положительную capacity. Предикат при создании не вызывается.
 
 MachineFluidStorage проверяет ненулевой непустой список, копирует его через List.copyOf, отклоняет повтор ID (IAE) и null элементы (NPE); changeListener обязателен. Индексы соответствуют порядку определений; их соответствие ID и количество баков неизменны. getCapacity(index, resource) возвращает ёмкость определения; isValid(index, resource) при индексе вне диапазона возвращает false без проверки ресурса, при корректном индексе отклоняет null (NPE) и возвращает false для пустого ресурса. Только для непустого ресурса с корректным индексом вызывается живой acceptedFluid. Общая ёмкость для FluidResource.EMPTY читается через унаследованный getCapacityAsLong без вызова предиката. findTankIndex отклоняет null, возвращает индекс или OptionalInt.empty(). onContentsChanged вызывает переданный Runnable. Хранилище использует стандартные механизмы FluidStacksResourceHandler для фактических ресурсов и транзакций; не дублирует содержимое на каждый порт. Роль бака проверяется маршрутизацией, не самим isValid; общий динамический выбор нескольких баков и резервирование рецептов ещё не реализованы этим классом. Владелец не выдаёт внутреннее хранилище напрямую как универсальный внешний интерфейс.
 
@@ -80,19 +80,17 @@ MachineFluidStorage проверяет ненулевой непустой сп�
 
 ### Режимы и политики
 
-FluidPortMode: INPUT разрешает только вставку, OUTPUT и SERVICE — только извлечение, DISABLED — ни то, ни другое. Политика разделяет getMode(id), isAvailable(id), canChangeMode(id, newMode); default allowsInsert/allowsExtract сначала проверяют доступность и только затем режим.
+FluidPortMode реализует `PortMode`: INPUT разрешает только вставку, OUTPUT и SERVICE — только извлечение, DISABLED — ни то, ни другое. Политика разделяет getMode(id), isAvailable(id), canChangeMode(id, newMode); default allowsInsert/allowsExtract сначала проверяют доступность и только затем режим.
 
-FixedFluidPortPolicy хранит неизменяемую копию карты режимов и живой Predicate<FluidPortId>; неизвестный ID даёт DISABLED/false без вызова предиката, смена режима всегда запрещена. ConfigurableFluidPortPolicy копирует карту допустимых режимов и вложенные множества, запрещает пустой набор режимов конкретного порта, допускает пустую карту. Неизвестный ID или null/недопустимый результат modeProvider даёт эффективный DISABLED. Для известного ID доступность читается из предиката независимо от режима; canChangeMode проверяет допустимый набор, не доступность. Обязательные аргументы не null. Конструкторы не выполняют suppliers/предикаты.
+Применяются `PortPolicy<FluidPortId, FluidPortMode>`, `FixedPortPolicy<FluidPortId, FluidPortMode>` и `ConfigurablePortPolicy<FluidPortId, FluidPortMode>`. Режим отказа — `FluidPortMode.DISABLED`; [общий контракт политики](../core/resource-port-system.md#portpolicy) и [реализаций](../core/resource-port-system.md#fixedportpolicy-и-configurableportpolicy) определяет живые проверки, защитное копирование и допустимость настройки. Доступность не определяет маршрут SERVICE/OUTPUT.
 
-FluidPortConfiguration владеет изменяемой копией начальной карты, getMode возвращает DISABLED для отсутствующего ID, snapshot — неизменяемую копию. changeMode проверяет policy.canChangeMode, при запрете или равенстве не меняет состояние; иначе записывает режим, однократно вызывает Consumer<FluidPortId> с идентификатором изменённого порта после записи, возвращает true. Исключение callback не откатывает записанное значение. restoreModes проверяет входную карту целиком через Map.copyOf, затем тихо применяет допустимые записи, сохраняя остальные. Это частичное восстановление, не сброс карты.
+`PortConfiguration<FluidPortId, FluidPortMode>` хранит изменяемые режимы при CONFIGURABLE; [общий контракт](../core/resource-port-system.md#portconfiguration) определяет снимок, адресный Consumer<FluidPortId> после записи, no-op и частичное тихое восстановление без callback.
 
 ### Правила и фабрика политик
 
-FluidPortRule — неизменяемое описание portId, defaultMode и allowedModes; все аргументы обязательны, множество защитно копируется, непустое и содержит режим по умолчанию. allowsMode проверяет принадлежность множеству, не физический допуск и не текущий режим.
+Применяются общие `PortRule<FluidPortId, FluidPortMode>` и `PortRules<FluidPortId, FluidPortMode>` с вложенным `PortRules.ConfigurationType`. Инварианты, сигнатуры, неизменяемость и порядок — [канонический контракт правил](../core/resource-port-system.md#portrule-и-portrules).
 
-FluidPortRules хранит общий ConfigurationType (FIXED/CONFIGURABLE) и упорядоченный неизменяемый список правил. Пустой список допустим, повтор ID запрещён. FIXED требует ровно один разрешённый режим каждого порта, CONFIGURABLE — минимум два. portIds сохраняет порядок объявления; defaultModes и allowedModes возвращают неизменяемые карты без гарантии порядка обхода, вложенные множества неизменяемы.
-
-FluidPortPolicyFactory.create(rules, availability, onConfigurationChanged) создаёт независимый набор компонентов. FIXED — FixedFluidPortPolicy с режимами по умолчанию и Result.configuration == null; CONFIGURABLE — FluidPortConfiguration с начальными режимами и ConfigurableFluidPortPolicy с живым configuration::getMode. Все аргументы обязательны, включая callback для FIXED; при сборке предикат и callback не вызываются. Result требует ненулевую policy. Обязательность DISABLED у конфигурируемых портов относится к сборке FluidRuntimeParticipant, не к этим декларативным правилам и фабрике. Физическую доступность и маршруты фабрика не определяет.
+`PortPolicyFactory.create(rules, FluidPortMode.DISABLED, availability, onConfigurationChanged)` возвращает `PortPolicyFactory.Result<FluidPortId, FluidPortMode>`. FIXED использует defaultModes, configuration == null; CONFIGURABLE создаёт связанную с политикой конфигурацию из defaultModes. [Общий контракт фабрики](../core/resource-port-system.md#portpolicyfactory). Обязательность DISABLED у конфигурируемых портов относится к сборке FluidRuntimeParticipant, не к декларативным правилам и фабрике. Физическую доступность и маршруты фабрика не определяет.
 
 ### Маршрутизация
 
@@ -105,7 +103,7 @@ public record FluidPortRoute(
 public FluidPortRouting(
     @NonNull Map<FluidPortId, FluidPortRoute> routes,
     @NonNull List<FluidTankDefinition> tankDefinitions,
-    @NonNull FluidPortRules rules
+    @NonNull PortRules<FluidPortId, FluidPortMode> rules
 );
 public @NonNull Optional<FluidPortRoute> findRoute(@NonNull FluidPortId portId);
 public boolean hasRoute(@NonNull FluidPortId portId);
@@ -127,7 +125,7 @@ SERVICE не разрешает доступ к BIDIRECTIONAL через сер�
 public final class FluidPortHandler implements ResourceHandler<FluidResource> {
     public FluidPortHandler(
         @NonNull FluidPortId portId,
-        @NonNull FluidPortPolicy policy,
+        @NonNull PortPolicy<FluidPortId, FluidPortMode> policy,
         @NonNull FluidPortRouting routing,
         @NonNull MachineFluidStorage storage
     );
@@ -140,53 +138,13 @@ getResource, getAmountAsLong, getCapacityAsLong и isValid делегируют 
 
 ### Физические точки и топология
 
-```java
-public record FluidPortPoint(
-    @NonNull FluidPortId portId,
-    @NonNull BlockPos localOffset,
-    @NonNull Direction localOutwardFace
-) {}
+Fluid непосредственно использует `PortPoint<FluidPortId>` и `PortTopology<FluidPortId>` из `common.machine.port`. Полный контракт локальных точек, уникальности внутри контура, неизменяемости, поворотов и поиска — [общая топология](../core/resource-port-system.md#portpoint-и-porttopology). Мировой результат — общий [WorldPortPoint](../core/machine-lifecycle.md#worldportpoint) из common.machine. Геометрия не проверяет правила, маршруты, резервуары или runtime-доступность; согласование ID выполняется при сборке участника.
 
-public record FluidPortTopology(@NonNull List<FluidPortPoint> points) {
-    public @NonNull @Unmodifiable List<FluidPortId> portIds();
-    public @NonNull Optional<WorldPortPoint> resolvePort(
-        @NonNull FluidPortId portId, @NonNull BlockPos origin, @NonNull Direction facing
-    );
-    public @NonNull Optional<FluidPortId> findPort(
-        @NonNull BlockPos worldPos, @NonNull Direction outwardFace,
-        @NonNull BlockPos origin, @NonNull Direction facing
-    );
-}
-```
+<a id="fluidendpointhandler"></a>
 
-FluidPortPoint задаёт локальное смещение блока порта относительно опорной позиции и локальное направление его внешней грани для исходной ориентации NORTH. Все компоненты обязательны (NPE), mutable BlockPos приводится к immutable(); допускаются любые целочисленные смещения и шесть направлений внешней грани. Режим, доступность и мировой контекст не входят в точку.
+### Физический обработчик
 
-FluidPortTopology защитно копирует список с сохранением порядка (List.copyOf); пустой список допустим, null списка или элементов запрещён (NPE). Повтор ID или пары localOffset/localOutwardFace — IAE. Разные грани на одном блоке и одинаковые геометрические точки разных ресурсных подсистем допустимы. portIds() — неизменяемый список в порядке объявления. Оба метода поиска проверяют обязательные аргументы до поиска, даже для пустой топологии; вертикальный facing запрещён (IAE), внешние грани UP/DOWN допустимы.
-
-Преобразование смещения из NORTH вокруг Y: NORTH (x,y,z), EAST (-z,y,x), SOUTH (-x,y,-z), WEST (z,y,-x). Вертикальная координата сохраняется. Горизонтальные грани поворачиваются соответственно, UP/DOWN неизменны. Мировая позиция равна origin плюс повёрнутое смещение; это блок порта, а не соседний блок. resolvePort возвращает WorldPortPoint или пустой Optional для неизвестного ID; findPort возвращает ID только при точном совпадении мировой позиции и внешней грани, иначе пустой Optional. Общий WorldPortPoint не хранит ID, владельца или состояние. Топология не читает мир и не проверяет правила/маршруты: согласование наборов ID выполняется при сборке runtime.
-
-### FluidEndpointHandler
-
-```java
-public final class FluidEndpointHandler implements ResourceHandler<FluidResource> {
-    public FluidEndpointHandler(
-        @NonNull ResourceHandler<FluidResource> delegate,
-        @NonNull BooleanSupplier validity
-    );
-}
-```
-
-Декоратор проверяет переданный живой BooleanSupplier физической действительности перед делегированием; конструктор отклоняет null зависимостей, но не обращается к ним. Результат проверки не кешируется. При действительности индексные методы возвращают результат делегата без изменений, включая исключения; при недействительности не проверяют индекс и не обращаются к делегату.
-
-| Метод | Нейтральный результат при недействительной привязке |
-|---|---|
-| size() | 0 |
-| getResource(index) | FluidResource.EMPTY |
-| getAmountAsLong(index), getCapacityAsLong(index, resource) | 0L |
-| isValid(index, resource) | false |
-| insert/extract(index, resource, amount, transaction) | 0 |
-
-getCapacityAsLong и isValid проверяют resource на null до обращения к validity. Индексные insert/extract сначала проверяют ненулевые resource и transaction (NPE), непустой ресурс и неотрицательный amount (IAE), затем для amount == 0 возвращают 0 без проверки validity, индекса или делегирования. При положительном запросе проверяют validity и при действительности передают исходный индекс, ресурс, количество и TransactionContext. Проверка индекса, разрешение режима, фильтрация ресурса и фактическая передача остаются у делегата. Унаследованные агрегатные методы проходят через индексные операции и повторно проверяют актуальность; при пустом endpoint корректный агрегатный запрос может завершиться без обращения к транзакции, проверка null transaction выполняется при достижении индексной операции. Endpoint не открывает транзакции, не хранит собственное содержимое и не управляет жизненным циклом. Физически действительная ссылка сохраняет чтения при DISABLED; запрет передачи обеспечивается логической policy. Необратимый отзыв конкретной привязки должен обеспечить её владелец, а не сам декоратор.
+Fluid использует непосредственно `ResourceEndpointHandler<FluidResource>` из `common.machine.port`. Участник передаёт логический FluidPortHandler, живой BooleanSupplier физической действительности и FluidResource.EMPTY. Конструктор, нейтральные результаты, последовательность проверок, индексные и унаследованные агрегатные операции определены в [общем контракте](../core/resource-port-system.md#resourceendpointhandler). Физически действительная ссылка сохраняет чтения при DISABLED; запрет передачи обеспечивает логическая policy. Необратимый отзыв конкретной привязки обеспечивает участник, а не декоратор.
 
 <a id="интеграция-lava-generator-mk-i"></a>
 
@@ -196,18 +154,18 @@ getCapacityAsLong и isValid проверяют resource на null до обра
 
 ## FluidRuntimeParticipant
 
-Самостоятельный final-класс в common.fluid.runtime, реализующий MachineRuntimeParticipant. Владелец механизма создаёт и регистрирует участника в общем координаторе, задаёт определения, правила, маршруты, геометрию, предикаты доступности и адресный callback. Участник владеет хранилищем, политикой и конфигурацией, постоянными логическими обработчиками, ленивыми физическими привязками и снимком предоставляемых портов. Не создаёт отдельную модель производства, собственный координатор или универсальный ресурсный runtime.
+Самостоятельный final-класс в common.fluid.runtime, реализующий MachineRuntimeParticipant. Владелец механизма создаёт и регистрирует участника в общем координаторе, задаёт определения, правила, маршруты, геометрию, предикаты доступности и адресный callback. Участник владеет хранилищем, политикой и конфигурацией, постоянными логическими обработчиками, общим `PortEndpointRegistry<FluidPortId, ResourceHandler<FluidResource>>` для ленивых физических привязок и собственным [PortExposureTracker<FluidPortId>](../core/resource-port-system.md#portexposuretracker) со снимком предоставляемых портов. Не создаёт отдельную модель производства, собственный координатор или универсальный ресурсный runtime.
 
 ```java
 public final class FluidRuntimeParticipant implements MachineRuntimeParticipant {
     public FluidRuntimeParticipant(
         @NonNull MachineRuntimeContext context,
         @NonNull List<FluidTankDefinition> tankDefinitions,
-        @NonNull FluidPortRules portRules,
-        @NonNull FluidPortTopology portTopology,
+        @NonNull PortRules<FluidPortId, FluidPortMode> portRules,
+        @NonNull PortTopology<FluidPortId> portTopology,
         @NonNull Map<FluidPortId, FluidPortRoute> routes,
         @NonNull BooleanSupplier structureReady,
-        @NonNull Predicate<FluidPortPoint> portPhysicallyAvailable,
+        @NonNull Predicate<PortPoint<FluidPortId>> portPhysicallyAvailable,
         @NonNull BiPredicate<FluidPortId, WorldPortPoint> endpointPresent,
         @NonNull Consumer<FluidPortId> onConfigurationChanged
     );
@@ -230,21 +188,21 @@ public final class FluidRuntimeParticipant implements MachineRuntimeParticipant 
 
 ### Сборка и готовность
 
-Все аргументы обязательны. Наборы ID правил, маршрутов и топологии должны совпадать; проверяются роли, уникальность и полнота маршрутов. Для CONFIGURABLE каждый порт обязан допускать DISABLED; для FIXED это не требуется. Определения и маршруты защищены от внешней модификации; хранилище требует минимум один бак, пустой набор портов допускается. Логический FluidPortHandler создаётся один раз для каждого ID, в том числе отключённого порта. При сборке не вызываются контекстные suppliers, предикаты или callback.
+Все аргументы обязательны. До создания хранилища, маршрутизации и политик участник вызывает `PortRuntimeValidator.validate(portRules, portTopology, FluidPortMode.DISABLED)` по [общему контракту](../core/resource-port-system.md#portruntimevalidator). Специализированная маршрутизация отдельно проверяет соответствие ID правил и маршрутов, роли, уникальность и полноту маршрутов. Определения и маршруты защищены от внешней модификации; хранилище требует минимум один бак, пустой набор портов допускается. Логический FluidPortHandler создаётся один раз для каждого ID, в том числе отключённого порта. При сборке не вызываются контекстные suppliers, предикаты или callback.
 
 Подготовленность = флаг runtimePrepared и серверный контекст. Готовность = подготовленность и runtimeOpen всего механизма. Доступность порта = подготовленность, structureReady, наличие локальной точки в топологии и portPhysicallyAvailable для этой точки. Доступность не зависит от режима и endpointPresent; политика вычисляет разрешение вставки/извлечения из живой доступности и режима. Предоставляемый порт — allowsInsert либо allowsExtract. Снимок предоставления не является реестром физических привязок.
 
 ### Выдача и отзыв внешнего обработчика
 
-getHandlerForSide использует origin; getHandlerAt требует ненулевую мировую позицию, готовность runtime, ненулевую сторону, точное совпадение топологии и текущее предоставление. Если условия не выполнены, возвращается null. Для одного ID и той же мировой точки (позиция и грань) возвращается тот же FluidEndpointHandler. При другой точке создаётся новая привязка. Логический handler остаётся прежним.
+getHandlerForSide использует origin; getHandlerAt требует ненулевую мировую позицию, готовность runtime, ненулевую сторону, точное совпадение топологии и текущее предоставление. Если условия не выполнены, возвращается null. Для одного ID и той же мировой точки (позиция и грань) возвращается тот же `ResourceEndpointHandler<FluidResource>`. При другой точке создаётся новая привязка. Логический handler остаётся прежним.
 
-Удерживаемый handler проверяет готовность, идентичность зарегистрированного binding, ownerPresent, равенство актуальной мировой точки и endpointPresent. При физической недействительности действуют нейтральные результаты FluidEndpointHandler; временная недоступность может восстановиться без замены привязки. Отключение режима и portPhysicallyAvailable скрывают выдачу и блокируют передачу через живую policy, но не удаляют физически действительный binding: чтения и стабильные индексы сохраняются. Явная замена endpoint, перемещение или изменение внешней грани при повороте и закрытие окончательно удаляют binding; старая ссылка не оживает при возврате в прежнюю точку. Неизменившаяся мировая точка сохраняет привязку.
+Участник непосредственно использует [PortEndpointRegistry](../core/resource-port-system.md#portendpointregistry) с логическим поставщиком и фабрикой типизированной внешней обёртки. Удерживаемый handler через реестр проверяет готовность и идентичность зарегистрированного binding, затем через участника — ownerPresent, равенство актуальной мировой точки и endpointPresent. При физической недействительности действуют нейтральные результаты общего обработчика; временная недоступность может восстановиться без замены привязки. Отключение режима и portPhysicallyAvailable скрывают выдачу и блокируют передачу через живую policy, но не удаляют физически действительный binding: чтения и стабильные индексы сохраняются. Явная замена endpoint, перемещение или изменение внешней грани при повороте и закрытие окончательно удаляют binding; старая ссылка не оживает при возврате в прежнюю точку. Неизменившаяся мировая точка сохраняет привязку.
 
 ### Lifecycle и публикация изменений
 
-open устанавливает prepared и согласует снимок предоставления с общим накопителем MachineResourceChanges, ещё до внешнего допуска всей машины. onFacingChanged удаляет перемещённые bindings (включая отключённые) и согласует снимок. close сначала снимает prepared, добавляет прежние предоставленные позиции в обе категории изменений, собирает ошибки, очищает все bindings и снимок, затем передаёт ошибку координатору. Публикация общего открытия/поворота/закрытия и порядок уведомлений принадлежат [Machine Core](../core/machine-lifecycle.md#machineresourcechanges).
+open устанавливает prepared и согласует снимок предоставления с общим накопителем MachineResourceChanges, ещё до внешнего допуска всей машины. onFacingChanged вызывает revokeMoved реестра (включая отключённые порты) и согласует снимок. close сначала снимает prepared, вызывает exposureTracker.close(changes), в finally вызывает endpointRegistry.clear(). Tracker добавляет прежние предоставленные позиции в обе категории изменений, собирает ошибки, очищает снимок и пробрасывает первичное исключение. Публикация общего открытия/поворота/закрытия и порядок уведомлений принадлежат [Machine Core](../core/machine-lifecycle.md#machineresourcechanges).
 
-Снимок — неизменяемая карта ID → WorldPortPoint. При каждом согласовании сравниваются прежняя и новая точка каждого порта в порядке правил: отличающиеся старые и новые позиции попадают в capability и neighbor changes; изменение одной грани в той же позиции тоже учитывается. Общий накопитель дедуплицирует позиции. Новый снимок принят до публикации. onPortAvailabilityChanged при готовом runtime пересчитывает предоставление; onPortEndpointChanged для известного ID при готовом runtime удаляет binding, в том числе отключённый, и дополнительно помещает прежнюю предоставленную позицию в capability changes, даже если геометрия не изменилась. Неизвестный ID или неготовый runtime — no-op. Пустые изменения не публикуются.
+Участник вычисляет полный актуальный снимок ID → WorldPortPoint и передаёт его tracker. Tracker сравнивает предыдущие и текущие точки, включая изменение только грани, и накапливает обе категории в порядке правил по общему контракту. Новый снимок принят до публикации. onPortAvailabilityChanged при готовом runtime пересчитывает предоставление; onPortEndpointChanged для известного ID при готовом runtime вызывает revoke реестра, в том числе для отключённого порта, и дополнительно помещает прежнюю предоставленную позицию в capability changes, даже если геометрия не изменилась. Неизвестный ID или неготовый runtime — no-op. Пустые изменения не публикуются.
 
 changePortMode возвращает false при неготовом runtime, FIXED, запрещённом режиме, неизвестном ID или no-op. Разрешённый режим можно изменить у временно недоступного порта. После записи режима: markDirty, согласование предоставления, neighbor change текущей предоставленной точки (если есть), публикация непустого пакета, затем адресный callback владельца. Смена активного режима без изменения предоставления (в частности INPUT ↔ SERVICE) не инвалидирует capability; переключение на DISABLED или обратно меняет предоставление. Ошибки callback не откатывают записанный режим; до успешного расчёта снимок остаётся прежним, после принятия нового снимка ошибки публикации/владельца не откатывают его. Автоматического повтора нет.
 
@@ -252,9 +210,9 @@ changePortMode возвращает false при неготовом runtime, FIX
 
 ### Сохранение и восстановление
 
-Участник владеет обеими внешними секциями: fluid_storage (вложенный stacks с FluidStack.OPTIONAL_CODEC) и fluid_ports (строковые имена режимов по стабильным ID). Владелец делегирует save(output)/load(input) целиком; аргументы обязательны. Сначала сохраняется/восстанавливается хранилище. Отсутствие секции fluid_storage оставляет содержимое без изменений; неверный тип секции вызывает предупреждение и сохраняет содержимое. Для CompoundTag действуют строгая десериализация и фиксированный размер хранилища, описанные выше.
+Участник владеет обеими внешними секциями: fluid_storage (вложенный stacks с FluidStack.OPTIONAL_CODEC) и fluid_ports ([версионированная секция](../core/resource-port-system.md#portconfigurationserializer) конфигурируемых режимов по стабильным ID). Владелец делегирует save(output)/load(input) целиком; аргументы обязательны. Сначала сохраняется/восстанавливается хранилище. Отсутствие секции fluid_storage оставляет содержимое без изменений; неверный тип секции вызывает предупреждение и сохраняет содержимое. Для CompoundTag действуют строгая десериализация и фиксированный размер хранилища, описанные выше.
 
-FIXED не сохраняет fluid_ports и игнорирует эту секцию при чтении. CONFIGURABLE при каждом load начинает с карты defaults: отсутствующая секция или ключ оставляет default; присутствующая секция неправильного типа отключает все порты; известный ключ с неверным типом, неизвестным точным именем enum или недопустимым режимом получает DISABLED. Неизвестные ID игнорируются. Полная карта применяется одним тихим restoreModes без markDirty, callback или публикации. Обычная ошибка формата одной секции не мешает восстановлению другой.
+FIXED не сохраняет fluid_ports и игнорирует эту секцию при чтении. CONFIGURABLE делегирует режимы общему сериализатору с полными defaults, строгим fallback и тихим restoreModes без markDirty, callback или публикации. Обычная ошибка формата одной секции не мешает восстановлению другой; неподдерживаемая версия прерывает восстановление режимов без отката ранее восстановленного содержимого.
 
 Сохранение допускается при открытом runtime; восстановление предназначено для загрузки перед открытием и вне незавершённых транзакций, затрагивающих хранилище. Горячая подмена состояния не является контрактом. Подготовленность, обработчики, привязки, снимок и предикаты не сериализуются.
 

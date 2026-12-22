@@ -10,7 +10,12 @@ import ru.greatdragonx.astralspace.common.energy.blockentities.AbstractGenerator
 import ru.greatdragonx.astralspace.common.energy.generation.GeneratorConfiguration;
 import ru.greatdragonx.astralspace.common.energy.generation.GeneratorEnergySpec;
 import ru.greatdragonx.astralspace.common.energy.generation.PersistentGenerationProcess;
-import ru.greatdragonx.astralspace.common.energy.port.*;
+import ru.greatdragonx.astralspace.common.energy.port.EnergyPortId;
+import ru.greatdragonx.astralspace.common.energy.port.EnergyPortMode;
+import ru.greatdragonx.astralspace.common.machine.port.PortPoint;
+import ru.greatdragonx.astralspace.common.machine.port.PortRule;
+import ru.greatdragonx.astralspace.common.machine.port.PortRules;
+import ru.greatdragonx.astralspace.common.machine.port.PortTopology;
 
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -33,15 +38,15 @@ final class GameTestGeneratorBlockEntity extends AbstractGeneratorBlockEntity {
         EnergyPortMode.DISABLED
     );
 
-    private static final List<EnergyPortPoint> POINTS = List.of(
-        new EnergyPortPoint(FRONT, BlockPos.ZERO, Direction.NORTH),
-        new EnergyPortPoint(BACK, BlockPos.ZERO, Direction.SOUTH),
-        new EnergyPortPoint(LEFT, BlockPos.ZERO, Direction.EAST),
-        new EnergyPortPoint(TOP, BlockPos.ZERO, Direction.UP)
+    private static final List<PortPoint<EnergyPortId>> POINTS = List.of(
+        new PortPoint<>(FRONT, BlockPos.ZERO, Direction.NORTH),
+        new PortPoint<>(BACK, BlockPos.ZERO, Direction.SOUTH),
+        new PortPoint<>(LEFT, BlockPos.ZERO, Direction.EAST),
+        new PortPoint<>(TOP, BlockPos.ZERO, Direction.UP)
     );
 
     private static GeneratorConfiguration configuration(boolean fixed) {
-        List<EnergyPortRule> rules = List.of(
+        List<PortRule<EnergyPortId, EnergyPortMode>> rules = List.of(
             rule(FRONT, EnergyPortMode.OUTPUT, fixed),
             rule(BACK, EnergyPortMode.OUTPUT, fixed),
             rule(LEFT, EnergyPortMode.DISABLED, fixed),
@@ -49,16 +54,22 @@ final class GameTestGeneratorBlockEntity extends AbstractGeneratorBlockEntity {
         );
         return new GeneratorConfiguration(
             new GeneratorEnergySpec(CAPACITY, MAX_OUTPUT, GENERATION),
-            new EnergyPortRules(
-                fixed ? EnergyPortRules.ConfigurationType.FIXED :
-                    EnergyPortRules.ConfigurationType.CONFIGURABLE, rules
+            new PortRules<>(
+                fixed ? PortRules.ConfigurationType.FIXED :
+                    PortRules.ConfigurationType.CONFIGURABLE,
+                rules
             ),
-            new EnergyPortTopology(POINTS)
+            new PortTopology<>(POINTS)
         );
     }
 
-    private static EnergyPortRule rule(EnergyPortId id, EnergyPortMode mode, boolean fixed) {
-        return new EnergyPortRule(id, mode, fixed ? Set.of(mode) : MODES);
+    private static PortRule<EnergyPortId, EnergyPortMode> rule(
+        EnergyPortId id,
+        EnergyPortMode mode,
+        boolean fixed
+    )
+    {
+        return new PortRule<>(id, mode, fixed ? Set.of(mode) : MODES);
     }
 
     final List<String> events = new ArrayList<>();
@@ -120,7 +131,7 @@ final class GameTestGeneratorBlockEntity extends AbstractGeneratorBlockEntity {
     }
 
     @Override
-    protected boolean isEnergyPortPhysicallyAvailable(@NonNull EnergyPortPoint point) {
+    protected boolean isEnergyPortPhysicallyAvailable(@NonNull PortPoint<EnergyPortId> point) {
         physicalChecks++;
         return super.isEnergyPortPhysicallyAvailable(point) &&
             !unavailablePorts.contains(point.portId());

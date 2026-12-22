@@ -1,6 +1,12 @@
 package ru.greatdragonx.astralspace.common.energy.port;
 
 import org.junit.jupiter.api.Test;
+import ru.greatdragonx.astralspace.common.machine.port.ConfigurablePortPolicy;
+import ru.greatdragonx.astralspace.common.machine.port.FixedPortPolicy;
+import ru.greatdragonx.astralspace.common.machine.port.PortConfiguration;
+import ru.greatdragonx.astralspace.common.machine.port.PortPolicy;
+import ru.greatdragonx.astralspace.common.machine.port.PortRule;
+import ru.greatdragonx.astralspace.common.machine.port.PortRules;
 
 import java.util.*;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -8,8 +14,8 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static ru.greatdragonx.astralspace.common.energy.port.EnergyPortMode.*;
-import static ru.greatdragonx.astralspace.common.energy.port.EnergyPortRules.ConfigurationType.CONFIGURABLE;
-import static ru.greatdragonx.astralspace.common.energy.port.EnergyPortRules.ConfigurationType.FIXED;
+import static ru.greatdragonx.astralspace.common.machine.port.PortRules.ConfigurationType.CONFIGURABLE;
+import static ru.greatdragonx.astralspace.common.machine.port.PortRules.ConfigurationType.FIXED;
 
 class EnergyPortRulesTest {
     private static final EnergyPortId BACK = new EnergyPortId("test.back");
@@ -17,21 +23,21 @@ class EnergyPortRulesTest {
     private static final EnergyPortId RIGHT = new EnergyPortId("test.right");
     private static final EnergyPortId UNKNOWN = new EnergyPortId("test.unknown");
 
-    private static EnergyPortRule fixed(EnergyPortId id, EnergyPortMode mode) {
-        return new EnergyPortRule(id, mode, Set.of(mode));
+    private static PortRule<EnergyPortId, EnergyPortMode> fixed(EnergyPortId id, EnergyPortMode mode) {
+        return new PortRule<>(id, mode, Set.of(mode));
     }
 
-    private static EnergyPortRule configurable(
+    private static PortRule<EnergyPortId, EnergyPortMode> configurable(
         EnergyPortId id,
         EnergyPortMode defaultMode,
         EnergyPortMode... modes
     )
     {
-        return new EnergyPortRule(id, defaultMode, Set.of(modes));
+        return new PortRule<>(id, defaultMode, Set.of(modes));
     }
 
-    private static EnergyPortRules configurableRules() {
-        return new EnergyPortRules(
+    private static PortRules<EnergyPortId, EnergyPortMode> configurableRules() {
+        return new PortRules<>(
             CONFIGURABLE, List.of(
             configurable(RIGHT, DISABLED, OUTPUT, DISABLED),
             configurable(BACK, OUTPUT, OUTPUT, DISABLED),
@@ -42,8 +48,8 @@ class EnergyPortRulesTest {
 
     @Test
     void shouldAcceptFixedPortWithOneAllowedMode() {
-        EnergyPortRule rule = fixed(BACK, OUTPUT);
-        EnergyPortRules rules = new EnergyPortRules(FIXED, List.of(rule));
+        PortRule<EnergyPortId, EnergyPortMode> rule = fixed(BACK, OUTPUT);
+        PortRules<EnergyPortId, EnergyPortMode> rules = new PortRules<>(FIXED, List.of(rule));
 
         assertEquals(FIXED, rules.configurationType());
         assertEquals(List.of(rule), rules.rules());
@@ -51,12 +57,12 @@ class EnergyPortRulesTest {
 
     @Test
     void shouldAcceptFixedPortsWithDifferentModes() {
-        List<EnergyPortRule> source = List.of(
+        List<PortRule<EnergyPortId, EnergyPortMode>> source = List.of(
             fixed(BACK, OUTPUT),
             fixed(LEFT, INPUT),
             fixed(RIGHT, DISABLED)
         );
-        EnergyPortRules rules = new EnergyPortRules(FIXED, source);
+        PortRules<EnergyPortId, EnergyPortMode> rules = new PortRules<>(FIXED, source);
 
         assertEquals(source, rules.rules());
         assertEquals(Map.of(BACK, OUTPUT, LEFT, INPUT, RIGHT, DISABLED), rules.defaultModes());
@@ -64,7 +70,7 @@ class EnergyPortRulesTest {
 
     @Test
     void shouldAcceptConfigurablePortsWithDifferentAllowedModes() {
-        EnergyPortRules rules = configurableRules();
+        PortRules<EnergyPortId, EnergyPortMode> rules = configurableRules();
 
         assertEquals(CONFIGURABLE, rules.configurationType());
         assertEquals(3, rules.rules().size());
@@ -74,8 +80,8 @@ class EnergyPortRulesTest {
 
     @Test
     void shouldAcceptConfigurablePortWithAllThreeModes() {
-        EnergyPortRule rule = configurable(BACK, INPUT, INPUT, OUTPUT, DISABLED);
-        EnergyPortRules rules = new EnergyPortRules(CONFIGURABLE, List.of(rule));
+        PortRule<EnergyPortId, EnergyPortMode> rule = configurable(BACK, INPUT, INPUT, OUTPUT, DISABLED);
+        PortRules<EnergyPortId, EnergyPortMode> rules = new PortRules<>(CONFIGURABLE, List.of(rule));
 
         assertEquals(List.of(rule), rules.rules());
         assertEquals(Set.of(INPUT, OUTPUT, DISABLED), rules.allowedModes().get(BACK));
@@ -83,7 +89,7 @@ class EnergyPortRulesTest {
 
     @Test
     void shouldAcceptEmptyFixedConfiguration() {
-        EnergyPortRules rules = new EnergyPortRules(FIXED, List.of());
+        PortRules<EnergyPortId, EnergyPortMode> rules = new PortRules<EnergyPortId, EnergyPortMode>(FIXED, List.of());
 
         assertAll(
             () -> assertEquals(FIXED, rules.configurationType()),
@@ -96,7 +102,7 @@ class EnergyPortRulesTest {
 
     @Test
     void shouldAcceptEmptyConfigurableConfiguration() {
-        EnergyPortRules rules = new EnergyPortRules(CONFIGURABLE, List.of());
+        PortRules<EnergyPortId, EnergyPortMode> rules = new PortRules<EnergyPortId, EnergyPortMode>(CONFIGURABLE, List.of());
 
         assertAll(
             () -> assertEquals(CONFIGURABLE, rules.configurationType()),
@@ -109,41 +115,41 @@ class EnergyPortRulesTest {
 
     @Test
     void shouldRejectNullConfigurationType() {
-        assertThrows(NullPointerException.class, () -> new EnergyPortRules(null, List.of()));
+        assertThrows(NullPointerException.class, () -> new PortRules<EnergyPortId, EnergyPortMode>(null, List.of()));
     }
 
     @Test
     void shouldRejectNullRules() {
-        assertThrows(NullPointerException.class, () -> new EnergyPortRules(FIXED, null));
+        assertThrows(NullPointerException.class, () -> new PortRules<EnergyPortId, EnergyPortMode>(FIXED, null));
     }
 
     @Test
     void shouldRejectNullElementInRules() {
-        List<EnergyPortRule> source = Arrays.asList(fixed(BACK, OUTPUT), null);
+        List<PortRule<EnergyPortId, EnergyPortMode>> source = Arrays.asList(fixed(BACK, OUTPUT), null);
 
-        assertThrows(NullPointerException.class, () -> new EnergyPortRules(FIXED, source));
+        assertThrows(NullPointerException.class, () -> new PortRules<>(FIXED, source));
     }
 
     @Test
     void shouldRejectRepeatedIdenticalRule() {
-        EnergyPortRule rule = fixed(BACK, OUTPUT);
+        PortRule<EnergyPortId, EnergyPortMode> rule = fixed(BACK, OUTPUT);
 
         assertThrows(
             IllegalArgumentException.class,
-            () -> new EnergyPortRules(FIXED, List.of(rule, rule))
+            () -> new PortRules<>(FIXED, List.of(rule, rule))
         );
     }
 
     @Test
     void shouldRejectDuplicatePortIdWithDifferentRules() {
         // Разные экземпляры идентификатора с одинаковым значением.
-        EnergyPortRule first = fixed(BACK, OUTPUT);
-        EnergyPortRule second = fixed(new EnergyPortId(BACK.value()), DISABLED);
+        PortRule<EnergyPortId, EnergyPortMode> first = fixed(BACK, OUTPUT);
+        PortRule<EnergyPortId, EnergyPortMode> second = fixed(new EnergyPortId(BACK.value()), DISABLED);
         assertNotEquals(first, second);
 
         IllegalArgumentException error = assertThrows(
             IllegalArgumentException.class,
-            () -> new EnergyPortRules(FIXED, List.of(first, second))
+            () -> new PortRules<>(FIXED, List.of(first, second))
         );
 
         assertTrue(error.getMessage().contains(BACK.value()));
@@ -151,22 +157,22 @@ class EnergyPortRulesTest {
 
     @Test
     void shouldRejectDuplicatePortIdInConfigurableConfiguration() {
-        EnergyPortRule first = configurable(BACK, OUTPUT, OUTPUT, DISABLED);
-        EnergyPortRule second = configurable(BACK, INPUT, INPUT, DISABLED);
+        PortRule<EnergyPortId, EnergyPortMode> first = configurable(BACK, OUTPUT, OUTPUT, DISABLED);
+        PortRule<EnergyPortId, EnergyPortMode> second = configurable(BACK, INPUT, INPUT, DISABLED);
 
         assertThrows(
             IllegalArgumentException.class,
-            () -> new EnergyPortRules(CONFIGURABLE, List.of(first, second))
+            () -> new PortRules<>(CONFIGURABLE, List.of(first, second))
         );
     }
 
     @Test
     void shouldRejectFixedPortWithTwoAllowedModes() {
-        EnergyPortRule rule = configurable(BACK, OUTPUT, OUTPUT, DISABLED);
+        PortRule<EnergyPortId, EnergyPortMode> rule = configurable(BACK, OUTPUT, OUTPUT, DISABLED);
 
         IllegalArgumentException error = assertThrows(
             IllegalArgumentException.class,
-            () -> new EnergyPortRules(FIXED, List.of(rule))
+            () -> new PortRules<>(FIXED, List.of(rule))
         );
 
         assertAll(
@@ -178,11 +184,11 @@ class EnergyPortRulesTest {
 
     @Test
     void shouldRejectFixedPortWithThreeAllowedModes() {
-        EnergyPortRule rule = configurable(BACK, OUTPUT, INPUT, OUTPUT, DISABLED);
+        PortRule<EnergyPortId, EnergyPortMode> rule = configurable(BACK, OUTPUT, INPUT, OUTPUT, DISABLED);
 
         assertThrows(
             IllegalArgumentException.class,
-            () -> new EnergyPortRules(FIXED, List.of(rule))
+            () -> new PortRules<>(FIXED, List.of(rule))
         );
     }
 
@@ -190,7 +196,7 @@ class EnergyPortRulesTest {
     void shouldRejectConfigurablePortWithOneAllowedMode() {
         IllegalArgumentException error = assertThrows(
             IllegalArgumentException.class,
-            () -> new EnergyPortRules(CONFIGURABLE, List.of(fixed(BACK, OUTPUT)))
+            () -> new PortRules<>(CONFIGURABLE, List.of(fixed(BACK, OUTPUT)))
         );
 
         assertAll(
@@ -202,14 +208,14 @@ class EnergyPortRulesTest {
 
     @Test
     void shouldValidateEveryPortInFixedConfiguration() {
-        List<EnergyPortRule> source = List.of(
+        List<PortRule<EnergyPortId, EnergyPortMode>> source = List.of(
             fixed(BACK, OUTPUT),
             configurable(LEFT, DISABLED, OUTPUT, DISABLED)
         );
 
         IllegalArgumentException error = assertThrows(
             IllegalArgumentException.class,
-            () -> new EnergyPortRules(FIXED, source)
+            () -> new PortRules<>(FIXED, source)
         );
 
         assertTrue(error.getMessage().contains(LEFT.value()));
@@ -217,14 +223,14 @@ class EnergyPortRulesTest {
 
     @Test
     void shouldValidateEveryPortInConfigurableConfiguration() {
-        List<EnergyPortRule> source = List.of(
+        List<PortRule<EnergyPortId, EnergyPortMode>> source = List.of(
             configurable(BACK, OUTPUT, OUTPUT, DISABLED),
             fixed(LEFT, DISABLED)
         );
 
         IllegalArgumentException error = assertThrows(
             IllegalArgumentException.class,
-            () -> new EnergyPortRules(CONFIGURABLE, source)
+            () -> new PortRules<>(CONFIGURABLE, source)
         );
 
         assertTrue(error.getMessage().contains(LEFT.value()));
@@ -232,10 +238,10 @@ class EnergyPortRulesTest {
 
     @Test
     void shouldDefensivelyCopySourceList() {
-        EnergyPortRule back = fixed(BACK, OUTPUT);
-        EnergyPortRule left = fixed(LEFT, INPUT);
-        List<EnergyPortRule> source = new ArrayList<>(List.of(back, left));
-        EnergyPortRules rules = new EnergyPortRules(FIXED, source);
+        PortRule<EnergyPortId, EnergyPortMode> back = fixed(BACK, OUTPUT);
+        PortRule<EnergyPortId, EnergyPortMode> left = fixed(LEFT, INPUT);
+        List<PortRule<EnergyPortId, EnergyPortMode>> source = new ArrayList<>(List.of(back, left));
+        PortRules<EnergyPortId, EnergyPortMode> rules = new PortRules<>(FIXED, source);
 
         source.clear();
         source.add(fixed(RIGHT, DISABLED));
@@ -253,8 +259,8 @@ class EnergyPortRulesTest {
 
     @Test
     void shouldExposeUnmodifiableRulesList() {
-        EnergyPortRules rules = configurableRules();
-        List<EnergyPortRule> exposed = rules.rules();
+        PortRules<EnergyPortId, EnergyPortMode> rules = configurableRules();
+        List<PortRule<EnergyPortId, EnergyPortMode>> exposed = rules.rules();
 
         assertAll(
             () -> assertThrows(UnsupportedOperationException.class, exposed::clear),
@@ -269,7 +275,7 @@ class EnergyPortRulesTest {
 
     @Test
     void shouldPreservePortOrderAndIncludeDisabledPorts() {
-        EnergyPortRules rules = configurableRules();
+        PortRules<EnergyPortId, EnergyPortMode> rules = configurableRules();
 
         assertEquals(List.of(RIGHT, BACK, LEFT), rules.portIds());
     }
@@ -287,7 +293,7 @@ class EnergyPortRulesTest {
 
     @Test
     void shouldReturnDefaultModesForEveryPort() {
-        EnergyPortRules rules = configurableRules();
+        PortRules<EnergyPortId, EnergyPortMode> rules = configurableRules();
 
         assertEquals(Map.of(RIGHT, DISABLED, BACK, OUTPUT, LEFT, INPUT), rules.defaultModes());
     }
@@ -305,7 +311,7 @@ class EnergyPortRulesTest {
 
     @Test
     void shouldReturnAllowedModesForEveryPort() {
-        EnergyPortRules rules = configurableRules();
+        PortRules<EnergyPortId, EnergyPortMode> rules = configurableRules();
 
         assertEquals(
             Map.of(
@@ -321,7 +327,7 @@ class EnergyPortRulesTest {
 
     @Test
     void shouldReturnDeeplyUnmodifiableAllowedModes() {
-        EnergyPortRules rules = configurableRules();
+        PortRules<EnergyPortId, EnergyPortMode> rules = configurableRules();
         Map<EnergyPortId, Set<EnergyPortMode>> modes = rules.allowedModes();
 
         assertAll(
@@ -346,13 +352,14 @@ class EnergyPortRulesTest {
 
     @Test
     void shouldProvideDefaultsForFixedPolicy() {
-        EnergyPortRules rules = new EnergyPortRules(
+        PortRules<EnergyPortId, EnergyPortMode> rules = new PortRules<>(
             FIXED,
             List.of(fixed(BACK, OUTPUT), fixed(LEFT, INPUT), fixed(RIGHT, DISABLED))
         );
         AtomicBoolean available = new AtomicBoolean(true);
-        EnergyPortPolicy policy = new FixedEnergyPortPolicy(
+        PortPolicy<EnergyPortId, EnergyPortMode> policy = new FixedPortPolicy<>(
             rules.defaultModes(),
+            DISABLED,
             ignored -> available.get()
         );
 
@@ -372,15 +379,17 @@ class EnergyPortRulesTest {
 
     @Test
     void shouldProvideDefaultsAndAllowedModesForConfigurablePolicy() {
-        EnergyPortRules rules = configurableRules();
+        PortRules<EnergyPortId, EnergyPortMode> rules = configurableRules();
         AtomicInteger changes = new AtomicInteger();
-        EnergyPortConfiguration configuration = new EnergyPortConfiguration(
+        PortConfiguration<EnergyPortId, EnergyPortMode> configuration = new PortConfiguration<>(
             rules.defaultModes(),
+            DISABLED,
             ignored -> changes.incrementAndGet()
         );
         AtomicBoolean available = new AtomicBoolean(true);
-        EnergyPortPolicy policy = new ConfigurableEnergyPortPolicy(
+        PortPolicy<EnergyPortId, EnergyPortMode> policy = new ConfigurablePortPolicy<>(
             rules.allowedModes(),
+            DISABLED,
             configuration::getMode,
             ignored -> available.get()
         );
@@ -410,18 +419,18 @@ class EnergyPortRulesTest {
 
     @Test
     void shouldCompareRulesByConfigurationTypeAndOrderedValues() {
-        EnergyPortRules first = configurableRules();
-        EnergyPortRules same = configurableRules();
-        List<EnergyPortRule> reordered = new ArrayList<>(first.rules());
+        PortRules<EnergyPortId, EnergyPortMode> first = configurableRules();
+        PortRules<EnergyPortId, EnergyPortMode> same = configurableRules();
+        List<PortRule<EnergyPortId, EnergyPortMode>> reordered = new ArrayList<>(first.rules());
         java.util.Collections.swap(reordered, 0, 1);
 
         assertAll(
             () -> assertEquals(first, same),
             () -> assertEquals(first.hashCode(), same.hashCode()),
-            () -> assertNotEquals(first, new EnergyPortRules(CONFIGURABLE, reordered)),
+            () -> assertNotEquals(first, new PortRules<>(CONFIGURABLE, reordered)),
             () -> assertNotEquals(
-                new EnergyPortRules(FIXED, List.of()),
-                new EnergyPortRules(CONFIGURABLE, List.of())
+                new PortRules<EnergyPortId, EnergyPortMode>(FIXED, List.of()),
+                new PortRules<EnergyPortId, EnergyPortMode>(CONFIGURABLE, List.of())
             )
         );
     }

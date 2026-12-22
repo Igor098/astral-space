@@ -15,6 +15,11 @@ import ru.greatdragonx.astralspace.common.item.storage.ItemSlotDefinition;
 import ru.greatdragonx.astralspace.common.item.storage.ItemSlotId;
 import ru.greatdragonx.astralspace.common.item.storage.ItemSlotRole;
 import ru.greatdragonx.astralspace.common.item.storage.MachineItemStorage;
+import ru.greatdragonx.astralspace.common.machine.port.ConfigurablePortPolicy;
+import ru.greatdragonx.astralspace.common.machine.port.PortPolicy;
+import ru.greatdragonx.astralspace.common.machine.port.PortRule;
+import ru.greatdragonx.astralspace.common.machine.port.PortRules;
+import ru.greatdragonx.astralspace.common.machine.port.ResourceEndpointHandler;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -41,11 +46,11 @@ class ItemEndpointHandlerTest {
         assertAll(
             () -> assertThrows(
                 NullPointerException.class,
-                () -> new ItemEndpointHandler(null, f.validity)
+                () -> new ResourceEndpointHandler<>(null, f.validity, ItemResource.EMPTY)
             ),
             () -> assertThrows(
                 NullPointerException.class,
-                () -> new ItemEndpointHandler(f.delegate, null)
+                () -> new ResourceEndpointHandler<>(f.delegate, null, ItemResource.EMPTY)
             )
         );
         f.assertNoInteractions();
@@ -600,7 +605,11 @@ class ItemEndpointHandlerTest {
     private static final class Fixture {
         final RecordingHandler delegate = new RecordingHandler();
         final RecordingValidity validity = new RecordingValidity();
-        final ItemEndpointHandler handler = new ItemEndpointHandler(delegate, validity);
+        final ResourceEndpointHandler<ItemResource> handler = new ResourceEndpointHandler<>(
+            delegate,
+            validity,
+            ItemResource.EMPTY
+        );
 
         void assertNoInteractions() {
             assertEquals(0, validity.calls);
@@ -735,7 +744,7 @@ class ItemEndpointHandlerTest {
         final AtomicBoolean validity = new AtomicBoolean(true);
         final AtomicReference<ItemPortMode> mode = new AtomicReference<>(INPUT);
         final MachineItemStorage storage;
-        final ItemEndpointHandler handler;
+        final ResourceEndpointHandler<ItemResource> handler;
 
         StorageFixture() {
             ItemPortId port = new ItemPortId("test.port");
@@ -747,23 +756,25 @@ class ItemEndpointHandlerTest {
                 resource -> true
             ));
             storage = new MachineItemStorage(definitions, notifications::incrementAndGet);
-            ItemPortRules rules = new ItemPortRules(
-                ItemPortRules.ConfigurationType.CONFIGURABLE,
-                List.of(new ItemPortRule(port, INPUT, Set.of(INPUT, SERVICE, DISABLED)))
+            PortRules<ItemPortId, ItemPortMode> rules = new PortRules<>(
+                PortRules.ConfigurationType.CONFIGURABLE,
+                List.of(new PortRule<>(port, INPUT, Set.of(INPUT, SERVICE, DISABLED)))
             );
             ItemPortRouting routing = new ItemPortRouting(
                 Map.of(port, new ItemPortRoute(List.of(slot), List.of(), List.of(slot))),
                 definitions,
                 rules
             );
-            ItemPortPolicy policy = new ConfigurableItemPortPolicy(
+            PortPolicy<ItemPortId, ItemPortMode> policy = new ConfigurablePortPolicy<>(
                 rules.allowedModes(),
+                DISABLED,
                 id -> mode.get(),
                 id -> true
             );
-            handler = new ItemEndpointHandler(
+            handler = new ResourceEndpointHandler<>(
                 new ItemPortHandler(port, policy, routing, storage),
-                validity::get
+                validity::get,
+                ItemResource.EMPTY
             );
         }
     }

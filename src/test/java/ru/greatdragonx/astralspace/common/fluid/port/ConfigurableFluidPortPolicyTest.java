@@ -2,6 +2,7 @@ package ru.greatdragonx.astralspace.common.fluid.port;
 
 import org.jspecify.annotations.NonNull;
 import org.junit.jupiter.api.Test;
+import ru.greatdragonx.astralspace.common.machine.port.ConfigurablePortPolicy;
 
 import java.util.HashMap;
 import java.util.HashSet;
@@ -24,13 +25,14 @@ class ConfigurableFluidPortPolicyTest {
         FluidPortMode.SERVICE
     );
 
-    private @NonNull ConfigurableFluidPortPolicy createPolicy(
+    private @NonNull ConfigurablePortPolicy<FluidPortId, FluidPortMode> createPolicy(
         @NonNull Map<FluidPortId, Set<FluidPortMode>> allowed,
         @NonNull Map<FluidPortId, FluidPortMode> current
     )
     {
-        return new ConfigurableFluidPortPolicy(
+        return new ConfigurablePortPolicy<>(
             allowed,
+            FluidPortMode.DISABLED,
             current::get,
             id -> true
         );
@@ -41,30 +43,33 @@ class ConfigurableFluidPortPolicyTest {
         assertAll(
             () -> assertThrows(
                 NullPointerException.class,
-                () -> new ConfigurableFluidPortPolicy(
+                () -> new ConfigurablePortPolicy<FluidPortId, FluidPortMode>(
                     null,
+                    FluidPortMode.DISABLED,
                     id -> FluidPortMode.INPUT,
                     id -> true
                 )
             ),
             () -> assertThrows(
                 NullPointerException.class,
-                () -> new ConfigurableFluidPortPolicy(
+                () -> new ConfigurablePortPolicy<FluidPortId, FluidPortMode>(
                     Map.of(
                         PORT,
                         ALL_MODES
                     ),
+                    FluidPortMode.DISABLED,
                     null,
                     id -> true
                 )
             ),
             () -> assertThrows(
                 NullPointerException.class,
-                () -> new ConfigurableFluidPortPolicy(
+                () -> new ConfigurablePortPolicy<FluidPortId, FluidPortMode>(
                     Map.of(
                         PORT,
                         ALL_MODES
                     ),
+                    FluidPortMode.DISABLED,
                     id -> FluidPortMode.INPUT,
                     null
                 )
@@ -165,11 +170,12 @@ class ConfigurableFluidPortPolicyTest {
         AtomicInteger modeCalls = new AtomicInteger();
         AtomicInteger availabilityCalls = new AtomicInteger();
 
-        new ConfigurableFluidPortPolicy(
+        new ConfigurablePortPolicy<FluidPortId, FluidPortMode>(
             Map.of(
                 PORT,
                 ALL_MODES
             ),
+            FluidPortMode.DISABLED,
             id -> {
                 modeCalls.incrementAndGet();
                 return FluidPortMode.INPUT;
@@ -362,11 +368,12 @@ class ConfigurableFluidPortPolicyTest {
         AtomicInteger modeCalls = new AtomicInteger();
         AtomicInteger availabilityCalls = new AtomicInteger();
 
-        var policy = new ConfigurableFluidPortPolicy(
+        var policy = new ConfigurablePortPolicy<FluidPortId, FluidPortMode>(
             Map.of(
                 PORT,
                 ALL_MODES
             ),
+            FluidPortMode.DISABLED,
             id -> {
                 modeCalls.incrementAndGet();
                 return FluidPortMode.INPUT;
@@ -398,11 +405,12 @@ class ConfigurableFluidPortPolicyTest {
         AtomicInteger modeCalls = new AtomicInteger();
         AtomicInteger availabilityCalls = new AtomicInteger();
 
-        var policy = new ConfigurableFluidPortPolicy(
+        var policy = new ConfigurablePortPolicy<FluidPortId, FluidPortMode>(
             Map.of(
                 PORT,
                 ALL_MODES
             ),
+            FluidPortMode.DISABLED,
             id -> {
                 modeCalls.incrementAndGet();
                 return FluidPortMode.OUTPUT;
@@ -443,11 +451,12 @@ class ConfigurableFluidPortPolicyTest {
     void shouldRespectDynamicAvailabilityWithoutLosingCurrentMode() {
         AtomicBoolean available = new AtomicBoolean(false);
 
-        var policy = new ConfigurableFluidPortPolicy(
+        var policy = new ConfigurablePortPolicy<FluidPortId, FluidPortMode>(
             Map.of(
                 PORT,
                 ALL_MODES
             ),
+            FluidPortMode.DISABLED,
             id -> FluidPortMode.OUTPUT,
             id -> available.get()
         );

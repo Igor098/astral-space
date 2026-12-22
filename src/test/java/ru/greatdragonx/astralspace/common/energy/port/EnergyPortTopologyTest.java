@@ -4,6 +4,8 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import org.junit.jupiter.api.Test;
 import ru.greatdragonx.astralspace.common.machine.WorldPortPoint;
+import ru.greatdragonx.astralspace.common.machine.port.PortPoint;
+import ru.greatdragonx.astralspace.common.machine.port.PortTopology;
 
 import java.util.*;
 
@@ -20,7 +22,7 @@ class EnergyPortTopologyTest {
 
     @Test
     void shouldAcceptEmptyTopology() {
-        EnergyPortTopology topology = topology();
+        PortTopology<EnergyPortId> topology = topology();
 
         assertAll(
             () -> assertTrue(topology.points().isEmpty()),
@@ -30,79 +32,79 @@ class EnergyPortTopologyTest {
 
     @Test
     void shouldAcceptDifferentFacesAtSamePosition() {
-        EnergyPortPoint a = point(A, BlockPos.ZERO, SOUTH);
-        EnergyPortPoint b = point(B, BlockPos.ZERO, EAST);
+        PortPoint<EnergyPortId> a = point(A, BlockPos.ZERO, SOUTH);
+        PortPoint<EnergyPortId> b = point(B, BlockPos.ZERO, EAST);
 
         assertEquals(List.of(a, b), topology(a, b).points());
     }
 
     @Test
     void shouldAcceptSameFaceAtDifferentPositions() {
-        EnergyPortPoint a = point(A, new BlockPos(-1, 0, 1), SOUTH);
-        EnergyPortPoint b = point(B, new BlockPos(1, 0, 1), SOUTH);
+        PortPoint<EnergyPortId> a = point(A, new BlockPos(-1, 0, 1), SOUTH);
+        PortPoint<EnergyPortId> b = point(B, new BlockPos(1, 0, 1), SOUTH);
 
         assertEquals(List.of(a, b), topology(a, b).points());
     }
 
     @Test
     void shouldAcceptDifferentPositionsAndFaces() {
-        EnergyPortPoint a = point(A, new BlockPos(-2, -3, 4), WEST);
-        EnergyPortPoint b = point(B, new BlockPos(2, 3, -4), UP);
+        PortPoint<EnergyPortId> a = point(A, new BlockPos(-2, -3, 4), WEST);
+        PortPoint<EnergyPortId> b = point(B, new BlockPos(2, 3, -4), UP);
 
         assertEquals(List.of(a, b), topology(a, b).points());
     }
 
     @Test
     void shouldRejectNullPointsList() {
-        assertThrows(NullPointerException.class, () -> new EnergyPortTopology(null));
+        assertThrows(NullPointerException.class, () -> new PortTopology<>(null));
     }
 
     @Test
     void shouldRejectNullPointInList() {
-        List<EnergyPortPoint> points = new ArrayList<>();
+        List<PortPoint<EnergyPortId>> points = new ArrayList<>();
         points.add(point(A, BlockPos.ZERO, SOUTH));
         points.add(null);
 
-        assertThrows(NullPointerException.class, () -> new EnergyPortTopology(points));
+        assertThrows(NullPointerException.class, () -> new PortTopology<>(points));
     }
 
     @Test
     void shouldRejectRepeatedPoint() {
-        EnergyPortPoint a = point(A, BlockPos.ZERO, SOUTH);
+        PortPoint<EnergyPortId> a = point(A, BlockPos.ZERO, SOUTH);
 
         assertThrows(IllegalArgumentException.class, () -> topology(a, a));
     }
 
     @Test
     void shouldRejectDuplicateIdEvenWhenPhysicalPointsDiffer() {
-        EnergyPortPoint a = point(A, BlockPos.ZERO, SOUTH);
-        EnergyPortPoint b = point(new EnergyPortId(A.value()), new BlockPos(1, 2, 3), EAST);
+        PortPoint<EnergyPortId> a = point(A, BlockPos.ZERO, SOUTH);
+        PortPoint<EnergyPortId> b = point(new EnergyPortId(A.value()), new BlockPos(1, 2, 3), EAST);
 
         assertThrows(IllegalArgumentException.class, () -> topology(a, b));
     }
 
     @Test
     void shouldRejectDuplicatePhysicalPointWithDifferentIds() {
-        EnergyPortPoint a = point(A, new BlockPos(2, 3, 4), UP);
-        EnergyPortPoint b = point(B, new BlockPos(2, 3, 4), UP);
+        PortPoint<EnergyPortId> a = point(A, new BlockPos(2, 3, 4), UP);
+        PortPoint<EnergyPortId> b = point(B, new BlockPos(2, 3, 4), UP);
 
         assertThrows(IllegalArgumentException.class, () -> topology(a, b));
     }
 
     @Test
     void shouldDetectPhysicalConflictAfterOtherValidPoints() {
-        EnergyPortPoint a = point(A, BlockPos.ZERO, SOUTH);
-        EnergyPortPoint b = point(B, BlockPos.ZERO, EAST);
-        EnergyPortPoint c = point(C, BlockPos.ZERO, SOUTH);
+        PortPoint<EnergyPortId> a = point(A, BlockPos.ZERO, SOUTH);
+        PortPoint<EnergyPortId> b = point(B, BlockPos.ZERO, EAST);
+        PortPoint<EnergyPortId> c = point(C, BlockPos.ZERO, SOUTH);
 
         assertThrows(IllegalArgumentException.class, () -> topology(a, b, c));
     }
 
     @Test
     void shouldDefensivelyCopyPointsList() {
-        EnergyPortPoint a = point(A, BlockPos.ZERO, SOUTH);
-        List<EnergyPortPoint> source = new ArrayList<>(List.of(a));
-        EnergyPortTopology topology = new EnergyPortTopology(source);
+        PortPoint<EnergyPortId> a = point(A, BlockPos.ZERO, SOUTH);
+        List<PortPoint<EnergyPortId>> source = new ArrayList<>(List.of(a));
+        PortTopology<EnergyPortId> topology = new PortTopology<>(source);
 
         source.clear();
         source.add(point(B, BlockPos.ZERO, EAST));
@@ -115,9 +117,9 @@ class EnergyPortTopologyTest {
 
     @Test
     void shouldExposeUnmodifiablePointsList() {
-        EnergyPortPoint a = point(A, BlockPos.ZERO, SOUTH);
-        EnergyPortTopology topology = topology(a);
-        List<EnergyPortPoint> points = topology.points();
+        PortPoint<EnergyPortId> a = point(A, BlockPos.ZERO, SOUTH);
+        PortTopology<EnergyPortId> topology = topology(a);
+        List<PortPoint<EnergyPortId>> points = topology.points();
 
         assertAll(
             () -> assertThrows(
@@ -131,7 +133,7 @@ class EnergyPortTopologyTest {
 
     @Test
     void shouldPreserveDeclarationOrderInPortIds() {
-        EnergyPortTopology topology = topology(
+        PortTopology<EnergyPortId> topology = topology(
             point(C, BlockPos.ZERO, UP),
             point(A, BlockPos.ZERO, SOUTH),
             point(B, BlockPos.ZERO, EAST)
@@ -153,11 +155,11 @@ class EnergyPortTopologyTest {
 
     @Test
     void shouldCompareTopologiesByOrderedPointValues() {
-        EnergyPortTopology first = topology(
+        PortTopology<EnergyPortId> first = topology(
             point(A, new BlockPos(1, 2, 3), SOUTH),
             point(B, BlockPos.ZERO, EAST)
         );
-        EnergyPortTopology equal = topology(
+        PortTopology<EnergyPortId> equal = topology(
             point(
                 new EnergyPortId(A.value()),
                 new BlockPos(1, 2, 3),
@@ -165,7 +167,7 @@ class EnergyPortTopologyTest {
             ),
             point(B, BlockPos.ZERO, EAST)
         );
-        EnergyPortTopology reordered = topology(first.points().get(1), first.points().get(0));
+        PortTopology<EnergyPortId> reordered = topology(first.points().get(1), first.points().get(0));
 
         assertAll(
             () -> assertEquals(first, equal),
@@ -176,7 +178,7 @@ class EnergyPortTopologyTest {
 
     @Test
     void shouldResolveDistinctCoordinatesForAllFourFacings() {
-        EnergyPortTopology topology = topology(point(A, new BlockPos(2, 1, 3), SOUTH));
+        PortTopology<EnergyPortId> topology = topology(point(A, new BlockPos(2, 1, 3), SOUTH));
 
         assertAll(
             () -> assertResolved(topology, A, ORIGIN, NORTH, new BlockPos(102, 65, 203), SOUTH),
@@ -189,7 +191,7 @@ class EnergyPortTopologyTest {
     @Test
     void shouldResolveNegativeOffsetsAndNegativeOrigin() {
         BlockPos origin = new BlockPos(-100, 40, -200);
-        EnergyPortTopology topology = topology(point(A, new BlockPos(-3, -2, 4), EAST));
+        PortTopology<EnergyPortId> topology = topology(point(A, new BlockPos(-3, -2, 4), EAST));
 
         assertAll(
             () -> assertResolved(topology, A, origin, NORTH, new BlockPos(-103, 38, -196), EAST),
@@ -201,7 +203,7 @@ class EnergyPortTopologyTest {
 
     @Test
     void shouldPreserveZeroOffsetForAllFacings() {
-        EnergyPortTopology topology = topology(point(A, BlockPos.ZERO, UP));
+        PortTopology<EnergyPortId> topology = topology(point(A, BlockPos.ZERO, UP));
 
         for (Direction facing : FACINGS) {
             assertResolved(topology, A, ORIGIN, facing, ORIGIN, UP);
@@ -210,7 +212,7 @@ class EnergyPortTopologyTest {
 
     @Test
     void shouldPreserveVerticalOffsetForAllFacings() {
-        EnergyPortTopology topology = topology(point(A, new BlockPos(0, -5, 0), DOWN));
+        PortTopology<EnergyPortId> topology = topology(point(A, new BlockPos(0, -5, 0), DOWN));
 
         for (Direction facing : FACINGS) {
             assertResolved(topology, A, ORIGIN, facing, new BlockPos(100, 59, 200), DOWN);
@@ -225,7 +227,7 @@ class EnergyPortTopologyTest {
 
         for (int i = 0; i < FACINGS.length; i++) {
             for (int j = 0; j < localFaces.length; j++) {
-                EnergyPortTopology topology = topology(point(A, BlockPos.ZERO, localFaces[j]));
+                PortTopology<EnergyPortId> topology = topology(point(A, BlockPos.ZERO, localFaces[j]));
                 String context = "Facing: " + FACINGS[i] + ", local face: " + localFaces[j];
 
                 assertEquals(
@@ -244,7 +246,7 @@ class EnergyPortTopologyTest {
 
     @Test
     void shouldResolveTwoPortsWithSameLocalFaceIndependently() {
-        EnergyPortTopology topology = twoOutputs();
+        PortTopology<EnergyPortId> topology = twoOutputs();
 
         assertAll(
             () -> assertResolved(topology, A, ORIGIN, NORTH, new BlockPos(99, 64, 201), SOUTH),
@@ -260,7 +262,7 @@ class EnergyPortTopologyTest {
 
     @Test
     void shouldResolvePortByEqualIdRatherThanReference() {
-        EnergyPortTopology topology = twoOutputs();
+        PortTopology<EnergyPortId> topology = twoOutputs();
         EnergyPortId requested = new EnergyPortId(B.value());
 
         assertNotSame(B, requested);
@@ -269,8 +271,8 @@ class EnergyPortTopologyTest {
 
     @Test
     void shouldResolveRelativeToEachRequestedOriginWithoutChangingTopology() {
-        EnergyPortTopology topology = topology(point(A, new BlockPos(2, 1, 3), SOUTH));
-        List<EnergyPortPoint> original = topology.points();
+        PortTopology<EnergyPortId> topology = topology(point(A, new BlockPos(2, 1, 3), SOUTH));
+        List<PortPoint<EnergyPortId>> original = topology.points();
 
         assertResolved(topology, A, ORIGIN, EAST, new BlockPos(97, 65, 202), WEST);
         assertResolved(topology, A, new BlockPos(10, 20, 30), EAST, new BlockPos(7, 21, 32), WEST);
@@ -283,7 +285,7 @@ class EnergyPortTopologyTest {
     @Test
     void shouldNotAliasMutableOriginEvenForZeroOffset() {
         BlockPos.MutableBlockPos origin = new BlockPos.MutableBlockPos(100, 64, 200);
-        EnergyPortTopology topology = topology(point(A, BlockPos.ZERO, SOUTH));
+        PortTopology<EnergyPortId> topology = topology(point(A, BlockPos.ZERO, SOUTH));
         WorldPortPoint resolved = topology.resolvePort(A, origin, NORTH).orElseThrow();
 
         origin.set(10, 20, 30);
@@ -307,7 +309,7 @@ class EnergyPortTopologyTest {
 
     @Test
     void shouldRejectNullResolveArgumentsBeforeSearching() {
-        for (EnergyPortTopology topology : List.of(topology(), twoOutputs())) {
+        for (PortTopology<EnergyPortId> topology : List.of(topology(), twoOutputs())) {
             assertAll(
                 () -> assertThrows(
                     NullPointerException.class,
@@ -327,7 +329,7 @@ class EnergyPortTopologyTest {
 
     @Test
     void shouldRejectVerticalResolveFacingEvenWhenPortIsMissing() {
-        for (EnergyPortTopology topology : List.of(
+        for (PortTopology<EnergyPortId> topology : List.of(
             topology(),
             twoOutputs(),
             topology(point(A, BlockPos.ZERO, UP))
@@ -350,7 +352,7 @@ class EnergyPortTopologyTest {
 
     @Test
     void shouldFindTwoOutputsForAllFourFacings() {
-        EnergyPortTopology topology = twoOutputs();
+        PortTopology<EnergyPortId> topology = twoOutputs();
 
         assertAll(
             () -> assertFound(topology, A, new BlockPos(99, 64, 201), SOUTH, ORIGIN, NORTH),
@@ -366,7 +368,7 @@ class EnergyPortTopologyTest {
 
     @Test
     void shouldDistinguishDifferentFacesAtSameWorldPosition() {
-        EnergyPortTopology topology = topology(
+        PortTopology<EnergyPortId> topology = topology(
             point(A, new BlockPos(2, 1, 3), SOUTH),
             point(B, new BlockPos(2, 1, 3), EAST),
             point(C, new BlockPos(2, 1, 3), UP)
@@ -383,7 +385,7 @@ class EnergyPortTopologyTest {
 
     @Test
     void shouldDistinguishPortsAtDifferentHeights() {
-        EnergyPortTopology topology = topology(
+        PortTopology<EnergyPortId> topology = topology(
             point(A, new BlockPos(0, -1, 0), UP),
             point(B, new BlockPos(0, 2, 0), UP)
         );
@@ -413,7 +415,7 @@ class EnergyPortTopologyTest {
 
     @Test
     void shouldNotTreatNeighborPositionAsPortPosition() {
-        EnergyPortTopology topology = topology(point(A, BlockPos.ZERO, SOUTH));
+        PortTopology<EnergyPortId> topology = topology(point(A, BlockPos.ZERO, SOUTH));
 
         assertEquals(
             Optional.empty(),
@@ -423,7 +425,7 @@ class EnergyPortTopologyTest {
 
     @Test
     void shouldUseRequestedFacingInsteadOfPreviousFacing() {
-        EnergyPortTopology topology = topology(point(A, new BlockPos(2, 1, 3), SOUTH));
+        PortTopology<EnergyPortId> topology = topology(point(A, new BlockPos(2, 1, 3), SOUTH));
         BlockPos northPosition = new BlockPos(102, 65, 203);
         BlockPos eastPosition = new BlockPos(97, 65, 202);
 
@@ -435,7 +437,7 @@ class EnergyPortTopologyTest {
 
     @Test
     void shouldUseRequestedOriginInsteadOfPreviousOrigin() {
-        EnergyPortTopology topology = topology(point(A, new BlockPos(2, 1, 3), SOUTH));
+        PortTopology<EnergyPortId> topology = topology(point(A, new BlockPos(2, 1, 3), SOUTH));
         BlockPos otherOrigin = new BlockPos(-10, 30, -20);
         BlockPos originalPosition = new BlockPos(97, 65, 202);
         BlockPos newPosition = new BlockPos(-13, 31, -18);
@@ -455,7 +457,7 @@ class EnergyPortTopologyTest {
 
     @Test
     void shouldRejectNullFindArgumentsBeforeSearching() {
-        for (EnergyPortTopology topology : List.of(topology(), twoOutputs())) {
+        for (PortTopology<EnergyPortId> topology : List.of(topology(), twoOutputs())) {
             assertAll(
                 () -> assertThrows(
                     NullPointerException.class,
@@ -476,7 +478,7 @@ class EnergyPortTopologyTest {
 
     @Test
     void shouldRejectVerticalFindFacingEvenWithVerticalOutwardFace() {
-        for (EnergyPortTopology topology : List.of(
+        for (PortTopology<EnergyPortId> topology : List.of(
             topology(),
             twoOutputs(),
             topology(point(A, BlockPos.ZERO, UP))
@@ -495,7 +497,7 @@ class EnergyPortTopologyTest {
 
     @Test
     void shouldRoundTripEveryPortAcrossAllFacingsAndMultipleOrigins() {
-        EnergyPortTopology topology = topology(
+        PortTopology<EnergyPortId> topology = topology(
             point(A, new BlockPos(-1, 0, 1), SOUTH),
             point(B, new BlockPos(1, 0, 1), SOUTH),
             point(C, new BlockPos(-1, 0, 1), UP),
@@ -526,15 +528,16 @@ class EnergyPortTopologyTest {
         }
     }
 
-    private static EnergyPortPoint point(EnergyPortId id, BlockPos offset, Direction face) {
-        return new EnergyPortPoint(id, offset, face);
+    private static PortPoint<EnergyPortId> point(EnergyPortId id, BlockPos offset, Direction face) {
+        return new PortPoint<>(id, offset, face);
     }
 
-    private static EnergyPortTopology topology(EnergyPortPoint... points) {
-        return new EnergyPortTopology(List.of(points));
+    @SafeVarargs
+    private static PortTopology<EnergyPortId> topology(PortPoint<EnergyPortId>... points) {
+        return new PortTopology<>(List.of(points));
     }
 
-    private static EnergyPortTopology twoOutputs() {
+    private static PortTopology<EnergyPortId> twoOutputs() {
         return topology(
             point(A, new BlockPos(-1, 0, 1), SOUTH),
             point(B, new BlockPos(1, 0, 1), SOUTH)
@@ -542,7 +545,7 @@ class EnergyPortTopologyTest {
     }
 
     private static void assertResolved(
-        EnergyPortTopology topology,
+        PortTopology<EnergyPortId> topology,
         EnergyPortId id,
         BlockPos origin,
         Direction facing,
@@ -560,7 +563,7 @@ class EnergyPortTopologyTest {
     }
 
     private static void assertFound(
-        EnergyPortTopology topology,
+        PortTopology<EnergyPortId> topology,
         EnergyPortId expectedId,
         BlockPos worldPos,
         Direction outwardFace,

@@ -1,6 +1,13 @@
 package ru.greatdragonx.astralspace.common.item.port;
 
 import org.junit.jupiter.api.Test;
+import ru.greatdragonx.astralspace.common.machine.port.ConfigurablePortPolicy;
+import ru.greatdragonx.astralspace.common.machine.port.FixedPortPolicy;
+import ru.greatdragonx.astralspace.common.machine.port.PortConfiguration;
+import ru.greatdragonx.astralspace.common.machine.port.PortPolicy;
+import ru.greatdragonx.astralspace.common.machine.port.PortPolicyFactory;
+import ru.greatdragonx.astralspace.common.machine.port.PortRule;
+import ru.greatdragonx.astralspace.common.machine.port.PortRules;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -12,8 +19,8 @@ import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static ru.greatdragonx.astralspace.common.item.port.ItemPortMode.*;
-import static ru.greatdragonx.astralspace.common.item.port.ItemPortRules.ConfigurationType.CONFIGURABLE;
-import static ru.greatdragonx.astralspace.common.item.port.ItemPortRules.ConfigurationType.FIXED;
+import static ru.greatdragonx.astralspace.common.machine.port.PortRules.ConfigurationType.CONFIGURABLE;
+import static ru.greatdragonx.astralspace.common.machine.port.PortRules.ConfigurationType.FIXED;
 
 class ItemPortPolicyFactoryTest {
     private static final ItemPortId BACK = new ItemPortId("test.back");
@@ -22,31 +29,34 @@ class ItemPortPolicyFactoryTest {
     private static final ItemPortId FRONT = new ItemPortId("test.front");
     private static final ItemPortId UNKNOWN = new ItemPortId("test.unknown");
 
-    private static ItemPortRules fixedRules() {
-        return new ItemPortRules(
+    private static PortRules<ItemPortId, ItemPortMode> fixedRules() {
+        return new PortRules<>(
             FIXED, List.of(
-            new ItemPortRule(BACK, OUTPUT, Set.of(OUTPUT)),
-            new ItemPortRule(LEFT, INPUT, Set.of(INPUT)),
-            new ItemPortRule(RIGHT, DISABLED, Set.of(DISABLED)),
-            new ItemPortRule(FRONT, SERVICE, Set.of(SERVICE))
+            new PortRule<>(BACK, OUTPUT, Set.of(OUTPUT)),
+            new PortRule<>(LEFT, INPUT, Set.of(INPUT)),
+            new PortRule<>(RIGHT, DISABLED, Set.of(DISABLED)),
+            new PortRule<>(FRONT, SERVICE, Set.of(SERVICE))
         )
         );
     }
 
-    private static ItemPortRules configurableRules() {
-        return new ItemPortRules(
+    private static PortRules<ItemPortId, ItemPortMode> configurableRules() {
+        return new PortRules<>(
             CONFIGURABLE, List.of(
-            new ItemPortRule(BACK, OUTPUT, Set.of(OUTPUT, DISABLED)),
-            new ItemPortRule(LEFT, INPUT, Set.of(INPUT, SERVICE, DISABLED)),
-            new ItemPortRule(RIGHT, DISABLED, Set.of(INPUT, OUTPUT, DISABLED)),
-            new ItemPortRule(FRONT, SERVICE, Set.of(INPUT, SERVICE, DISABLED))
+            new PortRule<>(BACK, OUTPUT, Set.of(OUTPUT, DISABLED)),
+            new PortRule<>(LEFT, INPUT, Set.of(INPUT, SERVICE, DISABLED)),
+            new PortRule<>(RIGHT, DISABLED, Set.of(INPUT, OUTPUT, DISABLED)),
+            new PortRule<>(FRONT, SERVICE, Set.of(INPUT, SERVICE, DISABLED))
         )
         );
     }
 
-    private static ItemPortPolicyFactory.Result create(ItemPortRules rules) {
-        return ItemPortPolicyFactory.create(
-            rules, ignored -> true, ignored -> {
+    private static PortPolicyFactory.Result<ItemPortId, ItemPortMode> create(
+        PortRules<ItemPortId, ItemPortMode> rules
+    )
+    {
+        return PortPolicyFactory.create(
+            rules, DISABLED, ignored -> true, ignored -> {
             }
         );
     }
@@ -55,8 +65,8 @@ class ItemPortPolicyFactoryTest {
     void shouldRejectNullRules() {
         assertThrows(
             NullPointerException.class,
-            () -> ItemPortPolicyFactory.create(
-                null, ignored -> true, ignored -> {
+            () -> PortPolicyFactory.<ItemPortId, ItemPortMode>create(
+                null, DISABLED, ignored -> true, ignored -> {
                 }
             )
         );
@@ -64,11 +74,11 @@ class ItemPortPolicyFactoryTest {
 
     @Test
     void shouldRejectNullAvailabilityForBothConfigurationTypes() {
-        for (ItemPortRules rules : List.of(fixedRules(), configurableRules())) {
+        for (PortRules<ItemPortId, ItemPortMode> rules : List.of(fixedRules(), configurableRules())) {
             assertThrows(
                 NullPointerException.class,
-                () -> ItemPortPolicyFactory.create(
-                    rules, null, ignored -> {
+                () -> PortPolicyFactory.create(
+                    rules, DISABLED, null, ignored -> {
                     }
                 )
             );
@@ -77,28 +87,28 @@ class ItemPortPolicyFactoryTest {
 
     @Test
     void shouldRejectNullCallbackEvenForFixedRules() {
-        for (ItemPortRules rules : List.of(fixedRules(), configurableRules())) {
+        for (PortRules<ItemPortId, ItemPortMode> rules : List.of(fixedRules(), configurableRules())) {
             assertThrows(
                 NullPointerException.class,
-                () -> ItemPortPolicyFactory.create(rules, ignored -> true, null)
+                () -> PortPolicyFactory.create(rules, DISABLED, ignored -> true, null)
             );
         }
     }
 
     @Test
     void shouldRejectNullPolicyInResult() {
-        ItemPortConfiguration configuration = new ItemPortConfiguration(
-            configurableRules().defaultModes(), ignored -> {
+        PortConfiguration<ItemPortId, ItemPortMode> configuration = new PortConfiguration<>(
+            configurableRules().defaultModes(), DISABLED, ignored -> {
         }
         );
         assertAll(
             () -> assertThrows(
                 NullPointerException.class,
-                () -> new ItemPortPolicyFactory.Result(null, null)
+                () -> new PortPolicyFactory.Result<ItemPortId, ItemPortMode>(null, null)
             ),
             () -> assertThrows(
                 NullPointerException.class,
-                () -> new ItemPortPolicyFactory.Result(null, configuration)
+                () -> new PortPolicyFactory.Result<ItemPortId, ItemPortMode>(null, configuration)
             )
         );
     }
@@ -107,7 +117,7 @@ class ItemPortPolicyFactoryTest {
     void shouldCreateFixedPolicyWithoutMutableConfiguration() {
         var result = create(fixedRules());
         assertAll(
-            () -> assertInstanceOf(FixedItemPortPolicy.class, result.policy()),
+            () -> assertInstanceOf(FixedPortPolicy.class, result.policy()),
             () -> assertNull(result.configuration())
         );
     }
@@ -116,7 +126,7 @@ class ItemPortPolicyFactoryTest {
     void shouldCreateConfigurablePolicyWithMutableConfiguration() {
         var result = create(configurableRules());
         assertAll(
-            () -> assertInstanceOf(ConfigurableItemPortPolicy.class, result.policy()),
+            () -> assertInstanceOf(ConfigurablePortPolicy.class, result.policy()),
             () -> assertNotNull(result.configuration())
         );
     }
@@ -162,7 +172,7 @@ class ItemPortPolicyFactoryTest {
     @Test
     void shouldRespectAllowedModesForEachConfigurablePort() {
         var policy = create(configurableRules()).policy();
-        for (ItemPortRule rule : configurableRules().rules()) {
+        for (PortRule<ItemPortId, ItemPortMode> rule : configurableRules().rules()) {
             for (ItemPortMode mode : ItemPortMode.values()) {
                 assertEquals(
                     rule.allowedModes().contains(mode),
@@ -175,8 +185,9 @@ class ItemPortPolicyFactoryTest {
     @Test
     void shouldObserveChangesToReturnedConfiguration() {
         List<ItemPortId> notifications = new ArrayList<>();
-        var result = ItemPortPolicyFactory.create(
+        var result = PortPolicyFactory.create(
             configurableRules(),
+            DISABLED,
             ignored -> true,
             notifications::add
         );
@@ -195,7 +206,7 @@ class ItemPortPolicyFactoryTest {
 
     @Test
     void shouldAllowOnlyExtractionForAvailableServicePort() {
-        for (ItemPortRules rules : List.of(fixedRules(), configurableRules())) {
+        for (PortRules<ItemPortId, ItemPortMode> rules : List.of(fixedRules(), configurableRules())) {
             var policy = create(rules).policy();
             assertAll(
                 () -> assertEquals(SERVICE, policy.getMode(FRONT)),
@@ -226,9 +237,9 @@ class ItemPortPolicyFactoryTest {
     @Test
     void shouldNotifyAfterNewModeBecomesVisibleToPolicy() {
         List<ItemPortId> notifications = new ArrayList<>();
-        AtomicReference<ItemPortPolicy> policyRef = new AtomicReference<>();
-        var result = ItemPortPolicyFactory.create(
-            configurableRules(), ignored -> true, portId -> {
+        AtomicReference<PortPolicy<ItemPortId, ItemPortMode>> policyRef = new AtomicReference<>();
+        var result = PortPolicyFactory.create(
+            configurableRules(), DISABLED, ignored -> true, portId -> {
                 assertEquals(LEFT, portId);
                 assertEquals(SERVICE, policyRef.get().getMode(portId));
                 assertFalse(policyRef.get().allowsInsert(portId));
@@ -246,8 +257,9 @@ class ItemPortPolicyFactoryTest {
     @Test
     void shouldNotNotifyForRejectedOrUnchangedModes() {
         List<ItemPortId> notifications = new ArrayList<>();
-        var result = ItemPortPolicyFactory.create(
+        var result = PortPolicyFactory.create(
             configurableRules(),
+            DISABLED,
             ignored -> true,
             notifications::add
         );
@@ -264,8 +276,9 @@ class ItemPortPolicyFactoryTest {
     @Test
     void shouldObserveSilentRestorationThroughReturnedConfiguration() {
         List<ItemPortId> notifications = new ArrayList<>();
-        var result = ItemPortPolicyFactory.create(
+        var result = PortPolicyFactory.create(
             configurableRules(),
+            DISABLED,
             ignored -> true,
             notifications::add
         );
@@ -309,10 +322,11 @@ class ItemPortPolicyFactoryTest {
         assertLiveAvailability(configurableRules());
     }
 
-    private static void assertLiveAvailability(ItemPortRules rules) {
+    private static void assertLiveAvailability(PortRules<ItemPortId, ItemPortMode> rules) {
         AtomicBoolean available = new AtomicBoolean(false);
-        var policy = ItemPortPolicyFactory.create(
+        var policy = PortPolicyFactory.create(
             rules,
+            DISABLED,
             id -> available.get() && id.equals(FRONT),
             ignored -> {
             }
@@ -333,8 +347,9 @@ class ItemPortPolicyFactoryTest {
     @Test
     void shouldAllowConfiguredModeChangesWhilePortUnavailable() {
         List<ItemPortId> notifications = new ArrayList<>();
-        var result = ItemPortPolicyFactory.create(
+        var result = PortPolicyFactory.create(
             configurableRules(),
+            DISABLED,
             ignored -> false,
             notifications::add
         );
@@ -349,9 +364,9 @@ class ItemPortPolicyFactoryTest {
 
     @Test
     void shouldRejectUnknownPortsWithoutConsultingAvailabilityOrCallback() {
-        for (ItemPortRules rules : List.of(fixedRules(), configurableRules())) {
-            var policy = ItemPortPolicyFactory.create(
-                rules, id -> {
+        for (PortRules<ItemPortId, ItemPortMode> rules : List.of(fixedRules(), configurableRules())) {
+            var policy = PortPolicyFactory.create(
+                rules, DISABLED, id -> {
                     fail("Unknown port must not reach availability predicate");
                     return true;
                 }, id -> fail("Unknown port must not trigger callback")
@@ -376,11 +391,11 @@ class ItemPortPolicyFactoryTest {
         assertNoCallbacksDuringCreation(configurableRules());
     }
 
-    private static void assertNoCallbacksDuringCreation(ItemPortRules rules) {
+    private static void assertNoCallbacksDuringCreation(PortRules<ItemPortId, ItemPortMode> rules) {
         AtomicInteger availabilityCalls = new AtomicInteger();
         List<ItemPortId> notifications = new ArrayList<>();
-        var result = ItemPortPolicyFactory.create(
-            rules, id -> {
+        var result = PortPolicyFactory.create(
+            rules, DISABLED, id -> {
                 availabilityCalls.incrementAndGet();
                 return true;
             }, notifications::add
@@ -392,8 +407,8 @@ class ItemPortPolicyFactoryTest {
 
     @Test
     void shouldSupportEmptyFixedRules() {
-        var result = create(new ItemPortRules(FIXED, List.of()));
-        assertInstanceOf(FixedItemPortPolicy.class, result.policy());
+        var result = create(new PortRules<ItemPortId, ItemPortMode>(FIXED, List.of()));
+        assertInstanceOf(FixedPortPolicy.class, result.policy());
         assertNull(result.configuration());
         assertEquals(DISABLED, result.policy().getMode(BACK));
         assertFalse(result.policy().isAvailable(BACK));
@@ -403,12 +418,13 @@ class ItemPortPolicyFactoryTest {
     @Test
     void shouldSupportEmptyConfigurableRules() {
         List<ItemPortId> notifications = new ArrayList<>();
-        var result = ItemPortPolicyFactory.create(
-            new ItemPortRules(CONFIGURABLE, List.of()),
+        var result = PortPolicyFactory.create(
+            new PortRules<ItemPortId, ItemPortMode>(CONFIGURABLE, List.of()),
+            DISABLED,
             ignored -> true,
             notifications::add
         );
-        assertInstanceOf(ConfigurableItemPortPolicy.class, result.policy());
+        assertInstanceOf(ConfigurablePortPolicy.class, result.policy());
         var configuration = result.configuration();
         assertNotNull(configuration);
         assertTrue(configuration.snapshot().isEmpty());
@@ -421,16 +437,17 @@ class ItemPortPolicyFactoryTest {
 
     @Test
     void shouldCreateIndependentConfigurableComponentsForEachCall() {
-        ItemPortRules rules = configurableRules();
+        PortRules<ItemPortId, ItemPortMode> rules = configurableRules();
         List<ItemPortId> firstNotifications = new ArrayList<>();
         List<ItemPortId> secondNotifications = new ArrayList<>();
         AtomicBoolean firstAvailable = new AtomicBoolean(true);
-        var first = ItemPortPolicyFactory.create(
+        var first = PortPolicyFactory.create(
             rules,
+            DISABLED,
             ignored -> firstAvailable.get(),
             firstNotifications::add
         );
-        var second = ItemPortPolicyFactory.create(rules, ignored -> true, secondNotifications::add);
+        var second = PortPolicyFactory.create(rules, DISABLED, ignored -> true, secondNotifications::add);
         var firstConfiguration = first.configuration();
         var secondConfiguration = second.configuration();
         assertNotNull(firstConfiguration);
@@ -454,13 +471,13 @@ class ItemPortPolicyFactoryTest {
 
     @Test
     void shouldCreateIndependentFixedPoliciesForEachCall() {
-        ItemPortRules rules = fixedRules();
-        var first = ItemPortPolicyFactory.create(
-            rules, ignored -> false, ignored -> {
+        PortRules<ItemPortId, ItemPortMode> rules = fixedRules();
+        var first = PortPolicyFactory.create(
+            rules, DISABLED, ignored -> false, ignored -> {
             }
         );
-        var second = ItemPortPolicyFactory.create(
-            rules, ignored -> true, ignored -> {
+        var second = PortPolicyFactory.create(
+            rules, DISABLED, ignored -> true, ignored -> {
             }
         );
         assertNotSame(first.policy(), second.policy());
@@ -472,7 +489,7 @@ class ItemPortPolicyFactoryTest {
 
     @Test
     void shouldKeepOriginalRulesUnchangedAfterConfigurationChanges() {
-        ItemPortRules rules = configurableRules();
+        PortRules<ItemPortId, ItemPortMode> rules = configurableRules();
         var result = create(rules);
         var configuration = result.configuration();
         assertNotNull(configuration);
@@ -502,8 +519,9 @@ class ItemPortPolicyFactoryTest {
     @Test
     void shouldForwardChangedPortIdsInOrderToProvidedConsumer() {
         List<ItemPortId> notifications = new ArrayList<>();
-        var result = ItemPortPolicyFactory.create(
+        var result = PortPolicyFactory.create(
             configurableRules(),
+            DISABLED,
             ignored -> true,
             notifications::add
         );
@@ -525,9 +543,9 @@ class ItemPortPolicyFactoryTest {
 
     @Test
     void shouldAcceptConfigurableRulesWithoutDisabledMode() {
-        ItemPortRules rules = new ItemPortRules(
+        PortRules<ItemPortId, ItemPortMode> rules = new PortRules<>(
             CONFIGURABLE,
-            List.of(new ItemPortRule(LEFT, INPUT, Set.of(INPUT, SERVICE)))
+            List.of(new PortRule<>(LEFT, INPUT, Set.of(INPUT, SERVICE)))
         );
         var result = create(rules);
         var configuration = result.configuration();

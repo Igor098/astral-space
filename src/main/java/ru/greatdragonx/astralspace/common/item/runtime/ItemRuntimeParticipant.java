@@ -3,7 +3,6 @@ package ru.greatdragonx.astralspace.common.item.runtime;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.StringTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.util.ExtraCodecs;
 import net.minecraft.world.level.storage.ValueInput;
@@ -21,6 +20,8 @@ import ru.greatdragonx.astralspace.common.machine.WorldPortPoint;
 import ru.greatdragonx.astralspace.common.machine.lifecycle.MachineResourceChanges;
 import ru.greatdragonx.astralspace.common.machine.lifecycle.MachineRuntimeContext;
 import ru.greatdragonx.astralspace.common.machine.lifecycle.MachineRuntimeParticipant;
+import ru.greatdragonx.astralspace.common.machine.port.*;
+import ru.greatdragonx.astralspace.common.machine.port.serialization.PortConfigurationSerializer;
 
 import java.util.*;
 import java.util.function.BiPredicate;
@@ -68,8 +69,10 @@ import java.util.function.Predicate;
  * @see MachineRuntimeContext
  * @see MachineItemStorage
  * @see ItemPortHandler
- * @see ItemEndpointHandler
+ * @see ResourceEndpointHandler
  * @see MachineResourceChanges
+ * @see PortEndpointRegistry
+ * @see PortExposureTracker
  */
 public final class ItemRuntimeParticipant implements MachineRuntimeParticipant {
     private static final String ITEM_STORAGE_KEY = "item_storage";
@@ -78,92 +81,22 @@ public final class ItemRuntimeParticipant implements MachineRuntimeParticipant {
     private final MachineRuntimeContext context;
 
     private final MachineItemStorage storage;
-    private final ItemPortRules portRules;
-    private final ItemPortTopology portTopology;
+    private final PortRules<ItemPortId, ItemPortMode> portRules;
+    private final PortTopology<ItemPortId> portTopology;
     private final ItemPortRouting portRouting;
-    private final ItemPortPolicy portPolicy;
-    private final @Nullable ItemPortConfiguration portConfiguration;
+    private final PortPolicy<ItemPortId, ItemPortMode> portPolicy;
+    private final @Nullable PortConfiguration<ItemPortId, ItemPortMode> portConfiguration;
 
     private final Map<ItemPortId, ItemPortHandler> portHandlers;
-    private final Map<ItemPortId, ItemEndpointBinding> endpointBindings = new HashMap<>();
-    private Map<ItemPortId, WorldPortPoint> exposedPorts = Collections.emptyMap();
+    private final PortEndpointRegistry<ItemPortId, ResourceHandler<ItemResource>> endpointRegistry;
+    private final PortExposureTracker<ItemPortId> exposureTracker;
 
     private boolean runtimePrepared = false;
 
     private final BooleanSupplier structureReady;
-    private final Predicate<ItemPortPoint> portPhysicallyAvailable;
+    private final Predicate<PortPoint<ItemPortId>> portPhysicallyAvailable;
     private final BiPredicate<ItemPortId, WorldPortPoint> endpointPresent;
     private final Consumer<ItemPortId> onConfigurationChanged;
-
-    /**
-     * Представляет конкретную физическую привязку
-     * логического предметного порта.
-     *
-     * <p>Связывает стабильный идентификатор порта,
-     * мировую точку подключения и внешний
-     * предметный обработчик.</p>
-     *
-     * <p>Действительность привязки определяется
-     * не только её геометрией, но и идентичностью
-     * объекта в карте зарегистрированных привязок
-     * предметного участника.</p>
-     *
-     * <p>Удаление или замена зарегистрированной
-     * привязки необратимо отзывает связанный
-     * с ней внешний обработчик.</p>
-     */
-    private final class ItemEndpointBinding {
-        /**
-         * Стабильный идентификатор логического
-         * предметного порта.
-         */
-        private final ItemPortId portId;
-        /**
-         * Мировая позиция и внешняя сторона порта,
-         * к которым относится данная физическая привязка.
-         */
-        private final WorldPortPoint worldPoint;
-        /**
-         * Внешний предметный обработчик,
-         * проверяющий актуальность данной привязки
-         * перед делегированием предметных операций.
-         */
-        private final ItemEndpointHandler handler;
-
-        /**
-         * Создаёт физическую привязку
-         * предметного порта.
-         *
-         * <p>Формирует внешний обработчик, делегирующий
-         * предметные операции логическому обработчику
-         * порта после проверки актуальности
-         * создаваемой привязки.</p>
-         *
-         * <p>Создание объекта самостоятельно
-         * не регистрирует привязку в карте владельца
-         * и не делает её действительной.</p>
-         *
-         * @param portId     идентификатор логического порта
-         * @param worldPoint мировая точка подключения порта
-         * @param delegate   логический предметный
-         *                   обработчик порта
-         * @throws NullPointerException если любой аргумент
-         *                              равен {@code null}
-         */
-        private ItemEndpointBinding(
-            @NonNull ItemPortId portId,
-            @NonNull WorldPortPoint worldPoint,
-            @NonNull ItemPortHandler delegate
-        )
-        {
-            this.portId = Objects.requireNonNull(portId, "portId cannot be null");
-            this.worldPoint = Objects.requireNonNull(worldPoint, "worldPoint cannot be null");
-            this.handler = new ItemEndpointHandler(
-                delegate,
-                () -> ItemRuntimeParticipant.this.isItemEndpointValid(this)
-            );
-        }
-    }
 
     /**
      * Создаёт самостоятельного участника жизненного цикла
@@ -178,7 +111,7 @@ public final class ItemRuntimeParticipant implements MachineRuntimeParticipant {
      * набора определений предметных слотов.</p>
      *
      * <p>Создаёт политику портов и соответствующую
-     * ей конфигурацию через {@link ItemPortPolicyFactory}.
+     * ей конфигурацию через {@link PortPolicyFactory}.
      * Для фиксированной конфигурации изменяемое
      * состояние портов отсутствует.</p>
      *
@@ -218,11 +151,11 @@ public final class ItemRuntimeParticipant implements MachineRuntimeParticipant {
     public ItemRuntimeParticipant(
         @NonNull MachineRuntimeContext context,
         @NonNull List<ItemSlotDefinition> slotDefinitions,
-        @NonNull ItemPortRules portRules,
-        @NonNull ItemPortTopology portTopology,
+        @NonNull PortRules<ItemPortId, ItemPortMode> portRules,
+        @NonNull PortTopology<ItemPortId> portTopology,
         @NonNull Map<ItemPortId, ItemPortRoute> routes,
         @NonNull BooleanSupplier structureReady,
-        @NonNull Predicate<ItemPortPoint> portPhysicallyAvailable,
+        @NonNull Predicate<PortPoint<ItemPortId>> portPhysicallyAvailable,
         @NonNull BiPredicate<ItemPortId, WorldPortPoint> endpointPresent,
         @NonNull Consumer<ItemPortId> onConfigurationChanged
     )
@@ -245,8 +178,7 @@ public final class ItemRuntimeParticipant implements MachineRuntimeParticipant {
             "onConfigurationChanged cannot be null"
         );
 
-        validatePortIds(portRules, portTopology);
-        validateAllowedPortModes(portRules);
+        PortRuntimeValidator.validate(portRules, portTopology, ItemPortMode.DISABLED);
         this.portRules = portRules;
         this.portTopology = portTopology;
 
@@ -262,8 +194,9 @@ public final class ItemRuntimeParticipant implements MachineRuntimeParticipant {
         ), definitions, this.portRules
         );
 
-        ItemPortPolicyFactory.Result policyConfig = ItemPortPolicyFactory.create(
+        PortPolicyFactory.Result<ItemPortId, ItemPortMode> policyConfig = PortPolicyFactory.create(
             this.portRules,
+            ItemPortMode.DISABLED,
             this::isItemPortAvailable,
             this::handleItemPortConfigurationChanged
         );
@@ -271,6 +204,17 @@ public final class ItemRuntimeParticipant implements MachineRuntimeParticipant {
         this.portConfiguration = policyConfig.configuration();
 
         this.portHandlers = this.createItemPortHandlers();
+        this.endpointRegistry = new PortEndpointRegistry<>(
+            this::getItemPortHandler,
+            (delegate, validity) -> new ResourceEndpointHandler<>(
+                delegate,
+                validity,
+                ItemResource.EMPTY
+            ),
+            this::isRuntimeReady,
+            this::isItemEndpointValid
+        );
+        this.exposureTracker = new PortExposureTracker<>(this.portRules.portIds());
     }
 
     /**
@@ -349,7 +293,7 @@ public final class ItemRuntimeParticipant implements MachineRuntimeParticipant {
         Objects.requireNonNull(currentFacing, "currentFacing cannot be null");
         Objects.requireNonNull(changes, "changes cannot be null");
 
-        this.revokeMovedItemEndpointBindings();
+        this.endpointRegistry.revokeMoved(this::resolvePort);
         this.synchronizeExposedItemPorts(Collections.emptySet(), changes);
     }
 
@@ -399,25 +343,11 @@ public final class ItemRuntimeParticipant implements MachineRuntimeParticipant {
 
         this.runtimePrepared = false;
 
-        Throwable failure = null;
-
-        for (ItemPortId portId : this.portRules.portIds()) {
-            WorldPortPoint point = this.exposedPorts.get(portId);
-
-            try {
-                if (point != null) {
-                    changes.addCapabilityChange(point.worldPos());
-                    changes.addNeighborChange(point.worldPos());
-                }
-            } catch (RuntimeException | Error exception) {
-                failure = accumulateFailure(failure, exception);
-            }
+        try {
+            this.exposureTracker.close(changes);
+        } finally {
+            this.endpointRegistry.clear();
         }
-
-        this.endpointBindings.clear();
-        this.exposedPorts = Map.of();
-
-        throwIfFailed(failure);
     }
 
     /**
@@ -564,7 +494,7 @@ public final class ItemRuntimeParticipant implements MachineRuntimeParticipant {
 
         WorldPortPoint point = new WorldPortPoint(worldPos, side);
 
-        return this.getOrCreateItemEndpointHandler(portId, point);
+        return this.endpointRegistry.getOrCreate(portId, point);
     }
 
     /**
@@ -681,11 +611,11 @@ public final class ItemRuntimeParticipant implements MachineRuntimeParticipant {
             return;
         }
 
-        this.endpointBindings.remove(portId);
+        this.endpointRegistry.revoke(portId);
 
-        WorldPortPoint previousPoint = this.exposedPorts.get(portId);
-        Set<BlockPos> additionalPositions = previousPoint == null ? Collections.emptySet() : Set.of(
-            previousPoint.worldPos());
+        Set<BlockPos> additionalPositions = this.exposureTracker.getExposedPoint(portId)
+            .map(point -> Set.of(point.worldPos()))
+            .orElseGet(Collections::emptySet);
 
         this.synchronizeExposedItemPorts(additionalPositions);
     }
@@ -742,9 +672,12 @@ public final class ItemRuntimeParticipant implements MachineRuntimeParticipant {
      * с режимов по умолчанию независимо
      * от ранее установленных значений.</p>
      *
-     * <p>Ожидаемые ошибки сохранённых данных
-     * одной секции не препятствуют восстановлению
-     * другой секции.</p>
+     * <p>Повреждённые данные одной секции
+     * не препятствуют восстановлению другой секции.
+     * Неподдерживаемая версия формата конфигурации
+     * портов прерывает восстановление с исключением
+     * без отката ранее восстановленного содержимого
+     * хранилища.</p>
      *
      * <p>Выполняет тихое восстановление без
      * уведомлений об изменении содержимого,
@@ -766,9 +699,12 @@ public final class ItemRuntimeParticipant implements MachineRuntimeParticipant {
      * предметных транзакций.</p>
      *
      * @param input контекст восстановления состояния
-     * @throws NullPointerException если input равен null
+     * @throws NullPointerException  если input равен null
+     * @throws IllegalStateException если версия формата
+     *                               конфигурации портов
+     *                               не поддерживается
      * @see MachineItemStorage#deserialize(ValueInput)
-     * @see ItemPortConfiguration#restoreModes(Map, ItemPortPolicy)
+     * @see PortConfigurationSerializer
      */
     public void load(@NonNull ValueInput input) {
         Objects.requireNonNull(input, "input cannot be null");
@@ -842,61 +778,40 @@ public final class ItemRuntimeParticipant implements MachineRuntimeParticipant {
     }
 
     /**
-     * Проверяет актуальность конкретной физической
-     * привязки предметного порта.
+     * Проверяет физическую действительность
+     * точки подключения предметного порта.
      *
-     * <p>Требует полной готовности runtime,
-     * сохранения идентичности зарегистрированной
-     * привязки и присутствия владельца механизма.</p>
+     * <p>Проверяет присутствие владельца,
+     * соответствие актуальной мировой точки
+     * и наличие физической точки подключения.</p>
      *
-     * <p>Проверяет соответствие сохранённой мировой
-     * точки актуальной физической топологии,
-     * а также принадлежность точки подключения
-     * механизму через переданный предикат.</p>
+     * <p>Проверки runtime-допуска и идентичности
+     * зарегистрированной привязки выполняются
+     * реестром физических привязок.</p>
      *
-     * <p>Идентичность привязки проверяется
-     * по ссылке на объект, а мировая точка
-     * сравнивается по значению.</p>
+     * <p>Не проверяет текущий режим порта, готовность
+     * конструкции и доступность операций передачи.</p>
      *
-     * <p>Не проверяет текущий режим порта,
-     * готовность структуры и физическую
-     * доступность логического порта.
-     * Эти проверки относятся к политике портов.</p>
-     *
-     * <p>Не изменяет зарегистрированные привязки
-     * и не выполняет принудительную загрузку
-     * мировых чанков.</p>
-     *
-     * @param binding проверяемая физическая привязка
-     * @return {@code true}, если привязка
-     * остаётся действительной
-     * @throws NullPointerException если привязка
-     *                              равна {@code null}
+     * @param portId     идентификатор предметного порта
+     * @param worldPoint проверяемая мировая точка
+     * @return true, если физическая точка действительна
+     * @see PortEndpointRegistry
      */
     private boolean isItemEndpointValid(
-        @NonNull ItemEndpointBinding binding
+        @NonNull ItemPortId portId,
+        @NonNull WorldPortPoint worldPoint
     )
     {
-        Objects.requireNonNull(binding, "binding cannot be null");
-
-        if (!this.isRuntimeReady()) {
-            return false;
-        }
-
-        if (this.endpointBindings.get(binding.portId) != binding) {
-            return false;
-        }
-
         if (!this.context.ownerPresent().getAsBoolean()) {
             return false;
         }
 
-        Optional<WorldPortPoint> point = this.resolvePort(binding.portId);
-        if (point.isEmpty() || !point.get().equals(binding.worldPoint)) {
+        Optional<WorldPortPoint> point = this.resolvePort(portId);
+        if (point.isEmpty() || !point.get().equals(worldPoint)) {
             return false;
         }
 
-        return this.endpointPresent.test(binding.portId, binding.worldPoint);
+        return this.endpointPresent.test(portId, worldPoint);
     }
 
     /**
@@ -939,8 +854,8 @@ public final class ItemRuntimeParticipant implements MachineRuntimeParticipant {
             return false;
         }
 
-        Optional<ItemPortPoint> point = this.portTopology.points().stream().filter(p -> p.portId()
-            .equals(portId)).findFirst();
+        Optional<PortPoint<ItemPortId>> point =
+            this.portTopology.points().stream().filter(p -> p.portId().equals(portId)).findFirst();
 
         return point.filter(this.portPhysicallyAvailable).isPresent();
     }
@@ -1060,116 +975,24 @@ public final class ItemRuntimeParticipant implements MachineRuntimeParticipant {
     }
 
     /**
-     * Регистрирует изменения предоставляемых
-     * предметных портов.
+     * Возвращает логический обработчик
+     * указанного предметного порта.
      *
-     * <p>Сравнивает предыдущий и текущий снимки
-     * по логическим идентификаторам объявленных портов.</p>
-     *
-     * <p>Регистрирует инвалидацию capabilities
-     * и уведомление соседних блоков для предыдущих
-     * позиций исчезнувших портов, текущих позиций
-     * появившихся портов, а также предыдущих
-     * и текущих позиций перемещённых точек подключения.</p>
-     *
-     * <p>Изменением мировой точки считается изменение
-     * мировой позиции или внешней стороны порта.</p>
-     *
-     * <p>Обход выполняется в порядке объявления портов.
-     * Предыдущая позиция регистрируется раньше текущей.</p>
-     *
-     * <p>Не изменяет переданные снимки и не публикует
-     * накопленные ресурсные изменения самостоятельно.</p>
-     *
-     * @param previous предыдущий снимок портов
-     * @param current  текущий снимок портов
-     * @param changes  накопитель изменений
-     *                 ресурсной инфраструктуры
-     * @throws NullPointerException если хотя бы один
-     *                              аргумент равен null
+     * @param portId идентификатор предметного порта
+     * @return логический предметный обработчик
+     * @throws IllegalStateException если логический
+     *                               обработчик отсутствует
      */
-    private void collectItemPortChanges(
-        @NonNull Map<ItemPortId, WorldPortPoint> previous,
-        @NonNull Map<ItemPortId, WorldPortPoint> current,
-        @NonNull MachineResourceChanges changes
+    private @NonNull ItemPortHandler getItemPortHandler(
+        @NonNull ItemPortId portId
     )
     {
-        Objects.requireNonNull(previous, "previous cannot be null");
-        Objects.requireNonNull(current, "current cannot be null");
-        Objects.requireNonNull(changes, "changes cannot be null");
-
-        for (ItemPortId portId : this.portRules.portIds()) {
-            WorldPortPoint previousPoint = previous.get(portId);
-            WorldPortPoint currentPoint = current.get(portId);
-
-            if (Objects.equals(previousPoint, currentPoint)) {
-                continue;
-            }
-
-            if (previousPoint != null) {
-                changes.addCapabilityChange(previousPoint.worldPos());
-                changes.addNeighborChange(previousPoint.worldPos());
-            }
-
-            if (currentPoint != null) {
-                changes.addCapabilityChange(currentPoint.worldPos());
-                changes.addNeighborChange(currentPoint.worldPos());
-            }
-        }
-    }
-
-    /**
-     * Возвращает существующий или создаёт
-     * новый физический обработчик указанного
-     * предметного порта.
-     *
-     * <p>Переиспользует зарегистрированную привязку,
-     * если её мировая точка совпадает
-     * с переданной точкой подключения.</p>
-     *
-     * <p>При отсутствии соответствующей привязки
-     * получает постоянный логический обработчик
-     * порта и создаёт новую физическую привязку.</p>
-     *
-     * <p>Замена записи в карте зарегистрированных
-     * привязок необратимо отзывает ранее
-     * связанный с ней физический обработчик.</p>
-     *
-     * <p>Не проверяет режим или доступность порта.
-     * Не изменяет снимок предоставления
-     * и не инвалидирует capabilities.</p>
-     *
-     * @param portId     идентификатор предметного порта
-     * @param worldPoint актуальная мировая точка
-     *                   физического подключения
-     * @return физический обработчик предметного порта
-     * @throws NullPointerException  если любой обязательный
-     *                               аргумент равен {@code null}
-     * @throws IllegalStateException если отсутствует ожидаемый
-     *                               логический обработчик порта
-     */
-    private @NonNull ItemEndpointHandler getOrCreateItemEndpointHandler(
-        @NonNull ItemPortId portId,
-        @NonNull WorldPortPoint worldPoint
-    )
-    {
-        Objects.requireNonNull(portId, "portId cannot be null");
-        Objects.requireNonNull(worldPoint, "worldPoint cannot be null");
-
-        ItemEndpointBinding binding = this.endpointBindings.get(portId);
-        if (binding != null && binding.worldPoint.equals(worldPoint)) {
-            return binding.handler;
-        }
-
         ItemPortHandler handler = this.portHandlers.get(portId);
         if (handler == null) {
             throw new IllegalStateException("Item port handler is missing for port: " + portId);
         }
 
-        ItemEndpointBinding newBinding = new ItemEndpointBinding(portId, worldPoint, handler);
-        this.endpointBindings.put(portId, newBinding);
-
-        return newBinding.handler;
+        return handler;
     }
 
     /**
@@ -1219,10 +1042,7 @@ public final class ItemRuntimeParticipant implements MachineRuntimeParticipant {
         }
 
         Map<ItemPortId, WorldPortPoint> current = this.collectExposedItemPorts();
-        this.collectItemPortChanges(this.exposedPorts, current, changes);
-        additionalCapabilityPositions.forEach(changes::addCapabilityChange);
-
-        this.exposedPorts = current;
+        this.exposureTracker.synchronize(current, additionalCapabilityPositions, changes);
     }
 
     /**
@@ -1273,42 +1093,6 @@ public final class ItemRuntimeParticipant implements MachineRuntimeParticipant {
         }
 
         this.context.resourceChangesPublisher().accept(changes);
-    }
-
-    /**
-     * Отзывает зарегистрированные физические
-     * привязки предметных портов, мировые точки
-     * которых больше не соответствуют
-     * актуальной физической топологии.
-     *
-     * <p>Для каждой зарегистрированной привязки
-     * вычисляет текущую мировую точку
-     * соответствующего логического порта.</p>
-     *
-     * <p>Удаляет привязку при отсутствии
-     * актуальной точки или несовпадении
-     * её позиции и внешней грани
-     * с сохранённой мировой точкой.</p>
-     *
-     * <p>Привязки с неизменившейся геометрией
-     * сохраняются. Режим и доступность
-     * соответствующих портов не учитываются.</p>
-     *
-     * <p>Удаление привязки необратимо отзывает
-     * связанный с ней внешний обработчик.</p>
-     *
-     * <p>Не изменяет снимок предоставления
-     * и не публикует инвалидации самостоятельно.</p>
-     */
-    private void revokeMovedItemEndpointBindings() {
-        this.endpointBindings.entrySet().removeIf(entry -> {
-            ItemPortId portId = entry.getKey();
-            ItemEndpointBinding binding = entry.getValue();
-
-            Optional<WorldPortPoint> currentPoint = this.resolvePort(portId);
-
-            return currentPoint.filter(binding.worldPoint::equals).isEmpty();
-        });
     }
 
     /**
@@ -1383,10 +1167,8 @@ public final class ItemRuntimeParticipant implements MachineRuntimeParticipant {
         MachineResourceChanges changes = new MachineResourceChanges();
         this.synchronizeExposedItemPorts(Collections.emptySet(), changes);
 
-        WorldPortPoint currentPoint = this.exposedPorts.get(portId);
-        if (currentPoint != null) {
-            changes.addNeighborChange(currentPoint.worldPos());
-        }
+        this.exposureTracker.getExposedPoint(portId).ifPresent(point -> changes.addNeighborChange(
+            point.worldPos()));
 
         if (!changes.isEmpty()) {
             this.context.resourceChangesPublisher().accept(changes);
@@ -1482,290 +1264,48 @@ public final class ItemRuntimeParticipant implements MachineRuntimeParticipant {
      * предметных портов механизма.
      *
      * <p>Для механизмов с фиксированными режимами
-     * портов завершает выполнение без создания
-     * секции сохранённых настроек.</p>
+     * портов не создаёт секцию сохранённых настроек.</p>
      *
-     * <p>Получает снимок текущей конфигурации
-     * предметных портов и сохраняет его
-     * в дочерней секции {@code item_ports}.</p>
-     *
-     * <p>Каждый режим сохраняется под строковым
-     * значением стабильного логического
-     * идентификатора соответствующего порта.</p>
-     *
-     * <p>Для сохранения режима используется
-     * точное имя значения перечисления
-     * {@link ItemPortMode}, а не его порядковый
-     * номер или сетевой код.</p>
-     *
-     * <p>Не учитывает физическую доступность
-     * портов, мировые точки подключения
-     * и готовность runtime.</p>
+     * <p>Делегирует сохранение версионированной
+     * конфигурации общему сериализатору.</p>
      *
      * @param output контекст сохранения состояния
+     * @see PortConfigurationSerializer
      */
     private void saveItemPorts(@NonNull ValueOutput output) {
         if (this.portConfiguration == null) {
             return;
         }
 
-        ValueOutput portsOutput = output.child(ITEM_PORTS_KEY);
-        Map<ItemPortId, ItemPortMode> currentModes = this.portConfiguration.snapshot();
-        for (Map.Entry<ItemPortId, ItemPortMode> entry : currentModes.entrySet()) {
-            portsOutput.putString(entry.getKey().value(), entry.getValue().name());
-        }
+        PortConfigurationSerializer.save(output, ITEM_PORTS_KEY, this.portConfiguration);
     }
 
     /**
      * Восстанавливает сохранённые режимы
      * настраиваемых предметных портов.
      *
-     * <p>Для механизмов с фиксированными
-     * режимами портов завершает выполнение
-     * без чтения сохранённых настроек.</p>
+     * <p>Для механизмов с фиксированными режимами
+     * портов игнорирует сохранённые настройки.</p>
      *
-     * <p>Восстановление начинается с независимой
-     * копии режимов по умолчанию, определённых
-     * правилами предметных портов механизма.</p>
-     *
-     * <p>Затем выполняется чтение секции
-     * {@code item_ports} и проверка
-     * сохранённых значений.</p>
-     *
-     * <h4>Правила восстановления</h4>
-     *
-     * <ul>
-     *     <li>при отсутствии секции используются
-     *     режимы по умолчанию;</li>
-     *
-     *     <li>при отсутствии записи конкретного
-     *     порта используется его режим
-     *     по умолчанию;</li>
-     *
-     *     <li>при некорректном типе секции
-     *     для всех известных настраиваемых
-     *     портов выбирается режим
-     *     {@link ItemPortMode#DISABLED};</li>
-     *
-     *     <li>при некорректном типе значения
-     *     конкретного порта для него выбирается
-     *     режим {@link ItemPortMode#DISABLED};</li>
-     *
-     *     <li>при неизвестном строковом имени
-     *     режима для соответствующего порта
-     *     выбирается режим
-     *     {@link ItemPortMode#DISABLED};</li>
-     *
-     *     <li>если сохранённый режим существует,
-     *     но запрещён политикой конкретного
-     *     порта, для него выбирается режим
-     *     {@link ItemPortMode#DISABLED};</li>
-     *
-     *     <li>записи неизвестных предметных
-     *     портов игнорируются.</li>
-     * </ul>
-     *
-     * <p>Строковые имена режимов интерпретируются
-     * в соответствии с точными именами
-     * значений {@link ItemPortMode},
-     * без преобразования регистра
-     * и удаления пробельных символов.</p>
-     *
-     * <p>После обработки сохранённых данных
-     * восстановленные режимы однократно
-     * передаются изменяемой конфигурации
-     * предметных портов для тихого применения.</p>
-     *
-     * <p>Поддержка режима
-     * {@link ItemPortMode#DISABLED} каждым
-     * настраиваемым портом гарантируется
-     * при создании предметного участника.</p>
-     *
-     * <p>Не требует готовности runtime,
-     * не проверяет физическую доступность портов,
-     * не вызывает callbacks конфигурации
-     * и не инвалидирует capabilities.</p>
+     * <p>Делегирует тихое восстановление
+     * конфигурации общему сериализатору.</p>
      *
      * @param input контекст восстановления состояния
-     * @see ItemPortConfiguration#restoreModes(Map, ItemPortPolicy)
+     * @throws IllegalStateException если версия
+     *                               формата не поддерживается
+     * @see PortConfigurationSerializer
      */
     private void loadItemPorts(@NonNull ValueInput input) {
         if (this.portConfiguration == null) {
             return;
         }
 
-        Map<ItemPortId, ItemPortMode> restoredModes = new HashMap<>(this.portRules.defaultModes());
-
-        Optional<Tag> sectionOptional = input.read(ITEM_PORTS_KEY, ExtraCodecs.NBT);
-        if (sectionOptional.isPresent()) {
-            if (!(sectionOptional.get() instanceof CompoundTag compoundTag)) {
-                restoredModes.replaceAll((portId, mode) -> ItemPortMode.DISABLED);
-            } else {
-                for (Map.Entry<ItemPortId, ItemPortMode> entry : restoredModes.entrySet()) {
-                    ItemPortId portId = entry.getKey();
-                    Tag modeTag = compoundTag.get(portId.value());
-
-                    if (modeTag == null) {
-                        continue;
-                    }
-
-                    if (modeTag instanceof StringTag(String value)) {
-                        ItemPortMode mode;
-
-                        try {
-                            mode = ItemPortMode.valueOf(value);
-                        } catch (IllegalArgumentException e) {
-                            mode = ItemPortMode.DISABLED;
-                        }
-
-                        if (!this.portPolicy.canChangeMode(portId, mode)) {
-                            mode = ItemPortMode.DISABLED;
-                        }
-
-                        entry.setValue(mode);
-                    } else {
-                        entry.setValue(ItemPortMode.DISABLED);
-                    }
-                }
-            }
-        }
-
-        this.portConfiguration.restoreModes(restoredModes, this.portPolicy);
-    }
-
-    /**
-     * Проверяет соответствие логических идентификаторов
-     * предметных портов в правилах и топологии.
-     *
-     * <p>Множества идентификаторов должны полностью
-     * совпадать независимо от порядка их объявления.</p>
-     *
-     * @param portRules    правила предметных портов
-     * @param portTopology топология предметных портов
-     * @throws NullPointerException     если любой аргумент
-     *                                  равен null
-     * @throws IllegalArgumentException если множества
-     *                                  идентификаторов
-     *                                  не совпадают
-     */
-    private static void validatePortIds(
-        @NonNull ItemPortRules portRules,
-        @NonNull ItemPortTopology portTopology
-    )
-    {
-        Objects.requireNonNull(portRules, "portRules cannot be null");
-        Objects.requireNonNull(portTopology, "portTopology cannot be null");
-
-        Set<ItemPortId> rulesPortIds = new HashSet<>(portRules.portIds());
-        Set<ItemPortId> topologyPortIds = new HashSet<>(portTopology.portIds());
-
-        if (!rulesPortIds.equals(topologyPortIds)) {
-            throw new IllegalArgumentException(
-                "Item port rules and topology must contain the same port IDs");
-        }
-    }
-
-    /**
-     * Проверяет допустимые режимы предметных портов
-     * при сборке предметного участника.
-     *
-     * <p>Каждый порт изменяемой конфигурации должен
-     * поддерживать режим {@link ItemPortMode#DISABLED},
-     * используемый для отключения порта и безопасного
-     * восстановления повреждённых сохранённых настроек.</p>
-     *
-     * <p>Для фиксированной конфигурации дополнительная
-     * проверка допустимых режимов не выполняется.</p>
-     *
-     * @param portRules правила предметных портов
-     * @throws IllegalArgumentException если изменяемый
-     *                                  порт не поддерживает
-     *                                  режим DISABLED
-     */
-    private static void validateAllowedPortModes(
-        @NonNull ItemPortRules portRules
-    )
-    {
-        if (portRules.configurationType() == ItemPortRules.ConfigurationType.FIXED) {
-            return;
-        }
-
-        for (Map.Entry<ItemPortId, Set<ItemPortMode>> entry : portRules.allowedModes().entrySet()) {
-            ItemPortId portId = entry.getKey();
-            Set<ItemPortMode> modes = entry.getValue();
-
-            if (!modes.contains(ItemPortMode.DISABLED)) {
-                throw new IllegalArgumentException(
-                    "Configurable item port must allow DISABLED mode: " + portId.value());
-            }
-        }
-    }
-
-    /**
-     * Накапливает исключения, сохраняя исходное
-     * первичное исключение.
-     *
-     * <p>При отсутствии первичного исключения возвращает
-     * новое исключение. В противном случае присоединяет
-     * новое исключение к первичному как подавленное.</p>
-     *
-     * <p>Не допускает присоединения исключения
-     * к самому себе.</p>
-     *
-     * @param primary ранее накопленное первичное
-     *                исключение или {@code null}
-     * @param failure новое возникшее исключение
-     * @return первичное исключение
-     */
-    private static @NonNull Throwable accumulateFailure(
-        @Nullable Throwable primary,
-        @NonNull Throwable failure
-    )
-    {
-        if (primary == null) {
-            return failure;
-        }
-
-        if (primary == failure) {
-            return primary;
-        }
-
-        primary.addSuppressed(failure);
-        return primary;
-    }
-
-    /**
-     * Пробрасывает накопленное исключение после завершения
-     * необходимых операций обработки или очистки.
-     *
-     * <p>Сохраняет исходный экземпляр непроверяемого
-     * исключения, включая его причину, стек вызовов
-     * и подавленные исключения.</p>
-     *
-     * <p>При отсутствии накопленного исключения
-     * завершает выполнение без дополнительных действий.</p>
-     *
-     * @param failure накопленное исключение или {@code null}
-     * @throws RuntimeException      накопленное исключение
-     *                               соответствующего типа
-     * @throws Error                 накопленная ошибка
-     * @throws IllegalStateException если накоплено
-     *                               неожиданное проверяемое
-     *                               исключение
-     */
-    private static void throwIfFailed(
-        @Nullable Throwable failure
-    )
-    {
-        switch (failure) {
-            case null -> {
-            }
-            case RuntimeException runtimeException -> throw runtimeException;
-            case Error error -> throw error;
-            default -> throw new IllegalStateException(
-                "Unexpected checked exception during machine runtime operation",
-                failure
-            );
-        }
+        PortConfigurationSerializer.load(
+            input,
+            ITEM_PORTS_KEY,
+            this.portRules,
+            this.portConfiguration,
+            this.portPolicy
+        );
     }
 }

@@ -13,6 +13,11 @@ import ru.greatdragonx.astralspace.common.item.storage.ItemSlotDefinition;
 import ru.greatdragonx.astralspace.common.item.storage.ItemSlotId;
 import ru.greatdragonx.astralspace.common.item.storage.ItemSlotRole;
 import ru.greatdragonx.astralspace.common.item.storage.MachineItemStorage;
+import ru.greatdragonx.astralspace.common.machine.port.ConfigurablePortPolicy;
+import ru.greatdragonx.astralspace.common.machine.port.FixedPortPolicy;
+import ru.greatdragonx.astralspace.common.machine.port.PortPolicy;
+import ru.greatdragonx.astralspace.common.machine.port.PortRule;
+import ru.greatdragonx.astralspace.common.machine.port.PortRules;
 
 import java.util.*;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -83,10 +88,10 @@ class ItemPortHandlerTest {
         ItemPortMode defaultMode
     )
     {
-        ItemPortRules rules = new ItemPortRules(
-            modes.size() == 1 ? ItemPortRules.ConfigurationType.FIXED :
-                ItemPortRules.ConfigurationType.CONFIGURABLE,
-            List.of(new ItemPortRule(LEFT, defaultMode, modes))
+        PortRules<ItemPortId, ItemPortMode> rules = new PortRules<>(
+            modes.size() == 1 ? PortRules.ConfigurationType.FIXED :
+                PortRules.ConfigurationType.CONFIGURABLE,
+            List.of(new PortRule<>(LEFT, defaultMode, modes))
         );
         return new ItemPortRouting(Map.of(LEFT, route), definitions, rules);
     }
@@ -115,8 +120,8 @@ class ItemPortHandlerTest {
         );
         Set<ItemPortMode> modes = EnumSet.allOf(ItemPortMode.class);
         ItemPortRouting routing = routing(definitions, standardRoute(), modes, initialMode);
-        ItemPortPolicy policy = new ConfigurableItemPortPolicy(
-            Map.of(LEFT, modes), id -> {
+        PortPolicy<ItemPortId, ItemPortMode> policy = new ConfigurablePortPolicy<>(
+            Map.of(LEFT, modes), DISABLED, id -> {
             assertEquals(LEFT, id);
             modeChecks.incrementAndGet();
             if (modeFailure.get() != null) {
@@ -156,7 +161,7 @@ class ItemPortHandlerTest {
         ItemPortHandler handler,
         MachineItemStorage storage,
         ItemPortRouting routing,
-        ItemPortPolicy policy,
+        PortPolicy<ItemPortId, ItemPortMode> policy,
         List<ItemSlotDefinition> definitions,
         AtomicReference<ItemPortMode> mode,
         AtomicBoolean available,
@@ -179,7 +184,7 @@ class ItemPortHandlerTest {
         );
         return new ItemPortHandler(
             LEFT,
-            new FixedItemPortPolicy(Map.of(LEFT, DISABLED), id -> true),
+            new FixedPortPolicy<ItemPortId, ItemPortMode>(Map.of(LEFT, DISABLED), DISABLED, id -> true),
             routing,
             fixture.storage()
         );
@@ -606,13 +611,15 @@ class ItemPortHandlerTest {
         ItemPortRouting routing = routing(f.definitions(), route, modes, INPUT);
         ItemPortHandler unknown = new ItemPortHandler(
             LEFT,
-            new ConfigurableItemPortPolicy(Map.of(), id -> INPUT, id -> true),
+            new ConfigurablePortPolicy<ItemPortId, ItemPortMode>(Map.of(), DISABLED, id -> INPUT, id -> true),
             routing,
             f.storage()
         );
         ItemPortHandler invalid = new ItemPortHandler(
             LEFT,
-            new ConfigurableItemPortPolicy(Map.of(LEFT, modes), id -> mode.get(), id -> true),
+            new ConfigurablePortPolicy<ItemPortId, ItemPortMode>(
+                Map.of(LEFT, modes), DISABLED, id -> mode.get(), id -> true
+            ),
             routing,
             f.storage()
         );
@@ -909,22 +916,23 @@ class ItemPortHandlerTest {
         Set<ItemPortMode> modes = Set.of(INPUT, SERVICE, DISABLED);
         ItemPortRoute route = new ItemPortRoute(List.of(fuel), List.of(), List.of(fuel));
         Map<ItemPortId, ItemPortRoute> routes = new HashMap<>();
-        List<ItemPortRule> portRules = new ArrayList<>();
+        List<PortRule<ItemPortId, ItemPortMode>> portRules = new ArrayList<>();
         Map<ItemPortId, ItemPortMode> currentModes = new HashMap<>();
         for (String side : List.of("back", "left", "right", "top", "bottom")) {
             ItemPortId id = new ItemPortId("coal_generator." + side);
             ItemPortMode mode = side.equals("top") ? INPUT : DISABLED;
             routes.put(id, route);
-            portRules.add(new ItemPortRule(id, mode, modes));
+            portRules.add(new PortRule<>(id, mode, modes));
             currentModes.put(id, mode);
         }
-        ItemPortRules rules = new ItemPortRules(
-            ItemPortRules.ConfigurationType.CONFIGURABLE,
+        PortRules<ItemPortId, ItemPortMode> rules = new PortRules<>(
+            PortRules.ConfigurationType.CONFIGURABLE,
             portRules
         );
         ItemPortRouting routing = new ItemPortRouting(routes, definitions, rules);
-        ItemPortPolicy policy = new ConfigurableItemPortPolicy(
+        PortPolicy<ItemPortId, ItemPortMode> policy = new ConfigurablePortPolicy<>(
             rules.allowedModes(),
+            DISABLED,
             currentModes::get,
             id -> true
         );

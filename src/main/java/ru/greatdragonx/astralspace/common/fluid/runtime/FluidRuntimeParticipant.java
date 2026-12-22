@@ -3,7 +3,6 @@ package ru.greatdragonx.astralspace.common.fluid.runtime;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.StringTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.util.ExtraCodecs;
 import net.minecraft.world.level.storage.ValueInput;
@@ -21,6 +20,8 @@ import ru.greatdragonx.astralspace.common.machine.WorldPortPoint;
 import ru.greatdragonx.astralspace.common.machine.lifecycle.MachineResourceChanges;
 import ru.greatdragonx.astralspace.common.machine.lifecycle.MachineRuntimeContext;
 import ru.greatdragonx.astralspace.common.machine.lifecycle.MachineRuntimeParticipant;
+import ru.greatdragonx.astralspace.common.machine.port.*;
+import ru.greatdragonx.astralspace.common.machine.port.serialization.PortConfigurationSerializer;
 
 import java.util.*;
 import java.util.function.BiPredicate;
@@ -68,8 +69,10 @@ import java.util.function.Predicate;
  * @see MachineRuntimeContext
  * @see MachineFluidStorage
  * @see FluidPortHandler
- * @see FluidEndpointHandler
+ * @see ResourceEndpointHandler
  * @see MachineResourceChanges
+ * @see PortEndpointRegistry
+ * @see PortExposureTracker
  */
 public final class FluidRuntimeParticipant implements MachineRuntimeParticipant {
     private static final String FLUID_STORAGE_KEY = "fluid_storage";
@@ -77,92 +80,23 @@ public final class FluidRuntimeParticipant implements MachineRuntimeParticipant 
 
     private final MachineRuntimeContext context;
     private final MachineFluidStorage storage;
-    private final FluidPortRules portRules;
-    private final FluidPortTopology portTopology;
+    private final PortRules<FluidPortId, FluidPortMode> portRules;
+    private final PortTopology<FluidPortId> portTopology;
     private final FluidPortRouting portRouting;
-    private final FluidPortPolicy portPolicy;
-    private final @Nullable FluidPortConfiguration portConfiguration;
+    private final PortPolicy<FluidPortId, FluidPortMode> portPolicy;
+    private final @Nullable PortConfiguration<FluidPortId, FluidPortMode> portConfiguration;
     private final Map<FluidPortId, FluidPortHandler> portHandlers;
 
     private final BooleanSupplier structureReady;
-    private final Predicate<FluidPortPoint> portPhysicallyAvailable;
+    private final Predicate<PortPoint<FluidPortId>> portPhysicallyAvailable;
     private final BiPredicate<FluidPortId, WorldPortPoint> endpointPresent;
     private final Consumer<FluidPortId> onConfigurationChanged;
 
-    private final Map<FluidPortId, FluidEndpointBinding> endpointBindings = new HashMap<>();
+    private final PortEndpointRegistry<FluidPortId, ResourceHandler<FluidResource>>
+        endpointRegistry;
 
-    private Map<FluidPortId, WorldPortPoint> exposedPorts = Map.of();
+    private final PortExposureTracker<FluidPortId> exposureTracker;
     private boolean runtimePrepared = false;
-
-    /**
-     * Представляет конкретную физическую привязку
-     * логического жидкостного порта.
-     *
-     * <p>Связывает стабильный идентификатор порта,
-     * мировую точку подключения и внешний
-     * жидкостный обработчик.</p>
-     *
-     * <p>Действительность привязки определяется
-     * не только её геометрией, но и идентичностью
-     * объекта в карте зарегистрированных привязок
-     * жидкостного участника.</p>
-     *
-     * <p>Удаление или замена зарегистрированной
-     * привязки необратимо отзывает связанный
-     * с ней внешний обработчик.</p>
-     */
-    private final class FluidEndpointBinding {
-        /**
-         * Стабильный идентификатор логического
-         * жидкостного порта.
-         */
-        private final FluidPortId portId;
-        /**
-         * Мировая позиция и внешняя сторона порта,
-         * к которым относится данная физическая привязка.
-         */
-        private final WorldPortPoint worldPoint;
-        /**
-         * Внешний жидкостный обработчик,
-         * проверяющий актуальность данной привязки
-         * перед делегированием операций c жидкостями.
-         */
-        private final FluidEndpointHandler handler;
-
-        /**
-         * Создаёт физическую привязку
-         * жидкостного порта.
-         *
-         * <p>Формирует внешний обработчик, делегирующий
-         * операции с жидкостями логическому обработчику
-         * порта после проверки актуальности
-         * создаваемой привязки.</p>
-         *
-         * <p>Создание объекта самостоятельно
-         * не регистрирует привязку в карте владельца
-         * и не делает её действительной.</p>
-         *
-         * @param portId     идентификатор жидкостного порта
-         * @param worldPoint мировая точка подключения порта
-         * @param delegate   логический жидкостный
-         *                   обработчик порта
-         * @throws NullPointerException если любой аргумент
-         *                              равен {@code null}
-         */
-        private FluidEndpointBinding(
-            @NonNull FluidPortId portId,
-            @NonNull WorldPortPoint worldPoint,
-            @NonNull FluidPortHandler delegate
-        )
-        {
-            this.portId = Objects.requireNonNull(portId, "portId cannot be null");
-            this.worldPoint = Objects.requireNonNull(worldPoint, "worldPoint cannot be null");
-            this.handler = new FluidEndpointHandler(
-                delegate,
-                () -> FluidRuntimeParticipant.this.isFluidEndpointValid(this)
-            );
-        }
-    }
 
     /**
      * Создаёт самостоятельного участника жизненного цикла
@@ -177,7 +111,7 @@ public final class FluidRuntimeParticipant implements MachineRuntimeParticipant 
      * набора определений жидкостных резервуаров.</p>
      *
      * <p>Создаёт политику портов и соответствующую
-     * ей конфигурацию через {@link FluidPortPolicyFactory}.
+     * ей конфигурацию через {@link PortPolicyFactory}.
      * Для фиксированной конфигурации изменяемое
      * состояние портов отсутствует.</p>
      *
@@ -217,11 +151,11 @@ public final class FluidRuntimeParticipant implements MachineRuntimeParticipant 
     public FluidRuntimeParticipant(
         @NonNull MachineRuntimeContext context,
         @NonNull List<FluidTankDefinition> tankDefinitions,
-        @NonNull FluidPortRules portRules,
-        @NonNull FluidPortTopology portTopology,
+        @NonNull PortRules<FluidPortId, FluidPortMode> portRules,
+        @NonNull PortTopology<FluidPortId> portTopology,
         @NonNull Map<FluidPortId, FluidPortRoute> routes,
         @NonNull BooleanSupplier structureReady,
-        @NonNull Predicate<FluidPortPoint> portPhysicallyAvailable,
+        @NonNull Predicate<PortPoint<FluidPortId>> portPhysicallyAvailable,
         @NonNull BiPredicate<FluidPortId, WorldPortPoint> endpointPresent,
         @NonNull Consumer<FluidPortId> onConfigurationChanged
     )
@@ -244,8 +178,7 @@ public final class FluidRuntimeParticipant implements MachineRuntimeParticipant 
             "onConfigurationChanged cannot be null"
         );
 
-        validatePortIds(portRules, portTopology);
-        validateAllowedPortModes(portRules);
+        PortRuntimeValidator.validate(portRules, portTopology, FluidPortMode.DISABLED);
         this.portRules = portRules;
         this.portTopology = portTopology;
 
@@ -261,15 +194,28 @@ public final class FluidRuntimeParticipant implements MachineRuntimeParticipant 
         ), definitions, this.portRules
         );
 
-        FluidPortPolicyFactory.Result policyConfig = FluidPortPolicyFactory.create(
-            this.portRules,
-            this::isFluidPortAvailable,
-            this::handleFluidPortConfigurationChanged
-        );
+        PortPolicyFactory.Result<FluidPortId, FluidPortMode> policyConfig =
+            PortPolicyFactory.create(
+                this.portRules,
+                FluidPortMode.DISABLED,
+                this::isFluidPortAvailable,
+                this::handleFluidPortConfigurationChanged
+            );
         this.portPolicy = policyConfig.policy();
         this.portConfiguration = policyConfig.configuration();
 
         this.portHandlers = this.createFluidPortHandlers();
+        this.endpointRegistry = new PortEndpointRegistry<>(
+            this::getFluidPortHandler,
+            (delegate, validity) -> new ResourceEndpointHandler<>(
+                delegate,
+                validity,
+                FluidResource.EMPTY
+            ),
+            this::isRuntimeReady,
+            this::isFluidEndpointValid
+        );
+        this.exposureTracker = new PortExposureTracker<>(this.portRules.portIds());
     }
 
     /**
@@ -348,7 +294,7 @@ public final class FluidRuntimeParticipant implements MachineRuntimeParticipant 
         Objects.requireNonNull(currentFacing, "currentFacing cannot be null");
         Objects.requireNonNull(changes, "changes cannot be null");
 
-        this.revokeMovedFluidEndpointBindings();
+        this.endpointRegistry.revokeMoved(this::resolvePort);
         this.synchronizeExposedFluidPorts(Collections.emptySet(), changes);
     }
 
@@ -398,25 +344,11 @@ public final class FluidRuntimeParticipant implements MachineRuntimeParticipant 
 
         this.runtimePrepared = false;
 
-        Throwable failure = null;
-
-        for (FluidPortId portId : this.portRules.portIds()) {
-            WorldPortPoint point = this.exposedPorts.get(portId);
-
-            try {
-                if (point != null) {
-                    changes.addCapabilityChange(point.worldPos());
-                    changes.addNeighborChange(point.worldPos());
-                }
-            } catch (RuntimeException | Error exception) {
-                failure = accumulateFailure(failure, exception);
-            }
+        try {
+            this.exposureTracker.close(changes);
+        } finally {
+            this.endpointRegistry.clear();
         }
-
-        this.endpointBindings.clear();
-        this.exposedPorts = Map.of();
-
-        throwIfFailed(failure);
     }
 
     /**
@@ -564,7 +496,7 @@ public final class FluidRuntimeParticipant implements MachineRuntimeParticipant 
 
         WorldPortPoint point = new WorldPortPoint(worldPos, side);
 
-        return this.getOrCreateFluidEndpointHandler(portId, point);
+        return this.endpointRegistry.getOrCreate(portId, point);
     }
 
     /**
@@ -681,11 +613,11 @@ public final class FluidRuntimeParticipant implements MachineRuntimeParticipant 
             return;
         }
 
-        this.endpointBindings.remove(portId);
+        this.endpointRegistry.revoke(portId);
 
-        WorldPortPoint previousPoint = this.exposedPorts.get(portId);
-        Set<BlockPos> additionalPositions = previousPoint == null ? Collections.emptySet() : Set.of(
-            previousPoint.worldPos());
+        Set<BlockPos> additionalPositions = this.exposureTracker.getExposedPoint(portId)
+            .map(point -> Set.of(point.worldPos()))
+            .orElseGet(Collections::emptySet);
 
         this.synchronizeExposedFluidPorts(additionalPositions);
     }
@@ -722,14 +654,25 @@ public final class FluidRuntimeParticipant implements MachineRuntimeParticipant 
      * жидкостного хранилища и конфигурацию
      * жидкостных портов.</p>
      *
+     * <p>Повреждённые данные одной секции
+     * не препятствуют восстановлению другой секции.
+     * Неподдерживаемая версия формата конфигурации
+     * портов прерывает восстановление с исключением
+     * без отката ранее восстановленного содержимого
+     * хранилища.</p>
+     *
      * <p>Восстановление данных не приводит к открытию
      * среды выполнения, созданию физических привязок,
      * публикации изменений возможностей или вызову
      * обработчиков изменения конфигурации.</p>
      *
      * @param input источник чтения данных
-     * @throws NullPointerException если источник
-     *                              чтения равен {@code null}
+     * @throws NullPointerException  если источник
+     *                               чтения равен {@code null}
+     * @throws IllegalStateException если версия формата
+     *                               конфигурации портов
+     *                               не поддерживается
+     * @see PortConfigurationSerializer
      */
     public void load(@NonNull ValueInput input) {
         Objects.requireNonNull(input, "input cannot be null");
@@ -789,59 +732,40 @@ public final class FluidRuntimeParticipant implements MachineRuntimeParticipant 
     }
 
     /**
-     * Проверяет действительность физической привязки
-     * жидкостного порта.
+     * Проверяет физическую действительность
+     * точки подключения жидкостного порта.
      *
-     * <p>Привязка считается действительной, если:</p>
+     * <p>Проверяет присутствие владельца,
+     * соответствие актуальной мировой точки
+     * и наличие физической точки подключения.</p>
      *
-     * <ul>
-     *     <li>жидкостный участник готов к работе;</li>
-     *     <li>привязка является текущей зарегистрированной
-     *         привязкой указанного порта;</li>
-     *     <li>владелец механизма присутствует в мире;</li>
-     *     <li>текущая мировая точка порта совпадает
-     *         с мировой точкой привязки;</li>
-     *     <li>физическая конечная точка порта
-     *         присутствует в мире.</li>
-     * </ul>
+     * <p>Проверки runtime-допуска и идентичности
+     * зарегистрированной привязки выполняются
+     * реестром физических привязок.</p>
      *
-     * <p>Проверка не зависит от текущего режима порта.
-     * Допустимость отдельных операций определяется
-     * политикой логического обработчика.</p>
+     * <p>Не проверяет текущий режим порта, готовность
+     * конструкции и доступность операций передачи.</p>
      *
-     * <p>Удалённая или заменённая привязка не может
-     * повторно стать действительной, даже если
-     * геометрия порта была восстановлена.</p>
-     *
-     * @param binding проверяемая физическая привязка
-     * @return {@code true}, если привязка действительна
-     * @throws NullPointerException если привязка
-     *                              равна {@code null}
+     * @param portId     идентификатор жидкостного порта
+     * @param worldPoint проверяемая мировая точка
+     * @return true, если физическая точка действительна
+     * @see PortEndpointRegistry
      */
     private boolean isFluidEndpointValid(
-        @NonNull FluidEndpointBinding binding
+        @NonNull FluidPortId portId,
+        @NonNull WorldPortPoint worldPoint
     )
     {
-        Objects.requireNonNull(binding, "binding cannot be null");
-
-        if (!this.isRuntimeReady()) {
-            return false;
-        }
-
-        if (this.endpointBindings.get(binding.portId) != binding) {
-            return false;
-        }
-
         if (!this.context.ownerPresent().getAsBoolean()) {
             return false;
         }
 
-        Optional<WorldPortPoint> point = this.resolvePort(binding.portId);
-        if (point.isEmpty() || !point.get().equals(binding.worldPoint)) {
+        Optional<WorldPortPoint> point = this.resolvePort(portId);
+        if (point.isEmpty() || !point.get().equals(worldPoint)) {
             return false;
         }
 
-        return this.endpointPresent.test(binding.portId, binding.worldPoint);
+        return this.endpointPresent.test(portId, worldPoint);
     }
 
     /**
@@ -878,8 +802,8 @@ public final class FluidRuntimeParticipant implements MachineRuntimeParticipant 
             return false;
         }
 
-        Optional<FluidPortPoint> point = this.portTopology.points().stream().filter(p -> p.portId()
-            .equals(portId)).findFirst();
+        Optional<PortPoint<FluidPortId>> point =
+            this.portTopology.points().stream().filter(p -> p.portId().equals(portId)).findFirst();
 
         return point.filter(this.portPhysicallyAvailable).isPresent();
     }
@@ -957,63 +881,6 @@ public final class FluidRuntimeParticipant implements MachineRuntimeParticipant 
     }
 
     /**
-     * Собирает изменения предоставления жидкостных
-     * портов на основе двух снимков их состояния.
-     *
-     * <p>Для каждого логического порта сравниваются
-     * его предыдущая и текущая мировые точки.</p>
-     *
-     * <p>При появлении, исчезновении или перемещении
-     * порта соответствующие позиции добавляются
-     * в набор изменений возможностей и уведомлений
-     * соседних блоков.</p>
-     *
-     * <p>Если мировая точка порта не изменилась,
-     * дополнительные изменения не регистрируются.</p>
-     *
-     * <p>Метод не изменяет переданные снимки
-     * и не публикует собранные изменения.</p>
-     *
-     * @param previous предыдущий снимок предоставляемых
-     *                 жидкостных портов
-     * @param current  текущий снимок предоставляемых
-     *                 жидкостных портов
-     * @param changes  накопитель изменений ресурсов
-     *                 механизма
-     * @throws NullPointerException если любой аргумент
-     *                              равен {@code null}
-     */
-    private void collectFluidPortChanges(
-        @NonNull Map<FluidPortId, WorldPortPoint> previous,
-        @NonNull Map<FluidPortId, WorldPortPoint> current,
-        @NonNull MachineResourceChanges changes
-    )
-    {
-        Objects.requireNonNull(previous, "previous cannot be null");
-        Objects.requireNonNull(current, "current cannot be null");
-        Objects.requireNonNull(changes, "changes cannot be null");
-
-        for (FluidPortId portId : this.portRules.portIds()) {
-            WorldPortPoint previousPoint = previous.get(portId);
-            WorldPortPoint currentPoint = current.get(portId);
-
-            if (Objects.equals(previousPoint, currentPoint)) {
-                continue;
-            }
-
-            if (previousPoint != null) {
-                changes.addCapabilityChange(previousPoint.worldPos());
-                changes.addNeighborChange(previousPoint.worldPos());
-            }
-
-            if (currentPoint != null) {
-                changes.addCapabilityChange(currentPoint.worldPos());
-                changes.addNeighborChange(currentPoint.worldPos());
-            }
-        }
-    }
-
-    /**
      * Создаёт логические обработчики жидкостных портов.
      *
      * <p>Для каждого идентификатора порта, определённого
@@ -1041,52 +908,24 @@ public final class FluidRuntimeParticipant implements MachineRuntimeParticipant 
     }
 
     /**
-     * Возвращает внешний жидкостный обработчик
-     * для указанной физической точки порта.
+     * Возвращает логический обработчик
+     * указанного жидкостного порта.
      *
-     * <p>Если для порта уже зарегистрирована привязка
-     * к указанной мировой точке, возвращается
-     * существующий обработчик.</p>
-     *
-     * <p>В противном случае создаётся и регистрируется
-     * новая физическая привязка, использующая
-     * соответствующий логический обработчик порта.</p>
-     *
-     * <p>Замена зарегистрированной привязки необратимо
-     * отзывает ранее предоставленный внешний
-     * обработчик.</p>
-     *
-     * @param portId     идентификатор жидкостного порта
-     * @param worldPoint мировая точка подключения порта
-     * @return внешний жидкостный обработчик
-     * @throws NullPointerException  если любой аргумент
-     *                               равен {@code null}
+     * @param portId идентификатор жидкостного порта
+     * @return логический жидкостный обработчик
      * @throws IllegalStateException если логический
-     *                               обработчик порта
-     *                               отсутствует
+     *                               обработчик отсутствует
      */
-    private @NonNull FluidEndpointHandler getOrCreateFluidEndpointHandler(
-        @NonNull FluidPortId portId,
-        @NonNull WorldPortPoint worldPoint
+    private @NonNull FluidPortHandler getFluidPortHandler(
+        @NonNull FluidPortId portId
     )
     {
-        Objects.requireNonNull(portId, "portId cannot be null");
-        Objects.requireNonNull(worldPoint, "worldPoint cannot be null");
-
-        FluidEndpointBinding binding = this.endpointBindings.get(portId);
-        if (binding != null && binding.worldPoint.equals(worldPoint)) {
-            return binding.handler;
-        }
-
         FluidPortHandler handler = this.portHandlers.get(portId);
         if (handler == null) {
             throw new IllegalStateException("Fluid port handler is missing for port: " + portId);
         }
 
-        FluidEndpointBinding newBinding = new FluidEndpointBinding(portId, worldPoint, handler);
-        this.endpointBindings.put(portId, newBinding);
-
-        return newBinding.handler;
+        return handler;
     }
 
     /**
@@ -1136,10 +975,7 @@ public final class FluidRuntimeParticipant implements MachineRuntimeParticipant 
         }
 
         Map<FluidPortId, WorldPortPoint> current = this.collectExposedFluidPorts();
-        this.collectFluidPortChanges(this.exposedPorts, current, changes);
-        additionalCapabilityPositions.forEach(changes::addCapabilityChange);
-
-        this.exposedPorts = current;
+        this.exposureTracker.synchronize(current, additionalCapabilityPositions, changes);
     }
 
     /**
@@ -1182,34 +1018,6 @@ public final class FluidRuntimeParticipant implements MachineRuntimeParticipant 
         }
 
         this.context.resourceChangesPublisher().accept(changes);
-    }
-
-    /**
-     * Отзывает физические привязки жидкостных портов,
-     * мировые точки которых изменились.
-     *
-     * <p>Для каждой зарегистрированной привязки
-     * определяется текущая мировая точка
-     * соответствующего логического порта.</p>
-     *
-     * <p>Если точка отсутствует или не совпадает
-     * с точкой зарегистрированной привязки,
-     * привязка удаляется.</p>
-     *
-     * <p>Удаление привязки необратимо отзывает
-     * связанный с ней внешний обработчик.
-     * Привязки с неизменившимися мировыми точками
-     * сохраняются.</p>
-     */
-    private void revokeMovedFluidEndpointBindings() {
-        this.endpointBindings.entrySet().removeIf(entry -> {
-            FluidPortId portId = entry.getKey();
-            FluidEndpointBinding binding = entry.getValue();
-
-            Optional<WorldPortPoint> currentPoint = this.resolvePort(portId);
-
-            return currentPoint.filter(binding.worldPoint::equals).isEmpty();
-        });
     }
 
     /**
@@ -1261,10 +1069,8 @@ public final class FluidRuntimeParticipant implements MachineRuntimeParticipant 
         MachineResourceChanges changes = new MachineResourceChanges();
         this.synchronizeExposedFluidPorts(Collections.emptySet(), changes);
 
-        WorldPortPoint currentPoint = this.exposedPorts.get(portId);
-        if (currentPoint != null) {
-            changes.addNeighborChange(currentPoint.worldPos());
-        }
+        this.exposureTracker.getExposedPoint(portId).ifPresent(point -> changes.addNeighborChange(
+            point.worldPos()));
 
         if (!changes.isEmpty()) {
             this.context.resourceChangesPublisher().accept(changes);
@@ -1327,257 +1133,52 @@ public final class FluidRuntimeParticipant implements MachineRuntimeParticipant 
     }
 
     /**
-     * Сохраняет текущую конфигурацию
+     * Сохраняет текущие режимы настраиваемых
      * жидкостных портов механизма.
      *
-     * <p>Для каждого конфигурируемого порта
-     * сохраняется строковое представление его
-     * текущего режима. В качестве ключа используется
-     * стабильный идентификатор порта.</p>
+     * <p>Для механизмов с фиксированными режимами
+     * портов не создаёт секцию сохранённых настроек.</p>
      *
-     * <p>Для портов с фиксированной конфигурацией
-     * сохранение режимов не выполняется.</p>
+     * <p>Делегирует сохранение версионированной
+     * конфигурации общему сериализатору.</p>
      *
-     * @param output источник записи данных
+     * @param output контекст сохранения состояния
+     * @see PortConfigurationSerializer
      */
     private void saveFluidPorts(@NonNull ValueOutput output) {
         if (this.portConfiguration == null) {
             return;
         }
 
-        ValueOutput portsOutput = output.child(FLUID_PORTS_KEY);
-        Map<FluidPortId, FluidPortMode> currentModes = this.portConfiguration.snapshot();
-        for (Map.Entry<FluidPortId, FluidPortMode> entry : currentModes.entrySet()) {
-            portsOutput.putString(entry.getKey().value(), entry.getValue().name());
-        }
+        PortConfigurationSerializer.save(output, FLUID_PORTS_KEY, this.portConfiguration);
     }
 
     /**
-     * Восстанавливает конфигурацию жидкостных
-     * портов механизма.
+     * Восстанавливает сохранённые режимы
+     * настраиваемых жидкостных портов.
      *
-     * <p>В качестве исходной конфигурации используются
-     * режимы портов по умолчанию, определённые
-     * правилами жидкостных портов.</p>
+     * <p>Для механизмов с фиксированными режимами
+     * портов игнорирует сохранённые настройки.</p>
      *
-     * <p>При восстановлении применяются следующие
-     * правила:</p>
+     * <p>Делегирует тихое восстановление
+     * конфигурации общему сериализатору.</p>
      *
-     * <ul>
-     *     <li>Если секция конфигурации отсутствует,
-     *         используются режимы по умолчанию.</li>
-     *     <li>Если секция имеет некорректный тип,
-     *         все конфигурируемые порты переводятся
-     *         в режим {@link FluidPortMode#DISABLED}.</li>
-     *     <li>Если запись отдельного порта отсутствует,
-     *         сохраняется его режим по умолчанию.</li>
-     *     <li>Если сохранённое значение имеет
-     *         некорректный тип, содержит неизвестный
-     *         или недопустимый режим, соответствующий
-     *         порт переводится в режим DISABLED.</li>
-     *     <li>Записи с неизвестными идентификаторами
-     *         портов игнорируются.</li>
-     * </ul>
-     *
-     * <p>Восстановленная конфигурация применяется
-     * без вызова обработчиков изменения режимов
-     * портов и публикации изменений ресурсов
-     * механизма.</p>
-     *
-     * <p>Для портов с фиксированной конфигурацией
-     * восстановление режимов не выполняется.</p>
-     *
-     * @param input источник чтения данных
+     * @param input контекст восстановления состояния
+     * @throws IllegalStateException если версия
+     *                               формата не поддерживается
+     * @see PortConfigurationSerializer
      */
     private void loadFluidPorts(@NonNull ValueInput input) {
         if (this.portConfiguration == null) {
             return;
         }
 
-        Map<FluidPortId, FluidPortMode> restoredModes =
-            new HashMap<>(this.portRules.defaultModes());
-
-        Optional<Tag> sectionOptional = input.read(FLUID_PORTS_KEY, ExtraCodecs.NBT);
-        if (sectionOptional.isPresent()) {
-            if (!(sectionOptional.get() instanceof CompoundTag compoundTag)) {
-                restoredModes.replaceAll((portId, mode) -> FluidPortMode.DISABLED);
-            } else {
-                for (Map.Entry<FluidPortId, FluidPortMode> entry : restoredModes.entrySet()) {
-                    FluidPortId portId = entry.getKey();
-                    Tag modeTag = compoundTag.get(portId.value());
-
-                    if (modeTag == null) {
-                        continue;
-                    }
-
-                    if (modeTag instanceof StringTag(String value)) {
-                        FluidPortMode mode;
-
-                        try {
-                            mode = FluidPortMode.valueOf(value);
-                        } catch (IllegalArgumentException e) {
-                            mode = FluidPortMode.DISABLED;
-                        }
-
-                        if (!this.portPolicy.canChangeMode(portId, mode)) {
-                            mode = FluidPortMode.DISABLED;
-                        }
-
-                        entry.setValue(mode);
-                    } else {
-                        entry.setValue(FluidPortMode.DISABLED);
-                    }
-                }
-            }
-        }
-
-        this.portConfiguration.restoreModes(restoredModes, this.portPolicy);
-    }
-
-    /**
-     * Проверяет согласованность идентификаторов
-     * жидкостных портов между правилами и топологией.
-     *
-     * <p>Множество идентификаторов портов,
-     * определённых правилами, должно полностью
-     * совпадать с множеством идентификаторов
-     * портов, определённых топологией.</p>
-     *
-     * <p>Порядок объявления портов не имеет значения.</p>
-     *
-     * @param portRules    правила жидкостных портов
-     * @param portTopology топология жидкостных портов
-     * @throws NullPointerException     если любой аргумент
-     *                                  равен {@code null}
-     * @throws IllegalArgumentException если множества
-     *                                  идентификаторов
-     *                                  портов не совпадают
-     */
-    private static void validatePortIds(
-        @NonNull FluidPortRules portRules,
-        @NonNull FluidPortTopology portTopology
-    )
-    {
-        Objects.requireNonNull(portRules, "portRules cannot be null");
-        Objects.requireNonNull(portTopology, "portTopology cannot be null");
-
-        Set<FluidPortId> rulesPortIds = new HashSet<>(portRules.portIds());
-        Set<FluidPortId> topologyPortIds = new HashSet<>(portTopology.portIds());
-
-        if (!rulesPortIds.equals(topologyPortIds)) {
-            throw new IllegalArgumentException(
-                "Fluid port rules and topology must contain the same port IDs");
-        }
-    }
-
-    /**
-     * Проверяет допустимые режимы конфигурируемых
-     * жидкостных портов.
-     *
-     * <p>Каждый конфигурируемый порт должен
-     * допускать режим {@link FluidPortMode#DISABLED}.</p>
-     *
-     * <p>Данное требование обеспечивает возможность
-     * безопасного восстановления конфигурации
-     * при обнаружении некорректных сохранённых
-     * значений режимов портов.</p>
-     *
-     * <p>Для портов с фиксированной конфигурацией
-     * данное требование не применяется.</p>
-     *
-     * @param portRules правила жидкостных портов
-     * @throws NullPointerException     если правила
-     *                                  равны {@code null}
-     * @throws IllegalArgumentException если хотя бы
-     *                                  один конфигурируемый
-     *                                  порт не допускает
-     *                                  режим DISABLED
-     */
-    private static void validateAllowedPortModes(
-        @NonNull FluidPortRules portRules
-    )
-    {
-        if (portRules.configurationType() == FluidPortRules.ConfigurationType.FIXED) {
-            return;
-        }
-
-        for (Map.Entry<FluidPortId, Set<FluidPortMode>> entry : portRules.allowedModes()
-            .entrySet()) {
-            FluidPortId portId = entry.getKey();
-            Set<FluidPortMode> modes = entry.getValue();
-
-            if (!modes.contains(FluidPortMode.DISABLED)) {
-                throw new IllegalArgumentException(
-                    "Configurable fluid port must allow DISABLED mode: " + portId.value());
-            }
-        }
-    }
-
-    /**
-     * Накапливает исключения, сохраняя исходное
-     * первичное исключение.
-     *
-     * <p>При отсутствии первичного исключения возвращает
-     * новое исключение. В противном случае присоединяет
-     * новое исключение к первичному как подавленное.</p>
-     *
-     * <p>Не допускает присоединения исключения
-     * к самому себе.</p>
-     *
-     * @param primary ранее накопленное первичное
-     *                исключение или {@code null}
-     * @param failure новое возникшее исключение
-     * @return первичное исключение
-     */
-    private static @NonNull Throwable accumulateFailure(
-        @Nullable Throwable primary,
-        @NonNull Throwable failure
-    )
-    {
-        if (primary == null) {
-            return failure;
-        }
-
-        if (primary == failure) {
-            return primary;
-        }
-
-        primary.addSuppressed(failure);
-        return primary;
-    }
-
-    /**
-     * Пробрасывает накопленное исключение после завершения
-     * необходимых операций обработки или очистки.
-     *
-     * <p>Сохраняет исходный экземпляр непроверяемого
-     * исключения, включая его причину, стек вызовов
-     * и подавленные исключения.</p>
-     *
-     * <p>При отсутствии накопленного исключения
-     * завершает выполнение без дополнительных действий.</p>
-     *
-     * @param failure накопленное исключение или {@code null}
-     * @throws RuntimeException      накопленное исключение
-     *                               соответствующего типа
-     * @throws Error                 накопленная ошибка
-     * @throws IllegalStateException если накоплено
-     *                               неожиданное проверяемое
-     *                               исключение
-     */
-    private static void throwIfFailed(
-        @Nullable Throwable failure
-    )
-    {
-        switch (failure) {
-            case null -> {
-            }
-            case RuntimeException runtimeException -> throw runtimeException;
-            case Error error -> throw error;
-            default -> throw new IllegalStateException(
-                "Unexpected checked exception during machine runtime operation",
-                failure
-            );
-        }
+        PortConfigurationSerializer.load(
+            input,
+            FLUID_PORTS_KEY,
+            this.portRules,
+            this.portConfiguration,
+            this.portPolicy
+        );
     }
 }

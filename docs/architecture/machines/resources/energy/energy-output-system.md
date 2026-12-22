@@ -29,7 +29,7 @@
 public EnergyOutputController(
     EnergyComponent energy,
     List<EnergyPortId> ports,
-    EnergyPortPolicy policy,
+    PortPolicy<EnergyPortId, EnergyPortMode> policy,
     EnergyDistributionManager distribution,
     EnergyTransferBudget outputBudget,
     EnergyTransferTracker tracker,
@@ -56,7 +56,7 @@ public EnergyOutputController(
   Первая означает `ExtractionOrigin.PULL`, вторая используется `EnergyPushTransfer` с `ExtractionOrigin.PUSH`. `ExtractionOrigin` пока остаётся **вложенным enum `EnergyOutputController`** (`PULL`, `PUSH`), без нового самостоятельного класса. Никакого повторного расчёта квот в разных ветках.
 - **Только Pull** регистрирует спрос `EnergyDistributionManager.recordRequest(...)`. Push **не** создаёт фиктивный Pull-спрос. Оба используют общее транзакционное извлечение, исходящий лимит и адаптивное распределение; `EnergyTransferTracker` регистрирует только **фактически подтверждённую после root commit** передачу. Обе ветки также регистрируют **фактически извлечённое количество** в общем `EnergyDistributionManager` в том же транзакционном контексте (`recordExtraction`), отдельно от уведомления `EnergyTransferTracker` после root commit. Откат восстанавливает буфер, бюджет, запросы, учёт извлечения и fairness credits; неподтверждённая передача не учитывается трекером.
 - Перед расчётом бюджета, запросов, статистики и чтением игрового времени **обе** перегрузки проверяют известность `portId` и актуальную `policy.allowsExtract(portId)`. При отказе возвращают `0`, не вызывают `currentTickSupplier` и ничего не изменяют. В обеих перегрузках проверяются ненулевые `portId`, `transaction` и (в явной перегрузке) `origin`, а также неотрицательный `amount`. Ошибки аргументов — нарушения программного контракта, их нельзя скрывать возвращением `0` из-за недоступности порта.
-- `currentTickSupplier` вызывается **только после** guard'ов валидного порта и готового серверного мира; в конструкторе не вызывается и фиктивный тик `0` для неподключённого мира не используется. Допустима обычная отложенная лямбда, читающая текущее игровое время при операции; отдельный `GameTimeProvider`, менеджер или искусственный счётчик не нужен. Конкретная форма лямбды не утверждена. Серверная готовность проверяется владельцем, а не контроллером через собственный `Level`. В этапе 9 runtime-доступность включена в `EnergyPortPolicy`; по общей машины внутренняя доступность опирается на prepared, внешний допуск/операции владельца и чтение игрового времени — на ready. Сам контроллер не получает новые зависимости или API lifecycle.
+- `currentTickSupplier` вызывается **только после** guard'ов валидного порта и готового серверного мира; в конструкторе не вызывается и фиктивный тик `0` для неподключённого мира не используется. Допустима обычная отложенная лямбда, читающая текущее игровое время при операции; отдельный `GameTimeProvider`, менеджер или искусственный счётчик не нужен. Конкретная форма лямбды не утверждена. Серверная готовность проверяется владельцем, а не контроллером через собственный `Level`. В этапе 9 runtime-доступность включена в `PortPolicy<EnergyPortId, EnergyPortMode>`; по общей машины внутренняя доступность опирается на prepared, внешний допуск/операции владельца и чтение игрового времени — на ready. Сам контроллер не получает новые зависимости или API lifecycle.
 - `refreshAvailablePorts()` передаёт в менеджер новый список только при безопасном вне-транзакционном согласовании и не создаёт новый распределитель. Вызовы могут происходить при `onLoad` и при runtime-изменениях. Вызов вне FE-транзакции — предусловие, за которое отвечает вызывающий код; метод не обязан обнаруживать открытые транзакции, создавать очередь или самостоятельно выбирать момент отложенного выполнения.
 
 
@@ -90,7 +90,7 @@ public record Result(
 public static @NonNull Result create(
     @NonNull EnergyComponent energy,
     @NonNull List<EnergyPortId> ports,
-    @NonNull EnergyPortPolicy policy,
+    @NonNull PortPolicy<EnergyPortId, EnergyPortMode> policy,
     int maxOutputPerTick,
     @NonNull LongSupplier currentTickSupplier
 );
@@ -111,7 +111,7 @@ public static @NonNull Result create(
 public EnergyPushTransfer(
     @NonNull EnergyComponent energy,
     @NonNull EnergyOutputController outputController,
-    @NonNull EnergyPortPolicy policy
+    @NonNull PortPolicy<EnergyPortId, EnergyPortMode> policy
 );
 
 public int push(
