@@ -2,10 +2,6 @@ package ru.greatdragonx.astralspace.common.energy.runtime;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.StringTag;
-import net.minecraft.nbt.Tag;
-import net.minecraft.util.ExtraCodecs;
 import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
 import net.neoforged.neoforge.transfer.energy.EnergyHandler;
@@ -19,6 +15,7 @@ import ru.greatdragonx.astralspace.common.machine.lifecycle.MachineResourceChang
 import ru.greatdragonx.astralspace.common.machine.lifecycle.MachineRuntimeContext;
 import ru.greatdragonx.astralspace.common.machine.lifecycle.MachineRuntimeParticipant;
 import ru.greatdragonx.astralspace.common.machine.port.*;
+import ru.greatdragonx.astralspace.common.machine.port.serialization.PortConfigurationSerializer;
 import ru.greatdragonx.astralspace.common.serialization.StrictNbtReader;
 
 import java.util.*;
@@ -805,8 +802,12 @@ public final class EnergyRuntimeParticipant implements MachineRuntimeParticipant
      * незавершённых энергетических транзакций.</p>
      *
      * @param input контекст восстановления состояния
-     * @throws NullPointerException если input равен null
+     * @throws NullPointerException  если input равен null
+     * @throws IllegalStateException если версия формата
+     *                               конфигурации портов
+     *                               не поддерживается
      * @see EnergyComponent#restoreStoredEnergy(long)
+     * @see PortConfigurationSerializer
      */
     public void load(@NonNull ValueInput input) {
         Objects.requireNonNull(input, "input cannot be null");
@@ -1201,167 +1202,52 @@ public final class EnergyRuntimeParticipant implements MachineRuntimeParticipant
      * Сохраняет текущие режимы настраиваемых
      * энергетических портов механизма.
      *
-     * <p>Для механизмов с фиксированными
-     * режимами портов завершает выполнение
-     * без создания секции сохранённых
-     * настроек.</p>
+     * <p>Для механизмов с фиксированными режимами
+     * портов не создаёт секцию сохранённых настроек.</p>
      *
-     * <p>Для изменяемой конфигурации создаёт
-     * дочернюю секцию {@code energy_ports},
-     * содержащую текущие сохранённые
-     * режимы энергетических портов.</p>
-     *
-     * <p>Ключом каждой записи является
-     * строковое значение стабильного
-     * идентификатора порта, а значением —
-     * строковое имя текущего режима.</p>
-     *
-     * <p>Сохраняются именно настройки портов,
-     * независимо от их физической доступности
-     * и готовности серверной подсистемы.</p>
-     *
-     * <p>Не сохраняет логические обработчики,
-     * физические привязки, мировые точки
-     * подключения и временное состояние
-     * энергетической подсистемы.</p>
-     *
-     * <p>Не изменяет текущую конфигурацию
-     * энергетических портов.</p>
+     * <p>Делегирует сохранение версионированной
+     * конфигурации общему сериализатору.</p>
      *
      * @param output контекст сохранения
      *               энергетического состояния механизма
+     * @see PortConfigurationSerializer
      */
     private void saveEnergyPorts(@NonNull ValueOutput output) {
         if (this.portConfiguration == null) {
             return;
         }
 
-        ValueOutput portsOutput = output.child(ENERGY_PORTS_KEY);
-
-        Map<EnergyPortId, EnergyPortMode> currentModes = this.portConfiguration.snapshot();
-        for (Map.Entry<EnergyPortId, EnergyPortMode> entry : currentModes.entrySet()) {
-            portsOutput.putString(entry.getKey().value(), entry.getValue().name());
-        }
+        PortConfigurationSerializer.save(output, ENERGY_PORTS_KEY, this.portConfiguration);
     }
 
     /**
      * Восстанавливает сохранённые режимы
      * настраиваемых энергетических портов.
      *
-     * <p>Для механизмов с фиксированными
-     * режимами портов завершает выполнение
-     * без чтения сохранённых настроек.</p>
+     * <p>Для механизмов с фиксированными режимами
+     * портов игнорирует сохранённые настройки.</p>
      *
-     * <p>Восстановление начинается с независимой
-     * копии режимов по умолчанию, определённых
-     * конфигурацией механизма.</p>
-     *
-     * <p>Затем выполняется чтение секции
-     * {@code energy_ports} и проверка
-     * сохранённых значений.</p>
-     *
-     * <h4>Правила восстановления</h4>
-     *
-     * <ul>
-     *     <li>при отсутствии секции используются
-     *     режимы по умолчанию;</li>
-     *
-     *     <li>при отсутствии записи конкретного
-     *     порта используется его режим
-     *     по умолчанию;</li>
-     *
-     *     <li>при некорректном типе секции
-     *     для всех известных настраиваемых
-     *     портов выбирается режим
-     *     {@link EnergyPortMode#DISABLED};</li>
-     *
-     *     <li>при некорректном типе значения
-     *     конкретного порта для него выбирается
-     *     режим {@link EnergyPortMode#DISABLED};</li>
-     *
-     *     <li>при неизвестном строковом имени
-     *     режима для соответствующего порта
-     *     выбирается режим
-     *     {@link EnergyPortMode#DISABLED};</li>
-     *
-     *     <li>если сохранённый режим существует,
-     *     но запрещён политикой конкретного
-     *     порта, для него выбирается
-     *     режим {@link EnergyPortMode#DISABLED};</li>
-     *
-     *     <li>записи неизвестных энергетических
-     *     портов игнорируются.</li>
-     * </ul>
-     *
-     * <p>Строковые имена режимов интерпретируются
-     * в соответствии с точными именами
-     * значений {@link EnergyPortMode},
-     * без преобразования регистра
-     * и удаления пробельных символов.</p>
-     *
-     * <p>После обработки сохранённых данных
-     * восстановленные режимы передаются
-     * изменяемой конфигурации и проходят
-     * окончательную проверку политикой портов.</p>
-     *
-     * <p>Восстановление выполняется без вызова
-     * обычного обработчика изменения конфигурации,
-     * пометки блок-сущности как изменённой,
-     * синхронизации энергетической подсистемы
-     * и инвалидации capabilities.</p>
-     *
-     * <p>Повторное восстановление при отсутствии
-     * сохранённых настроек возвращает
-     * настраиваемые порты к режимам
-     * по умолчанию, а не сохраняет ранее
-     * установленные значения.</p>
+     * <p>Делегирует тихое восстановление
+     * конфигурации общему сериализатору.</p>
      *
      * @param input контекст восстановления
      *              энергетического состояния механизма
+     * @throws IllegalStateException если версия
+     *                               формата не поддерживается
+     * @see PortConfigurationSerializer
      */
     private void loadEnergyPorts(@NonNull ValueInput input) {
         if (this.portConfiguration == null) {
             return;
         }
 
-        Map<EnergyPortId, EnergyPortMode> restoredModes =
-            new HashMap<>(this.portRules.defaultModes());
-
-        Optional<Tag> sectionOptional = input.read(ENERGY_PORTS_KEY, ExtraCodecs.NBT);
-        if (sectionOptional.isPresent()) {
-            if (!(sectionOptional.get() instanceof CompoundTag compoundTag)) {
-                restoredModes.replaceAll((portId, mode) -> EnergyPortMode.DISABLED);
-            } else {
-                for (Map.Entry<EnergyPortId, EnergyPortMode> entry : restoredModes.entrySet()) {
-                    EnergyPortId portId = entry.getKey();
-                    Tag modeTag = compoundTag.get(portId.value());
-
-                    if (modeTag == null) {
-                        continue;
-                    }
-
-                    if (modeTag instanceof StringTag(String value)) {
-                        EnergyPortMode mode;
-
-                        try {
-                            mode = EnergyPortMode.valueOf(value);
-                        } catch (IllegalArgumentException e) {
-                            mode = EnergyPortMode.DISABLED;
-                        }
-
-                        if (!this.portPolicy.canChangeMode(portId, mode)) {
-                            mode = EnergyPortMode.DISABLED;
-                        }
-
-                        entry.setValue(mode);
-                    } else {
-                        entry.setValue(EnergyPortMode.DISABLED);
-                    }
-                }
-            }
-        }
-
-        this.portConfiguration.restoreModes(restoredModes, this.portPolicy);
+        PortConfigurationSerializer.load(
+            input,
+            ENERGY_PORTS_KEY,
+            this.portRules,
+            this.portConfiguration,
+            this.portPolicy
+        );
     }
 
     /**

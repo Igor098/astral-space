@@ -37,6 +37,7 @@ import static ru.greatdragonx.astralspace.common.energy.port.EnergyPortMode.DISA
 import static ru.greatdragonx.astralspace.common.energy.port.EnergyPortMode.OUTPUT;
 import static ru.greatdragonx.astralspace.common.machine.port.PortRules.ConfigurationType.CONFIGURABLE;
 import static ru.greatdragonx.astralspace.common.machine.port.PortRules.ConfigurationType.FIXED;
+import static ru.greatdragonx.astralspace.common.machine.port.serialization.PortConfigurationNbtTestSupport.*;
 import static ru.greatdragonx.astralspace.common.machine.redstone.RedstoneControlMode.*;
 
 /**
@@ -271,7 +272,7 @@ class AbstractGeneratorBlockEntityTest {
 
     private static CompoundTag portRoot(Tag section) {
         CompoundTag root = new CompoundTag();
-        root.put(PORTS, section);
+        root.put(PORTS, section instanceof CompoundTag modes ? versionedModes(modes) : section);
         return root;
     }
 
@@ -289,7 +290,7 @@ class AbstractGeneratorBlockEntityTest {
 
     private static CompoundTag completeTag(long energy, RedstoneControlMode mode, int ticks) {
         CompoundTag root = energyTag(energy);
-        root.put(PORTS, portModes("DISABLED", "OUTPUT", "OUTPUT"));
+        root.put(PORTS, versionedModes(portModes("DISABLED", "OUTPUT", "OUTPUT")));
         root.putString(REDSTONE, mode.name());
         root.put(PROCESS, processSection(ticks));
         return root;
@@ -809,7 +810,7 @@ class AbstractGeneratorBlockEntityTest {
         TestGenerator g = generator();
         CompoundTag expected = portModes("DISABLED", "OUTPUT", "DISABLED");
         load(g, portRoot(expected));
-        CompoundTag saved = assertInstanceOf(CompoundTag.class, save(g).get(PORTS));
+        CompoundTag saved = assertVersionedModes(save(g), PORTS);
         assertEquals(expected, saved);
         for (EnergyPortId id : List.of(FRONT, BACK, TOP)) {
             assertInstanceOf(StringTag.class, saved.get(id.value()));
@@ -828,14 +829,12 @@ class AbstractGeneratorBlockEntityTest {
     void u46_portlessGeneratorHasNoSerializedPortEntries() {
         TestGenerator fixed = generator(empty(FIXED), new RecordingGenerationProcess());
         assertFalse(save(fixed).contains(PORTS));
-        // Empty CONFIGURABLE rules are also legal. No entries may be persisted;
-        // the current writer may retain an empty child or omit it.
+        // Empty CONFIGURABLE rules retain the versioned section with no modes.
         TestGenerator configurable = generator(
             empty(CONFIGURABLE),
             new RecordingGenerationProcess()
         );
-        Tag section = save(configurable).get(PORTS);
-        if (section != null) assertEquals(0, assertInstanceOf(CompoundTag.class, section).size());
+        assertEquals(0, assertVersionedModes(save(configurable), PORTS).size());
         assertSilent(fixed);
         assertSilent(configurable);
     }
@@ -1032,7 +1031,10 @@ class AbstractGeneratorBlockEntityTest {
             load(g, portRoot(portModes("OUTPUT", "OUTPUT", "OUTPUT")));
             load(g, portRoot(section));
             assertModes(g, DISABLED, DISABLED, DISABLED);
-            assertEquals(portModes("DISABLED", "DISABLED", "DISABLED"), save(g).get(PORTS));
+            assertEquals(
+                portModes("DISABLED", "DISABLED", "DISABLED"),
+                assertVersionedModes(save(g), PORTS)
+            );
         }
         assertSilent(g);
     }
@@ -1046,7 +1048,10 @@ class AbstractGeneratorBlockEntityTest {
         load(g, portRoot(section));
         assertModes(g, OUTPUT, OUTPUT, DISABLED);
         assertSame(DISABLED, g.getEnergyPortMode(UNKNOWN));
-        assertEquals(portModes("OUTPUT", "OUTPUT", "DISABLED"), save(g).get(PORTS));
+        assertEquals(
+            portModes("OUTPUT", "OUTPUT", "DISABLED"),
+            assertVersionedModes(save(g), PORTS)
+        );
         assertSilent(g);
     }
 

@@ -33,6 +33,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import static ru.greatdragonx.astralspace.common.energy.port.EnergyPortMode.*;
 import static ru.greatdragonx.astralspace.common.machine.port.PortRules.ConfigurationType.CONFIGURABLE;
 import static ru.greatdragonx.astralspace.common.machine.port.PortRules.ConfigurationType.FIXED;
+import static ru.greatdragonx.astralspace.common.machine.port.serialization.PortConfigurationNbtTestSupport.*;
 
 class AbstractEnergyMachinePortIntegrationTest {
     private static final long CAPACITY = 10_000L;
@@ -254,7 +255,7 @@ class AbstractEnergyMachinePortIntegrationTest {
             load(source, state(4_321L, mode));
             CompoundTag root = save(source);
             CompoundTag energy = assertInstanceOf(CompoundTag.class, root.get("energy"));
-            CompoundTag ports = assertInstanceOf(CompoundTag.class, root.get("energy_ports"));
+            CompoundTag ports = assertVersionedModes(root, "energy_ports");
             assertEquals(
                 4_321L,
                 assertInstanceOf(LongTag.class, energy.get("stored_energy")).longValue()
@@ -336,7 +337,7 @@ class AbstractEnergyMachinePortIntegrationTest {
         root.put("energy", energy);
         CompoundTag ports = new CompoundTag();
         ports.putString(TOP.value(), mode.name());
-        root.put("energy_ports", ports);
+        root.put("energy_ports", versionedModes(ports));
         return root;
     }
 

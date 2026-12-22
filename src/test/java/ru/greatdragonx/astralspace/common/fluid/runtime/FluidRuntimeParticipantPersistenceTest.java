@@ -35,6 +35,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import static ru.greatdragonx.astralspace.common.fluid.port.FluidPortMode.*;
 import static ru.greatdragonx.astralspace.common.machine.port.PortRules.ConfigurationType.CONFIGURABLE;
 import static ru.greatdragonx.astralspace.common.machine.port.PortRules.ConfigurationType.FIXED;
+import static ru.greatdragonx.astralspace.common.machine.port.serialization.PortConfigurationNbtTestSupport.*;
 
 class FluidRuntimeParticipantPersistenceTest {
     private static final String STORAGE_KEY = "fluid_storage";
@@ -90,7 +91,7 @@ class FluidRuntimeParticipantPersistenceTest {
         CompoundTag storage = section(root, STORAGE_KEY);
         assertEquals(1, storage.size());
         assertEquals(3, assertInstanceOf(ListTag.class, storage.get(STACKS_KEY)).size());
-        CompoundTag modes = section(root, PORTS_KEY);
+        CompoundTag modes = assertVersionedModes(root, PORTS_KEY);
         assertEquals(3, modes.size());
         assertEquals(StringTag.valueOf("SERVICE"), modes.get(BACK.value()));
         assertEquals(StringTag.valueOf("DISABLED"), modes.get(TOP.value()));
@@ -273,6 +274,10 @@ class FluidRuntimeParticipantPersistenceTest {
         assertEquals(INPUT, target.participant.getPortMode(BACK));
         assertContents(target, 0, namedLava(), 700);
         assertNull(target.save().get(PORTS_KEY));
+        root.put(PORTS_KEY, versionedModes(2, new CompoundTag()));
+        target.load(root);
+        assertEquals(INPUT, target.participant.getPortMode(BACK));
+        assertNull(target.save().get(PORTS_KEY));
         target.load(withInvalidPortsSection());
         assertEquals(INPUT, target.participant.getPortMode(BACK));
         assertContents(target, 0, namedLava(), 700);
@@ -288,11 +293,11 @@ class FluidRuntimeParticipantPersistenceTest {
             f.storage().set(0, namedLava(), 700);
             f.clearObservations();
             CompoundTag root = f.save();
-            Tag modes = root.get(PORTS_KEY);
+            Tag portSection = root.get(PORTS_KEY);
             if (type == FIXED) {
-                assertNull(modes);
-            } else if (modes != null) {
-                assertEquals(0, assertInstanceOf(CompoundTag.class, modes).size());
+                assertNull(portSection);
+            } else {
+                assertEquals(0, assertVersionedModes(root, PORTS_KEY).size());
             }
             Fixture restored = new Fixture(rules, topology, Map.of());
             restored.load(root);
@@ -311,14 +316,28 @@ class FluidRuntimeParticipantPersistenceTest {
         CompoundTag root = new CompoundTag();
         CompoundTag modes = new CompoundTag();
         modes.putString(TOP.value(), "DISABLED");
-        root.put(PORTS_KEY, modes);
+        root.put(PORTS_KEY, versionedModes(modes));
         f.load(root);
         assertEquals(INPUT, f.participant.getPortMode(BACK));
         assertEquals(DISABLED, f.participant.getPortMode(TOP));
         assertEquals(OUTPUT, f.participant.getPortMode(BOTTOM));
-        root.put(PORTS_KEY, new CompoundTag());
+        root.put(PORTS_KEY, versionedModes(new CompoundTag()));
         f.load(root);
         assertDefaults(f);
+        f.assertQuiet();
+    }
+
+    @Test
+    void shouldRejectUnsupportedPortVersionWithoutRestoringModes() {
+        Fixture f = new Fixture();
+        f.load(withModes(SERVICE, DISABLED, DISABLED));
+        CompoundTag root = new CompoundTag();
+        root.put(PORTS_KEY, versionedModes(2, new CompoundTag()));
+
+        assertThrows(IllegalStateException.class, () -> f.load(root));
+        assertEquals(SERVICE, f.participant.getPortMode(BACK));
+        assertEquals(DISABLED, f.participant.getPortMode(TOP));
+        assertEquals(DISABLED, f.participant.getPortMode(BOTTOM));
         f.assertQuiet();
     }
 
@@ -353,7 +372,7 @@ class FluidRuntimeParticipantPersistenceTest {
         )) {
             Fixture f = new Fixture();
             CompoundTag root = withModes(SERVICE, INPUT, OUTPUT);
-            section(root, PORTS_KEY).put(BACK.value(), invalid);
+            assertVersionedModes(root, PORTS_KEY).put(BACK.value(), invalid);
             f.load(root);
             assertEquals(DISABLED, f.participant.getPortMode(BACK));
             assertEquals(INPUT, f.participant.getPortMode(TOP));
@@ -381,35 +400,39 @@ class FluidRuntimeParticipantPersistenceTest {
     void shouldIgnoreUnknownPortIdsAndLeaveUnrelatedResourceSectionsUntouched() {
         Fixture f = new Fixture();
         CompoundTag root = withModes(SERVICE, DISABLED, OUTPUT);
-        section(root, PORTS_KEY).putString(UNKNOWN.value(), "INPUT");
+        assertVersionedModes(root, PORTS_KEY).putString(UNKNOWN.value(), "INPUT");
         CompoundTag energy = new CompoundTag();
         energy.putLong("stored_energy", 123L);
         CompoundTag energyPorts = new CompoundTag();
         energyPorts.putString(BACK.value(), "OUTPUT");
         root.put("energy", energy);
-        root.put("energy_ports", energyPorts);
+        root.put("energy_ports", versionedModes(energyPorts));
         CompoundTag itemStorage = new CompoundTag();
         itemStorage.putString("sentinel", "unchanged");
         CompoundTag itemPorts = new CompoundTag();
         itemPorts.putString(BACK.value(), "OUTPUT");
         root.put("item_storage", itemStorage);
-        root.put("item_ports", itemPorts);
+        root.put("item_ports", versionedModes(itemPorts));
         f.load(root);
         assertEquals(SERVICE, f.participant.getPortMode(BACK));
         assertEquals(DISABLED, f.participant.getPortMode(UNKNOWN));
         TagValueOutput output = newOutput();
         output.child("energy").putLong("stored_energy", 123L);
-        output.child("energy_ports").putString(BACK.value(), "OUTPUT");
+        var energyPortOutput = output.child("energy_ports");
+        energyPortOutput.putInt("version", 1);
+        energyPortOutput.child("modes").putString(BACK.value(), "OUTPUT");
         output.child("item_storage").putString("sentinel", "unchanged");
-        output.child("item_ports").putString(BACK.value(), "OUTPUT");
+        var itemPortOutput = output.child("item_ports");
+        itemPortOutput.putInt("version", 1);
+        itemPortOutput.child("modes").putString(BACK.value(), "OUTPUT");
         f.participant.save(output);
         CompoundTag saved = output.buildResult();
         assertEquals(6, saved.size());
         assertEquals(energy, saved.get("energy"));
-        assertEquals(energyPorts, saved.get("energy_ports"));
+        assertEquals(versionedModes(energyPorts), saved.get("energy_ports"));
         assertEquals(itemStorage, saved.get("item_storage"));
-        assertEquals(itemPorts, saved.get("item_ports"));
-        assertNull(section(saved, PORTS_KEY).get(UNKNOWN.value()));
+        assertEquals(versionedModes(itemPorts), saved.get("item_ports"));
+        assertNull(assertVersionedModes(saved, PORTS_KEY).get(UNKNOWN.value()));
         f.assertQuiet();
     }
 
@@ -489,7 +512,7 @@ class FluidRuntimeParticipantPersistenceTest {
         modes.putString(BACK.value(), back.name());
         modes.putString(TOP.value(), top.name());
         modes.putString(BOTTOM.value(), bottom.name());
-        root.put(PORTS_KEY, modes);
+        root.put(PORTS_KEY, versionedModes(modes));
         return root;
     }
 

@@ -3,7 +3,6 @@ package ru.greatdragonx.astralspace.common.fluid.runtime;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.StringTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.util.ExtraCodecs;
 import net.minecraft.world.level.storage.ValueInput;
@@ -22,6 +21,7 @@ import ru.greatdragonx.astralspace.common.machine.lifecycle.MachineResourceChang
 import ru.greatdragonx.astralspace.common.machine.lifecycle.MachineRuntimeContext;
 import ru.greatdragonx.astralspace.common.machine.lifecycle.MachineRuntimeParticipant;
 import ru.greatdragonx.astralspace.common.machine.port.*;
+import ru.greatdragonx.astralspace.common.machine.port.serialization.PortConfigurationSerializer;
 
 import java.util.*;
 import java.util.function.BiPredicate;
@@ -654,14 +654,25 @@ public final class FluidRuntimeParticipant implements MachineRuntimeParticipant 
      * жидкостного хранилища и конфигурацию
      * жидкостных портов.</p>
      *
+     * <p>Повреждённые данные одной секции
+     * не препятствуют восстановлению другой секции.
+     * Неподдерживаемая версия формата конфигурации
+     * портов прерывает восстановление с исключением
+     * без отката ранее восстановленного содержимого
+     * хранилища.</p>
+     *
      * <p>Восстановление данных не приводит к открытию
      * среды выполнения, созданию физических привязок,
      * публикации изменений возможностей или вызову
      * обработчиков изменения конфигурации.</p>
      *
      * @param input источник чтения данных
-     * @throws NullPointerException если источник
-     *                              чтения равен {@code null}
+     * @throws NullPointerException  если источник
+     *                               чтения равен {@code null}
+     * @throws IllegalStateException если версия формата
+     *                               конфигурации портов
+     *                               не поддерживается
+     * @see PortConfigurationSerializer
      */
     public void load(@NonNull ValueInput input) {
         Objects.requireNonNull(input, "input cannot be null");
@@ -1122,110 +1133,52 @@ public final class FluidRuntimeParticipant implements MachineRuntimeParticipant 
     }
 
     /**
-     * Сохраняет текущую конфигурацию
+     * Сохраняет текущие режимы настраиваемых
      * жидкостных портов механизма.
      *
-     * <p>Для каждого конфигурируемого порта
-     * сохраняется строковое представление его
-     * текущего режима. В качестве ключа используется
-     * стабильный идентификатор порта.</p>
+     * <p>Для механизмов с фиксированными режимами
+     * портов не создаёт секцию сохранённых настроек.</p>
      *
-     * <p>Для портов с фиксированной конфигурацией
-     * сохранение режимов не выполняется.</p>
+     * <p>Делегирует сохранение версионированной
+     * конфигурации общему сериализатору.</p>
      *
-     * @param output источник записи данных
+     * @param output контекст сохранения состояния
+     * @see PortConfigurationSerializer
      */
     private void saveFluidPorts(@NonNull ValueOutput output) {
         if (this.portConfiguration == null) {
             return;
         }
 
-        ValueOutput portsOutput = output.child(FLUID_PORTS_KEY);
-        Map<FluidPortId, FluidPortMode> currentModes = this.portConfiguration.snapshot();
-        for (Map.Entry<FluidPortId, FluidPortMode> entry : currentModes.entrySet()) {
-            portsOutput.putString(entry.getKey().value(), entry.getValue().name());
-        }
+        PortConfigurationSerializer.save(output, FLUID_PORTS_KEY, this.portConfiguration);
     }
 
     /**
-     * Восстанавливает конфигурацию жидкостных
-     * портов механизма.
+     * Восстанавливает сохранённые режимы
+     * настраиваемых жидкостных портов.
      *
-     * <p>В качестве исходной конфигурации используются
-     * режимы портов по умолчанию, определённые
-     * правилами жидкостных портов.</p>
+     * <p>Для механизмов с фиксированными режимами
+     * портов игнорирует сохранённые настройки.</p>
      *
-     * <p>При восстановлении применяются следующие
-     * правила:</p>
+     * <p>Делегирует тихое восстановление
+     * конфигурации общему сериализатору.</p>
      *
-     * <ul>
-     *     <li>Если секция конфигурации отсутствует,
-     *         используются режимы по умолчанию.</li>
-     *     <li>Если секция имеет некорректный тип,
-     *         все конфигурируемые порты переводятся
-     *         в режим {@link FluidPortMode#DISABLED}.</li>
-     *     <li>Если запись отдельного порта отсутствует,
-     *         сохраняется его режим по умолчанию.</li>
-     *     <li>Если сохранённое значение имеет
-     *         некорректный тип, содержит неизвестный
-     *         или недопустимый режим, соответствующий
-     *         порт переводится в режим DISABLED.</li>
-     *     <li>Записи с неизвестными идентификаторами
-     *         портов игнорируются.</li>
-     * </ul>
-     *
-     * <p>Восстановленная конфигурация применяется
-     * без вызова обработчиков изменения режимов
-     * портов и публикации изменений ресурсов
-     * механизма.</p>
-     *
-     * <p>Для портов с фиксированной конфигурацией
-     * восстановление режимов не выполняется.</p>
-     *
-     * @param input источник чтения данных
+     * @param input контекст восстановления состояния
+     * @throws IllegalStateException если версия
+     *                               формата не поддерживается
+     * @see PortConfigurationSerializer
      */
     private void loadFluidPorts(@NonNull ValueInput input) {
         if (this.portConfiguration == null) {
             return;
         }
 
-        Map<FluidPortId, FluidPortMode> restoredModes =
-            new HashMap<>(this.portRules.defaultModes());
-
-        Optional<Tag> sectionOptional = input.read(FLUID_PORTS_KEY, ExtraCodecs.NBT);
-        if (sectionOptional.isPresent()) {
-            if (!(sectionOptional.get() instanceof CompoundTag compoundTag)) {
-                restoredModes.replaceAll((portId, mode) -> FluidPortMode.DISABLED);
-            } else {
-                for (Map.Entry<FluidPortId, FluidPortMode> entry : restoredModes.entrySet()) {
-                    FluidPortId portId = entry.getKey();
-                    Tag modeTag = compoundTag.get(portId.value());
-
-                    if (modeTag == null) {
-                        continue;
-                    }
-
-                    if (modeTag instanceof StringTag(String value)) {
-                        FluidPortMode mode;
-
-                        try {
-                            mode = FluidPortMode.valueOf(value);
-                        } catch (IllegalArgumentException e) {
-                            mode = FluidPortMode.DISABLED;
-                        }
-
-                        if (!this.portPolicy.canChangeMode(portId, mode)) {
-                            mode = FluidPortMode.DISABLED;
-                        }
-
-                        entry.setValue(mode);
-                    } else {
-                        entry.setValue(FluidPortMode.DISABLED);
-                    }
-                }
-            }
-        }
-
-        this.portConfiguration.restoreModes(restoredModes, this.portPolicy);
+        PortConfigurationSerializer.load(
+            input,
+            FLUID_PORTS_KEY,
+            this.portRules,
+            this.portConfiguration,
+            this.portPolicy
+        );
     }
 }

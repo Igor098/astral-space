@@ -11,6 +11,7 @@ import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.gametest.framework.TestData;
 import net.minecraft.gametest.framework.TestEnvironmentDefinition;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.IntTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
@@ -1423,6 +1424,15 @@ public final class EnergyItemFluidIntegrationGameTests {
                     );
                 }
 
+                for (String key : List.of("energy_ports", "item_ports", "fluid_ports")) {
+                    CompoundTag ports = root.getCompoundOrEmpty(key);
+                    check(
+                        h,
+                        IntTag.valueOf(1).equals(ports.get("version")) &&
+                            ports.get("modes") instanceof CompoundTag,
+                        "Invalid port configuration section: " + key
+                    );
+                }
                 h.setBlock(POS, Blocks.AIR);
                 assertClosed(h, old);
                 Machine restored = new Machine(h.absolutePos(POS), BLOCK.get().defaultBlockState());

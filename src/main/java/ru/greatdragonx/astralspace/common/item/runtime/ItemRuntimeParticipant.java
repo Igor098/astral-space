@@ -3,7 +3,6 @@ package ru.greatdragonx.astralspace.common.item.runtime;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.StringTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.util.ExtraCodecs;
 import net.minecraft.world.level.storage.ValueInput;
@@ -22,6 +21,7 @@ import ru.greatdragonx.astralspace.common.machine.lifecycle.MachineResourceChang
 import ru.greatdragonx.astralspace.common.machine.lifecycle.MachineRuntimeContext;
 import ru.greatdragonx.astralspace.common.machine.lifecycle.MachineRuntimeParticipant;
 import ru.greatdragonx.astralspace.common.machine.port.*;
+import ru.greatdragonx.astralspace.common.machine.port.serialization.PortConfigurationSerializer;
 
 import java.util.*;
 import java.util.function.BiPredicate;
@@ -672,9 +672,12 @@ public final class ItemRuntimeParticipant implements MachineRuntimeParticipant {
      * с режимов по умолчанию независимо
      * от ранее установленных значений.</p>
      *
-     * <p>Ожидаемые ошибки сохранённых данных
-     * одной секции не препятствуют восстановлению
-     * другой секции.</p>
+     * <p>Повреждённые данные одной секции
+     * не препятствуют восстановлению другой секции.
+     * Неподдерживаемая версия формата конфигурации
+     * портов прерывает восстановление с исключением
+     * без отката ранее восстановленного содержимого
+     * хранилища.</p>
      *
      * <p>Выполняет тихое восстановление без
      * уведомлений об изменении содержимого,
@@ -696,9 +699,12 @@ public final class ItemRuntimeParticipant implements MachineRuntimeParticipant {
      * предметных транзакций.</p>
      *
      * @param input контекст восстановления состояния
-     * @throws NullPointerException если input равен null
+     * @throws NullPointerException  если input равен null
+     * @throws IllegalStateException если версия формата
+     *                               конфигурации портов
+     *                               не поддерживается
      * @see MachineItemStorage#deserialize(ValueInput)
-     * @see PortConfiguration#restoreModes(Map, PortPolicy)
+     * @see PortConfigurationSerializer
      */
     public void load(@NonNull ValueInput input) {
         Objects.requireNonNull(input, "input cannot be null");
@@ -1258,154 +1264,48 @@ public final class ItemRuntimeParticipant implements MachineRuntimeParticipant {
      * предметных портов механизма.
      *
      * <p>Для механизмов с фиксированными режимами
-     * портов завершает выполнение без создания
-     * секции сохранённых настроек.</p>
+     * портов не создаёт секцию сохранённых настроек.</p>
      *
-     * <p>Получает снимок текущей конфигурации
-     * предметных портов и сохраняет его
-     * в дочерней секции {@code item_ports}.</p>
-     *
-     * <p>Каждый режим сохраняется под строковым
-     * значением стабильного логического
-     * идентификатора соответствующего порта.</p>
-     *
-     * <p>Для сохранения режима используется
-     * точное имя значения перечисления
-     * {@link ItemPortMode}, а не его порядковый
-     * номер или сетевой код.</p>
-     *
-     * <p>Не учитывает физическую доступность
-     * портов, мировые точки подключения
-     * и готовность runtime.</p>
+     * <p>Делегирует сохранение версионированной
+     * конфигурации общему сериализатору.</p>
      *
      * @param output контекст сохранения состояния
+     * @see PortConfigurationSerializer
      */
     private void saveItemPorts(@NonNull ValueOutput output) {
         if (this.portConfiguration == null) {
             return;
         }
 
-        ValueOutput portsOutput = output.child(ITEM_PORTS_KEY);
-        Map<ItemPortId, ItemPortMode> currentModes = this.portConfiguration.snapshot();
-        for (Map.Entry<ItemPortId, ItemPortMode> entry : currentModes.entrySet()) {
-            portsOutput.putString(entry.getKey().value(), entry.getValue().name());
-        }
+        PortConfigurationSerializer.save(output, ITEM_PORTS_KEY, this.portConfiguration);
     }
 
     /**
      * Восстанавливает сохранённые режимы
      * настраиваемых предметных портов.
      *
-     * <p>Для механизмов с фиксированными
-     * режимами портов завершает выполнение
-     * без чтения сохранённых настроек.</p>
+     * <p>Для механизмов с фиксированными режимами
+     * портов игнорирует сохранённые настройки.</p>
      *
-     * <p>Восстановление начинается с независимой
-     * копии режимов по умолчанию, определённых
-     * правилами предметных портов механизма.</p>
-     *
-     * <p>Затем выполняется чтение секции
-     * {@code item_ports} и проверка
-     * сохранённых значений.</p>
-     *
-     * <h4>Правила восстановления</h4>
-     *
-     * <ul>
-     *     <li>при отсутствии секции используются
-     *     режимы по умолчанию;</li>
-     *
-     *     <li>при отсутствии записи конкретного
-     *     порта используется его режим
-     *     по умолчанию;</li>
-     *
-     *     <li>при некорректном типе секции
-     *     для всех известных настраиваемых
-     *     портов выбирается режим
-     *     {@link ItemPortMode#DISABLED};</li>
-     *
-     *     <li>при некорректном типе значения
-     *     конкретного порта для него выбирается
-     *     режим {@link ItemPortMode#DISABLED};</li>
-     *
-     *     <li>при неизвестном строковом имени
-     *     режима для соответствующего порта
-     *     выбирается режим
-     *     {@link ItemPortMode#DISABLED};</li>
-     *
-     *     <li>если сохранённый режим существует,
-     *     но запрещён политикой конкретного
-     *     порта, для него выбирается режим
-     *     {@link ItemPortMode#DISABLED};</li>
-     *
-     *     <li>записи неизвестных предметных
-     *     портов игнорируются.</li>
-     * </ul>
-     *
-     * <p>Строковые имена режимов интерпретируются
-     * в соответствии с точными именами
-     * значений {@link ItemPortMode},
-     * без преобразования регистра
-     * и удаления пробельных символов.</p>
-     *
-     * <p>После обработки сохранённых данных
-     * восстановленные режимы однократно
-     * передаются изменяемой конфигурации
-     * предметных портов для тихого применения.</p>
-     *
-     * <p>Поддержка режима
-     * {@link ItemPortMode#DISABLED} каждым
-     * настраиваемым портом гарантируется
-     * при создании предметного участника.</p>
-     *
-     * <p>Не требует готовности runtime,
-     * не проверяет физическую доступность портов,
-     * не вызывает callbacks конфигурации
-     * и не инвалидирует capabilities.</p>
+     * <p>Делегирует тихое восстановление
+     * конфигурации общему сериализатору.</p>
      *
      * @param input контекст восстановления состояния
-     * @see PortConfiguration#restoreModes(Map, PortPolicy)
+     * @throws IllegalStateException если версия
+     *                               формата не поддерживается
+     * @see PortConfigurationSerializer
      */
     private void loadItemPorts(@NonNull ValueInput input) {
         if (this.portConfiguration == null) {
             return;
         }
 
-        Map<ItemPortId, ItemPortMode> restoredModes = new HashMap<>(this.portRules.defaultModes());
-
-        Optional<Tag> sectionOptional = input.read(ITEM_PORTS_KEY, ExtraCodecs.NBT);
-        if (sectionOptional.isPresent()) {
-            if (!(sectionOptional.get() instanceof CompoundTag compoundTag)) {
-                restoredModes.replaceAll((portId, mode) -> ItemPortMode.DISABLED);
-            } else {
-                for (Map.Entry<ItemPortId, ItemPortMode> entry : restoredModes.entrySet()) {
-                    ItemPortId portId = entry.getKey();
-                    Tag modeTag = compoundTag.get(portId.value());
-
-                    if (modeTag == null) {
-                        continue;
-                    }
-
-                    if (modeTag instanceof StringTag(String value)) {
-                        ItemPortMode mode;
-
-                        try {
-                            mode = ItemPortMode.valueOf(value);
-                        } catch (IllegalArgumentException e) {
-                            mode = ItemPortMode.DISABLED;
-                        }
-
-                        if (!this.portPolicy.canChangeMode(portId, mode)) {
-                            mode = ItemPortMode.DISABLED;
-                        }
-
-                        entry.setValue(mode);
-                    } else {
-                        entry.setValue(ItemPortMode.DISABLED);
-                    }
-                }
-            }
-        }
-
-        this.portConfiguration.restoreModes(restoredModes, this.portPolicy);
+        PortConfigurationSerializer.load(
+            input,
+            ITEM_PORTS_KEY,
+            this.portRules,
+            this.portConfiguration,
+            this.portPolicy
+        );
     }
 }

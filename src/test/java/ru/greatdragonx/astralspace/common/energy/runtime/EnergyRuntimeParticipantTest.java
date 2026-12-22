@@ -35,6 +35,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import static ru.greatdragonx.astralspace.common.energy.port.EnergyPortMode.*;
 import static ru.greatdragonx.astralspace.common.machine.port.PortRules.ConfigurationType.CONFIGURABLE;
 import static ru.greatdragonx.astralspace.common.machine.port.PortRules.ConfigurationType.FIXED;
+import static ru.greatdragonx.astralspace.common.machine.port.serialization.PortConfigurationNbtTestSupport.*;
 
 class EnergyRuntimeParticipantTest {
     private static final long CAPACITY = 10_000L;
@@ -265,9 +266,15 @@ class EnergyRuntimeParticipantTest {
         ports.putString(BACK.value(), "DISABLED");
         ports.putString(TOP.value(), "OUTPUT");
         CompoundTag root = new CompoundTag();
-        root.put("energy_ports", ports);
+        root.put("energy_ports", versionedModes(ports));
         f.close();
         f.clearEvents();
+        f.load(root);
+        assertEquals(OUTPUT, f.participant.getPortMode(BACK));
+        assertEquals(INPUT, f.participant.getPortMode(TOP));
+        assertTrue(f.events.isEmpty());
+
+        root.put("energy_ports", versionedModes(2, ports));
         f.load(root);
         assertEquals(OUTPUT, f.participant.getPortMode(BACK));
         assertEquals(INPUT, f.participant.getPortMode(TOP));
@@ -438,7 +445,7 @@ class EnergyRuntimeParticipantTest {
         CompoundTag root = new CompoundTag();
         CompoundTag ports = new CompoundTag();
         ports.putString(BACK.value(), "DISABLED");
-        root.put("energy_ports", ports);
+        root.put("energy_ports", versionedModes(ports));
         f.load(root);
         f.bind();
         f.open();
@@ -863,7 +870,7 @@ class EnergyRuntimeParticipantTest {
             6_000L,
             assertInstanceOf(LongTag.class, energy.get("stored_energy")).longValue()
         );
-        CompoundTag ports = assertInstanceOf(CompoundTag.class, root.get("energy_ports"));
+        CompoundTag ports = assertVersionedModes(root, "energy_ports");
         assertEquals(2, ports.size());
         assertEquals(StringTag.valueOf("INPUT"), ports.get(BACK.value()));
         assertEquals(StringTag.valueOf("DISABLED"), ports.get(TOP.value()));
@@ -928,7 +935,7 @@ class EnergyRuntimeParticipantTest {
         ports.putString(BACK.value(), "INPUT");
         ports.putString(TOP.value(), "DISABLED");
         ports.putString(UNKNOWN.value(), "OUTPUT");
-        root.put("energy_ports", ports);
+        root.put("energy_ports", versionedModes(ports));
         f.load(root);
         assertEquals(INPUT, f.participant.getPortMode(BACK));
         assertEquals(DISABLED, f.participant.getPortMode(TOP));
@@ -936,7 +943,7 @@ class EnergyRuntimeParticipantTest {
 
         CompoundTag partial = new CompoundTag();
         partial.putString(TOP.value(), "DISABLED");
-        root.put("energy_ports", partial);
+        root.put("energy_ports", versionedModes(partial));
         f.load(root);
         assertEquals(OUTPUT, f.participant.getPortMode(BACK));
         assertEquals(DISABLED, f.participant.getPortMode(TOP));
@@ -960,7 +967,7 @@ class EnergyRuntimeParticipantTest {
             CompoundTag ports = new CompoundTag();
             ports.put(BACK.value(), invalid);
             ports.putString(TOP.value(), "OUTPUT");
-            root.put("energy_ports", ports);
+            root.put("energy_ports", versionedModes(ports));
 
             f.load(root);
             assertEquals(DISABLED, f.participant.getPortMode(BACK));
@@ -979,6 +986,23 @@ class EnergyRuntimeParticipantTest {
         assertEquals(DISABLED, f.participant.getPortMode(BACK));
         assertEquals(DISABLED, f.participant.getPortMode(TOP));
         assertFalse(f.participant.isRuntimeReady());
+        assertTrue(f.events.isEmpty());
+    }
+
+    @Test
+    void shouldRejectUnsupportedPortVersionWithoutRestoringModes() {
+        Fixture f = new Fixture();
+        CompoundTag ports = new CompoundTag();
+        ports.putString(BACK.value(), "INPUT");
+        ports.putString(TOP.value(), "DISABLED");
+        CompoundTag root = new CompoundTag();
+        root.put("energy_ports", versionedModes(ports));
+        f.load(root);
+        root.put("energy_ports", versionedModes(2, new CompoundTag()));
+
+        assertThrows(IllegalStateException.class, () -> f.load(root));
+        assertEquals(INPUT, f.participant.getPortMode(BACK));
+        assertEquals(DISABLED, f.participant.getPortMode(TOP));
         assertTrue(f.events.isEmpty());
     }
 
