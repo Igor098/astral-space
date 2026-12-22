@@ -1,6 +1,6 @@
 # Общая инфраструктура ресурсных портов
 
-**Статус:** PortId, PortMode, PortIdValidator, PortRule, PortRules, PortPolicy, FixedPortPolicy, ConfigurablePortPolicy, PortConfiguration, PortPolicyFactory, PortPoint, PortTopology и PortRuntimeValidator реализованы и непосредственно используются Energy, Item и Fluid; `ResourceEndpointHandler<R>` реализован и непосредственно используется Item и Fluid; остальные общие компоненты описывают согласованные целевые контракты.  
+**Статус:** PortId, PortMode, PortIdValidator, PortRule, PortRules, PortPolicy, FixedPortPolicy, ConfigurablePortPolicy, PortConfiguration, PortPolicyFactory, PortPoint, PortTopology и PortRuntimeValidator реализованы и непосредственно используются Energy, Item и Fluid; `ResourceEndpointHandler<R>` реализован и непосредственно используется Item и Fluid; `PortEndpointRegistry<I,H>` реализован и непосредственно используется всеми тремя участниками; остальные общие компоненты описывают согласованные целевые контракты.  
 **Область:** common.machine.port.  
 **Связанные решения:** [AS-MACHINE-029](../decisions/AS-MACHINE-029.md), [AS-MACHINE-030](../decisions/AS-MACHINE-030.md).  
 **Проверки:** [матрица тестирования](../test-matrix.md#общая-инфраструктура-ресурсных-портов).
@@ -279,6 +279,8 @@ getCapacityAsLong/isValid проверяют resource на null до validity (N
 Действительность физической привязки не равна предоставлению порта: временный DISABLED или отказ в передаче по политике не требует отзыва физической ссылки. При действительной привязке чтения делегируются, разрешение передачи определяет логический обработчик.
 
 ## PortEndpointRegistry
+
+Реализован в `common.machine.port`. Каждый ресурсный участник создаёт собственный экземпляр с логическим поставщиком, фабрикой внешнего обработчика, проверкой runtime-допуска и физического присутствия. Используется непосредственно, без специализированных реестров.
 
 ```java
 public final class PortEndpointRegistry<I extends PortId<?>, H> {

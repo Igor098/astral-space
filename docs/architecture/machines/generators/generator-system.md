@@ -44,7 +44,7 @@ protected final void bindGenerationProcess(@NonNull GenerationProcess generation
 
 ## API портов и точки расширения
 
-FE API, resolveEnergyPort, isStructureReady, isEnergyPortPhysicallyAvailable, isEnergyEndpointPresent, onEnergyPortAvailabilityChanged, onEnergyPortEndpointChanged и onEnergyPortConfigurationChanged унаследованы от [FE-базы](../resources/energy/energy-system.md#целевой-контракт-общей-fe-базы). getFacing и lifecycle принадлежат общему координатору. Генератор не раскрывает mutable конфигурацию, карту привязок, редстоун-контроллер, бюджет, распределитель или трекер.
+FE API, resolveEnergyPort, isStructureReady, isEnergyPortPhysicallyAvailable, isEnergyEndpointPresent, onEnergyPortAvailabilityChanged, onEnergyPortEndpointChanged и onEnergyPortConfigurationChanged унаследованы от [FE-базы](../resources/energy/energy-system.md#целевой-контракт-общей-fe-базы). getFacing и lifecycle принадлежат общему координатору. Генератор не раскрывает mutable конфигурацию, реестр физических привязок, редстоун-контроллер, бюджет, распределитель или трекер.
 
 Специализированный редстоун API:
 

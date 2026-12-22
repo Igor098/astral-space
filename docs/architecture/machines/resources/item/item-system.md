@@ -82,7 +82,7 @@ common/item/
     └── MachineItemStorage
 ```
 
-Подсистема включает маршрутизацию, логический обработчик, runtime и хранилище в `common/item`. Физическая обёртка — общий `ResourceEndpointHandler<ItemResource>` из `common.machine.port`. Декларативные правила, политики, конфигурация, фабрика и runtime-валидатор используются непосредственно из `common.machine.port` с парой `ItemPortId, ItemPortMode`, геометрия — с `ItemPortId`; общие WorldPortPoint и MachineRuntimeContext также находятся вне предметного пакета. Точные API — [Item-порты](item-port-system.md) и [хранилище](item-storage-system.md).
+Подсистема включает маршрутизацию, логический обработчик, runtime и хранилище в `common/item`. Физическая обёртка — общий `ResourceEndpointHandler<ItemResource>` из `common.machine.port`; привязки принадлежат собственному экземпляру `PortEndpointRegistry<ItemPortId, ResourceHandler<ItemResource>>`. Декларативные правила, политики, конфигурация, фабрика и runtime-валидатор используются непосредственно из `common.machine.port` с парой `ItemPortId, ItemPortMode`, геометрия — с `ItemPortId`; общие WorldPortPoint и MachineRuntimeContext также находятся вне предметного пакета. Точные API — [Item-порты](item-port-system.md) и [хранилище](item-storage-system.md).
 
 | Группа | Компоненты | Состояние |
 |---|---|---|
@@ -94,6 +94,7 @@ common/item/
 | Топология и runtime-валидация | `PortPoint<ItemPortId>`, `PortTopology<ItemPortId>`, PortRuntimeValidator | [Общие компоненты](../../core/resource-port-system.md#portpoint-и-porttopology) реализованы |
 | Участник | ItemRuntimeParticipant; общие WorldPortPoint и MachineRuntimeContext | [Участник](item-port-system.md#сборка-владельца-и-item-runtime) реализован |
 | Обработчики | ItemPortHandler, `ResourceEndpointHandler<ItemResource>` | [Логический](item-port-system.md#itemporthandler) и [физический](item-port-system.md#физический-обработчик) реализованы |
+| Физические привязки | `PortEndpointRegistry<ItemPortId, ResourceHandler<ItemResource>>` | [Общий реестр](../../core/resource-port-system.md#portendpointregistry) реализован |
 
 <a id="хранилище-направление-a5"></a>
 

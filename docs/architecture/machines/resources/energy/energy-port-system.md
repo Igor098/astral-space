@@ -7,7 +7,7 @@
 
 ## Разделение ответственности
 
-Статическое правило определяет допустимые режимы, конфигурация хранит пользовательский выбор, политика вычисляет актуальное разрешение операции. Физическая топология независима от них. Наличие EnergyComponent или визуального порта само по себе не предоставляет capability. Общие компоненты FE-портов не ограничены генераторами; правила конкретной машины задаются её определением. Ниже описан действующий FE API; базовые контракты, декларативные правила, политики, конфигурация, фабрика, топология и runtime-валидация [общих портов](../../core/resource-port-system.md) используются непосредственно без изменения ресурсной семантики; остальные общие компоненты остаются целевыми.
+Статическое правило определяет допустимые режимы, конфигурация хранит пользовательский выбор, политика вычисляет актуальное разрешение операции. Физическая топология независима от них. Наличие EnergyComponent или визуального порта само по себе не предоставляет capability. Общие компоненты FE-портов не ограничены генераторами; правила конкретной машины задаются её определением. Ниже описан действующий FE API; базовые контракты, декларативные правила, политики, конфигурация, фабрика, топология, runtime-валидация и реестр физических привязок [общих портов](../../core/resource-port-system.md) используются непосредственно без изменения ресурсной семантики; остальные общие компоненты остаются целевыми.
 
 ## EnergyPortId и EnergyPortMode
 
@@ -215,12 +215,12 @@ private final PortTopology<EnergyPortId> portTopology;
 private final PortPolicy<EnergyPortId, EnergyPortMode> portPolicy;
 private final @Nullable PortConfiguration<EnergyPortId, EnergyPortMode> portConfiguration;
 private @Nullable Map<EnergyPortId, EnergyPortHandler> portHandlers;
-private final Map<EnergyPortId, EnergyEndpointBinding> endpointBindings;
+private final PortEndpointRegistry<EnergyPortId, EnergyHandler> endpointRegistry;
 private Map<EnergyPortId, WorldPortPoint> exposedPorts;
 private boolean runtimePrepared = false;
 ```
 
-Все зависимости и callbacks обязательны, кроме явно nullable состояния; capacity и правила проверяются по существующим контрактам. Предикаты/callbacks final. Конструктор не обращается к миру, не вызывает hooks, не открывает runtime. Перед созданием EnergyComponent с callback dirty и onEnergyChanged и единственной policy/configuration вызывает `PortRuntimeValidator.validate(portRules, portTopology, EnergyPortMode.DISABLED)` по [общему контракту](../../core/resource-port-system.md#portruntimevalidator). Одноразовый bind после создания специализированных контроллеров: null-карта — объявленные несвязанные порты, пустая — нет портов (bind запрещён), непустая — связаны; повторный bind ISE. validateRuntimeDependencies проверяет bind даже без серверного контекста. EnergyEndpointBinding — приватный вложенный класс участника.
+Все зависимости и callbacks обязательны, кроме явно nullable состояния; capacity и правила проверяются по существующим контрактам. Предикаты/callbacks final. Конструктор не обращается к миру, не вызывает hooks, не открывает runtime. Перед созданием EnergyComponent с callback dirty и onEnergyChanged и единственной policy/configuration вызывает `PortRuntimeValidator.validate(portRules, portTopology, EnergyPortMode.DISABLED)` по [общему контракту](../../core/resource-port-system.md#portruntimevalidator). Одноразовый bind после создания специализированных контроллеров: null-карта — объявленные несвязанные порты, пустая — нет портов (bind запрещён), непустая — связаны; повторный bind ISE. validateRuntimeDependencies проверяет bind даже без серверного контекста. Реестр создаётся в конструкторе с ленивым поставщиком логических обработчиков и фабрикой EnergyEndpointHandler; отсутствие bind или ожидаемого логического обработчика даёт ISE при создании привязки.
 
 ```java
 public @NonNull EnergyComponent getEnergyComponent();
@@ -264,14 +264,14 @@ EnergyRuntimeParticipant:
 
 - open: prepared=true, synchronizeEnergyTransferPorts(), synchronizeExposedEnergyPorts(emptySet, changes); без передачи и внешней публикации.
 - close: prepared=false; добавить старые exposed positions в обе категории, очистить bindings и snapshot, sync transfer ports (пустой список). Продолжать очистку даже если один шаг бросает; передать первичное/suppressed координатору. Не пересоздавать FE, логические обработчики, контроллеры, процесс/бюджет; распределитель может удалить историю недоступных портов.
-- rotation: revokeMovedEnergyEndpointBindings, sync transfer, sync snapshot с changes; prepared сохраняется. BlockState уже обновлён.
+- rotation: endpointRegistry.revokeMoved(this::resolvePort), sync transfer, sync snapshot с changes; prepared сохраняется. BlockState уже обновлён.
 - private `synchronizeExposedEnergyPorts(Set<BlockPos> additionalCapabilityPositions, MachineResourceChanges changes)`: вычислить новый snapshot, собрать различия в обе категории (rules, старая затем новая точка), добавить дополнительные позиции только в capability changes, сохранить snapshot. Обычная перегрузка создаёт локальный накопитель и публикует через контекст, если он непустой. Согласование при open/close/rotation/фактической смене режима/доступности/endpoint replacement, не при чтении, NBT или одинаковом режиме.
 
 Физические обработчики:
 
 - `isEnergyPortExposed = policy.allowsInsert || policy.allowsExtract`, не только extract. `getEnergyHandlerAt` проверяет ready, side, топологию, exposed; возвращает только физический endpoint, не логический handler.
 - Одинаковая физическая привязка — стабильный handler. INPUT↔OUTPUT не инвалидирует и не отзывает при неизменном предоставлении, но добавляет neighbor change. ENABLE↔DISABLED инвалидирует предоставление, но сохраняет привязку. Временная недоступность может восстановиться; перенос, replacement, закрытие отзывают навсегда.
-- Endpoint проверяет ready, идентичность binding в карте, context.ownerPresent (сервер, загруженный чанк и идентичность BE), равенство актуальной WorldPortPoint и endpointPresent(portId, worldPoint); живая policy при insert/extract. Физически действительный временно отключённый handler может читать amount/capacity, операции запрещены. Старый handler после закрытия или поворота назад не оживает. Никакого force-load.
+- Endpoint через общий реестр проверяет ready, идентичность binding, затем через участника — context.ownerPresent (сервер, загруженный чанк и идентичность BE), равенство актуальной WorldPortPoint и endpointPresent(portId, worldPoint); живая policy при insert/extract. Физически действительный временно отключённый handler может читать amount/capacity, операции запрещены. Старый handler после закрытия или поворота назад не оживает. Никакого force-load.
 
 ### Сохраняемые условия и границы
 
@@ -316,10 +316,10 @@ EnergyRuntimeParticipant:
 | Поле участника | Содержимое и срок жизни |
 |---|---|
 | portHandlers | Неизменяемая карта логических EnergyPortHandler после bind; один на известный ID, общий policy и operations |
-| endpointBindings | Mutable карта: не более одной актуальной физической привязки на ID, создаваемой лениво |
+| endpointRegistry | `PortEndpointRegistry<EnergyPortId, EnergyHandler>`: ленивые привязки одного энергетического контура |
 | exposedPorts | Неизменяемый снимок предоставляемых точек, первоначально пустой; заменяется при согласовании |
 
-EnergyEndpointBinding — приватный нестатический вложенный класс участника, хранит final portId, worldPoint и handler. EnergyEndpointHandler делегирует логическому обработчику и использует validity конкретного binding.
+Участник непосредственно использует [PortEndpointRegistry](../../core/resource-port-system.md#portendpointregistry). EnergyEndpointHandler остаётся самостоятельным FE-декоратором и использует validity конкретной привязки. Реестр проверяет runtime-допуск и идентичность записи, участник — ownerPresent, актуальную мировую пару и endpointPresent.
 
 <a id="предоставление-capability"></a>
 <a id="проверка-актуальности-и-доступности"></a>
