@@ -1,6 +1,6 @@
 # Общая инфраструктура ресурсных портов
 
-**Статус:** PortId, PortMode, PortIdValidator, PortRule, PortRules, PortPolicy, FixedPortPolicy, ConfigurablePortPolicy, PortConfiguration, PortPolicyFactory, PortPoint, PortTopology и PortRuntimeValidator реализованы и непосредственно используются Energy, Item и Fluid; `ResourceEndpointHandler<R>` реализован и непосредственно используется Item и Fluid; `PortEndpointRegistry<I,H>` и `PortExposureTracker<I>` реализованы и непосредственно используются всеми тремя участниками; `PortConfigurationSerializer` описывает согласованный целевой контракт.  
+**Статус:** PortId, PortMode, PortIdValidator, PortRule, PortRules, PortPolicy, FixedPortPolicy, ConfigurablePortPolicy, PortConfiguration, PortPolicyFactory, PortPoint, PortTopology и PortRuntimeValidator реализованы и непосредственно используются Energy, Item и Fluid; `ResourceEndpointHandler<R>` реализован и непосредственно используется Item и Fluid; `PortEndpointRegistry<I,H>`, `PortExposureTracker<I>` и `PortConfigurationSerializer` реализованы и непосредственно используются всеми тремя участниками.  
 **Область:** common.machine.port.  
 **Связанные решения:** [AS-MACHINE-029](../decisions/AS-MACHINE-029.md), [AS-MACHINE-030](../decisions/AS-MACHINE-030.md).  
 **Проверки:** [матрица тестирования](../test-matrix.md#общая-инфраструктура-ресурсных-портов).
@@ -389,7 +389,7 @@ public final class PortConfigurationSerializer {
 }
 ```
 
-**Статус:** согласованный целевой контракт; до реализации участники используют плоские карты режимов. Решение о версионировании уточнено 2026-12-22 по [AS-MACHINE-029](../decisions/AS-MACHINE-029.md).
+**Статус:** реализован и непосредственно используется всеми тремя ресурсными участниками. Версионированный формат соответствует [AS-MACHINE-029](../decisions/AS-MACHINE-029.md).
 
 Статический компонент без состояния и экземпляров, все аргументы обязательны (null → NPE до работы с NBT). Участник передаёт собственный неизменный ключ секции; публичные save/load участника не получают ключ от владельца. Сериализатор владеет общей версией формата `FORMAT_VERSION = 1` и внутренними ключами `version` и `modes`. Сохраняются существующие внешние ключи `energy_ports`, `item_ports`, `fluid_ports`; каждый имеет самодостаточную секцию с собственной записью версии. FIXED не создаёт изменяемой конфигурации и не вызывает сериализатор режимов; содержимое хранилища сохраняет независимо.
 

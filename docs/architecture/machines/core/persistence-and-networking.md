@@ -1,6 +1,6 @@
 # Сохранение, синхронизация и серверная безопасность
 
-**Статус:** NBT общей FE/генераторной базы, ItemRuntimeParticipant и FluidRuntimeParticipant, общий сетевой контур и числовой кодек режимов реализованы. Для режимов портов согласована версия 1 общего формата; реализация предстоит (R8). До неё действуют описанные ниже плоские карты. Границы проверки приведены в матрице.  
+**Статус:** NBT общей FE/генераторной базы, ItemRuntimeParticipant и FluidRuntimeParticipant, общий сетевой контур и числовой кодек режимов реализованы. Конфигурации ресурсных портов сохраняются в общей версионированной секции. Границы проверки приведены в матрице.  
 **Актуализировано:** 2026-12-22.  
 **Связано:** [007](../decisions/AS-MACHINE-007.md), [023](../decisions/AS-MACHINE-023.md), [024](../decisions/AS-MACHINE-024.md), [025](../decisions/AS-MACHINE-025.md), [026](../decisions/AS-MACHINE-026.md), [027](../decisions/AS-MACHINE-027.md), [028](../decisions/AS-MACHINE-028.md), [029](../decisions/AS-MACHINE-029.md).  
 **Источник:** `common/serialization`, `common/machine/serialization`, `common/network`, `common/machine/menu`, ресурсные runtime и общие BE-базы.
@@ -122,7 +122,7 @@ public static @NonNull OptionalLong readStrictLong(@NonNull ValueInput input, @N
 
 Сериализуемые данные разделены по владельцам, общий runtime не сохраняется.
 
-**Согласованный целевой формат режимов (R8).** Energy, Item и Fluid перейдут на секции с IntTag version=1 и вложенной картой modes по [PortConfigurationSerializer](resource-port-system.md#portconfigurationserializer). Внешние ключи сохраняются, автоматической миграции плоских карт и astralspace_energy_ports нет. Неподдерживаемая числовая версия прерывает восстановление конфигурации исключением, в отличие от повреждённых данных. Содержимое ресурсов, порядок делегирования и сетевые коды не меняются. Ниже приведены действующие до R8 структуры и правила; после реализации заменить их актуальным описанием.
+**Формат режимов.** Energy, Item и Fluid используют [PortConfigurationSerializer](resource-port-system.md#portconfigurationserializer): самостоятельная секция с IntTag version=1 и CompoundTag modes для каждого CONFIGURABLE-контура. Ключ секции принадлежит участнику. Автоматической миграции промежуточных форматов нет. Неподдерживаемое значение IntTag version вызывает исключение до применения режимов; отсутствующие или повреждённые метаданные обрабатываются по контракту fallback. Сначала восстанавливается содержимое ресурса, затем режимы. Отказ версии не откатывает ранее восстановленное содержимое и не гарантирует атомарность загрузки всей машины.
 
 <a id="a365-сериализация"></a>
 
@@ -133,29 +133,31 @@ AbstractMachineBlockEntity не сохраняет lifecycle. FE-база дел
 ```text
 energy
 └── stored_energy: long
-energy_ports
-└── <port_id>: string  (только CONFIGURABLE)
+energy_ports (только CONFIGURABLE)
+├── version: int = 1
+└── modes
+    └── <port_id>: string
 ```
 
-Generator сохраняет `redstone_control_mode` и `generation_process` для PersistentGenerationProcess; топливная Strategy сохраняет `fuel_cycle/remaining_ticks`, `fuel_cycle/total_ticks` внутри generation_process. EnergyPortConfigurationSerializer с отдельным форматом `astralspace_energy_ports` не участвует в этой схеме. Пустая CONFIGURABLE — без записей портов. FIXED не пишет и игнорирует секцию портов.
+Generator сохраняет `redstone_control_mode` и `generation_process` для PersistentGenerationProcess; топливная Strategy сохраняет `fuel_cycle/remaining_ticks`, `fuel_cycle/total_ticks` внутри generation_process. EnergyPortConfigurationSerializer с отдельным форматом `astralspace_energy_ports` не участвует в этой схеме. Пустая CONFIGURABLE содержит version=1 и пустой CompoundTag modes. FIXED не пишет и игнорирует секцию портов.
 
 - FE: strict LongTag, default 0, clamp 0..capacity, silent.
-- Порты: каждый restore начинает с полной новой карты defaultModes; отсутствующий ключ оставляет default; неверная строка/тип/запрещённый режим → DISABLED; неправильный тип секции → все DISABLED; неизвестный ID игнорируется. Case-sensitive, без trim/ordinal.
+- Режимы: делегирование общему сериализатору с полными defaults, строгим fallback и проверкой версии; см. [контракт восстановления](resource-port-system.md#portconfigurationserializer).
 - Тихий restoreModes без dirty/callback/world/refresh/invalidation/open. `requireGenerationProcess` до super save/load (после проверки null), чтобы ошибка обязательной зависимости не меняла сохранение/восстановление частично.
 
 - Не сериализовать runtime, bindings/snapshots, бюджеты, историю, статистику, rules/topology/capacity. NBT-восстановление предполагается CLOSED, горячее внешнее восстановление не поддерживается; не вводить жёсткий guard loadAdditional до проверки реальных Minecraft/update путей. Сохранение при OPEN допустимо вне незавершённых ресурсных транзакций; эти границы требуют интеграционной проверки.
 
-Сохраняемые и временные данные разделены по владельцам. Общая BE не сериализует runtime. EnergyRuntimeParticipant использует строгий алгоритм чтения и полную карту defaults; обязанность разрешать DISABLED лежит на владельце CONFIGURABLE. Генератор продолжает делегировать сохранение процесса только PersistentGenerationProcess; правила пары fuel_cycle и редстоун fallback IGNORE не меняются. saveAdditional/loadAdditional не final, каждый уровень отвечает за собственное состояние. На клиенте полная сериализация не открывает runtime; частичные пакеты не подавать в полное восстановление. Не утверждать жёсткий запрет loadAdditional при OPEN до проверки фактических Minecraft/update путей.
+Сохраняемые и временные данные разделены по владельцам. Общая BE не сериализует runtime. EnergyRuntimeParticipant делегирует режимы общему сериализатору; обязательность DISABLED у CONFIGURABLE проверяется при сборке runtime. Генератор продолжает делегировать сохранение процесса только PersistentGenerationProcess; правила пары fuel_cycle и редстоун fallback IGNORE не меняются. saveAdditional/loadAdditional не final, каждый уровень отвечает за собственное состояние. На клиенте полная сериализация не открывает runtime; частичные пакеты не подавать в полное восстановление. Не утверждать жёсткий запрет loadAdditional при OPEN до проверки фактических Minecraft/update путей.
 
 Дерево владельцев и API — [energy-system.md](../resources/energy/energy-system.md#целевой-контракт-общей-fe-базы), [machine-lifecycle.md](machine-lifecycle.md).
 
 ## Сохранение предметного контура
 
-Общий контракт сериализации ItemRuntimeParticipant. Каждый уровень BE вызывает super.saveAdditional/loadAdditional и отвечает за собственное состояние; владелец делегирует сохранение и восстановление всего предметного контура через itemParticipant.save(output) / itemParticipant.load(input). Участник владеет ключами item_storage и item_ports, хранилище — кодеком содержимого. FE и генераторные форматы не меняются.
+Общий контракт сериализации ItemRuntimeParticipant. Каждый уровень BE вызывает super.saveAdditional/loadAdditional и отвечает за собственное состояние; владелец делегирует сохранение и восстановление всего предметного контура через itemParticipant.save(output) / itemParticipant.load(input). Участник владеет ключами item_storage и item_ports, хранилище — кодеком содержимого. Формат содержимого предметного хранилища определяется его собственным контрактом.
 
 | Ключ | Формат |
 |---|---|
-| item_ports | CompoundTag: строковый portId.value() → StringTag mode.name() |
+| item_ports | CompoundTag (только CONFIGURABLE): IntTag version=1, CompoundTag modes со строковыми portId.value() → StringTag mode.name() |
 | item_storage | CompoundTag стандартной сериализации MachineItemStorage |
 | item_storage.stacks | Позиционный список ItemStack через унаследованный codec NeoForge (ItemStack.OPTIONAL_CODEC); пустые слоты сохраняются |
 
@@ -171,9 +173,9 @@ private void saveItemPorts(@NonNull ValueOutput output);
 private void loadItemPorts(@NonNull ValueInput input);
 ```
 
-Публичные save/load проверяют обязательный аргумент на null, затем последовательно делегируют содержимое и режимы соответствующим приватным методам. Секции не зависят друг от друга при ожидаемых ошибках данных. FIXED сохраняет содержимое на общих основаниях. Не вводить общий интерфейс сериализации участников, настраиваемый владельцем ключ или generic runtime. Согласованный внутренний общий сериализатор режимов получает неизменный ключ секции от участника; публичный API сохраняется. Целевой формат item_ports — общая версионированная секция R8, формат item_storage не меняется.
+Публичные save/load проверяют обязательный аргумент на null, затем последовательно делегируют содержимое и режимы соответствующим приватным методам. Секции не зависят друг от друга при ожидаемых ошибках данных. FIXED сохраняет содержимое на общих основаниях. Не вводить общий интерфейс сериализации участников, настраиваемый владельцем ключ или generic runtime. Общий сериализатор режимов получает неизменный ключ секции от участника; формат item_storage независим.
 
-**Режимы.** CONFIGURABLE сохраняет snapshot() по ID и name(), не ordinal; пустая конфигурация без записей портов. FIXED не пишет и игнорирует пользовательские режимы. При загрузке каждый раз сформировать полную карту из defaultModes(), независимо от прежнего состояния. Читать исходный Tag через ExtraCodecs.NBT, как в FE. Отсутствующая секция или ключ — default; присутствующая секция не CompoundTag — все DISABLED; присутствующая запись не StringTag, неизвестное имя либо запрещённый политикой режим — DISABLED конкретного порта. Строгое valueOf без trim или числовых преобразований, неизвестные ID игнорировать. Однократно restoreModes с выбранными значениями и policy, без callback. DISABLED гарантируется при сборке CONFIGURABLE-владельца. Не менять существующую merge-семантику restoreModes.
+**Режимы.** CONFIGURABLE делегирует запись и тихое восстановление `item_ports` общему [PortConfigurationSerializer](resource-port-system.md#portconfigurationserializer), включая пустую карту modes. FIXED не записывает и игнорирует пользовательские режимы. Неподдерживаемая версия прерывает восстановление режимов без отката содержимого хранилища.
 
 **Содержимое.** saveItemStorage вызывает storage.serialize(output.child(ITEM_STORAGE_KEY)); используется наследуемый VALUE_IO_KEY "stacks". loadItemStorage различает отсутствие секции и неверный тип через чтение исходного Tag. Отсутствие — no-op (новая BE остаётся пустой); неверный тип — предупреждение и no-op; CompoundTag — делегировать deserialize для дочерней секции с исходным контекстом регистров. Не подменять повреждённую секцию пустым вводом. [Контракт MachineItemStorage](../resources/item/item-storage-system.md#тихое-восстановление) использует StrictCodecs.rejectPartial(this.codec), проверяет успешное декодирование всего списка и точный размер, применяет защитные копии через super.setStacks, без фильтра и clamp. Неуспех оставляет прежнее содержимое, предупреждение в лог; отдельное резервирование исходного NBT, специальное исключение, блокировка GUI/capability/цикла и дополнительные состояния не вводятся. При следующем сохранении записывается текущее содержимое, даже если исходный повреждённый или несовместимый список был отклонён. Восстановление повреждённых миров и миграция неопубликованных форматов не поддерживаются.
 
@@ -185,7 +187,7 @@ private void loadItemPorts(@NonNull ValueInput input);
 
 Владелец делегирует обе секции FluidRuntimeParticipant.save(output) / load(input), вызывая super на своём уровне BE. Участник владеет fluid_storage и fluid_ports; MachineFluidStorage — вложенным stacks и кодеком. Фиксированный размер, тихое строгое восстановление, отсутствие фильтрации и обрезания при чтении, оставление текущего содержимого при ошибке формата описаны в [контракте хранилища и runtime](../resources/fluid-system.md#сохранение-и-восстановление).
 
-FIXED не сохраняет режимы и игнорирует fluid_ports при восстановлении. CONFIGURABLE восстанавливает полную карту defaults: отсутствующие ключи — default, повреждённые или запрещённые значения — DISABLED, секция неверного типа — DISABLED для всех; неизвестные ID игнорируются. Применение тихое, до открытия runtime. Физические привязки и снимок предоставления не сохраняются. Проверено компонентное и серверное callback-level восстановление; дисковый restart остаётся отдельной проверкой.
+FIXED не сохраняет режимы и игнорирует fluid_ports при восстановлении. CONFIGURABLE использует общий [PortConfigurationSerializer](resource-port-system.md#portconfigurationserializer) с версионированной секцией, строгим fallback и полными defaults. Применение тихое, до открытия runtime; неподдерживаемая версия прерывает восстановление режимов, не откатывая содержимое. Физические привязки и снимок предоставления не сохраняются. Проверено компонентное и серверное callback-level восстановление; дисковый restart остаётся отдельной проверкой.
 
 ## Формат и восстановление генератора
 
@@ -194,7 +196,9 @@ BlockEntity
 ├── energy
 │   └── stored_energy: long
 ├── energy_ports (только CONFIGURABLE)
-│   └── <port_id>: string
+│   ├── version: int = 1
+│   └── modes
+│       └── <port_id>: string
 ├── redstone_control_mode: string
 └── generation_process (только PersistentGenerationProcess)
     └── fuel_cycle (только топливный процесс)
@@ -202,7 +206,7 @@ BlockEntity
         └── total_ticks: int
 ```
 
-Ключи energy и energy_ports принадлежат EnergyRuntimeParticipant; генератор владеет generation_process, редстоун — RedstoneControlSerializer, топливные ключи — процессу/компоненту. Формат FE и строгий алгоритм восстановления — [выше](#целевой-контракт-сериализации-общей-машины). Для CONFIGURABLE участник пишет snapshot по portId.value() и mode.name(), не ordinal; при load формирует полную карту defaults, читает raw Tag через ExtraCodecs.NBT, применяет строгие правила к известным ID и один раз вызывает restoreModes. Повреждение отдельной записи не затрагивает остальные; неверный тип секции отключает все. После обычного повторного включения последующее сохранение запишет корректный режим; специальный repair и уведомления при загрузке не вводятся.
+Ключи energy и energy_ports принадлежат EnergyRuntimeParticipant; генератор владеет generation_process, редстоун — RedstoneControlSerializer, топливные ключи — процессу/компоненту. Формат FE и строгий алгоритм восстановления — [выше](#целевой-контракт-сериализации-общей-машины). Для CONFIGURABLE участник делегирует режимы общему [PortConfigurationSerializer](resource-port-system.md#portconfigurationserializer). После обычного повторного включения последующее сохранение запишет корректный режим; специальный repair и уведомления при загрузке не вводятся.
 
 - redstone_control_mode: допустимый режим, иначе IGNORE; restoreMode без callbacks, сигнал не сохраняется.
 - requireGenerationProcess проверяется после null и до super save/load. Для PersistentGenerationProcess делегируются saveState(output.child("generation_process")) и restoreState(input.childOrEmpty("generation_process")); отсутствие секции даёт пустой ввод, stateless процесс секцию игнорирует. Строгая пара fuel_cycle принадлежит FuelCycleComponent.
@@ -224,7 +228,7 @@ BlockEntity
 
 ## Отдельный сериализатор конфигурации FE
 
-EnergyPortConfigurationSerializer из common/energy/port/serialization использует astralspace_energy_ports, version=1 (int), список ports с id/mode (string). write копирует карту, read при иной версии/пустом списке возвращает пустую карту, пропускает некорректные ID/имена и сохраняет первую корректную запись повторного ID через putIfAbsent; возвращает неизменяемую карту. Не используется общей FE-базой и не является альтернативным форматом секции energy_ports. Прямых потребителей вне собственного теста нет; прежний API не меняется на R8. Целевой общий формат использует принцип версионирования, но не список записей, и не читает эту секцию. Параллельное чтение двух схем и миграция не предусмотрены.
+EnergyPortConfigurationSerializer из common/energy/port/serialization использует astralspace_energy_ports, version=1 (int), список ports с id/mode (string). write копирует карту, read при иной версии/пустом списке возвращает пустую карту, пропускает некорректные ID/имена и сохраняет первую корректную запись повторного ID через putIfAbsent; возвращает неизменяемую карту. Не используется общей FE-базой и не является альтернативным форматом секции energy_ports. По проверенным исходникам прямых потребителей вне собственного теста нет. Общий формат не читает эту секцию. Параллельное чтение двух схем и миграция не предусмотрены.
 
 <a id="существующие-форматы-конкретных-генераторов"></a>
 <a id="целевая-интеграция-coal-a14"></a>
