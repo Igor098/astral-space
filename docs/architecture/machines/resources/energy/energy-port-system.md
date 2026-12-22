@@ -7,7 +7,7 @@
 
 ## Разделение ответственности
 
-Статическое правило определяет допустимые режимы, конфигурация хранит пользовательский выбор, политика вычисляет актуальное разрешение операции. Физическая топология независима от них. Наличие EnergyComponent или визуального порта само по себе не предоставляет capability. Общие компоненты FE-портов не ограничены генераторами; правила конкретной машины задаются её определением. Ниже описан действующий FE API; базовые контракты, декларативные правила, политики, конфигурация, фабрика, топология, runtime-валидация и реестр физических привязок [общих портов](../../core/resource-port-system.md) используются непосредственно без изменения ресурсной семантики; остальные общие компоненты остаются целевыми.
+Статическое правило определяет допустимые режимы, конфигурация хранит пользовательский выбор, политика вычисляет актуальное разрешение операции. Физическая топология независима от них. Наличие EnergyComponent или визуального порта само по себе не предоставляет capability. Общие компоненты FE-портов не ограничены генераторами; правила конкретной машины задаются её определением. Ниже описан действующий FE API; базовые контракты, декларативные правила, политики, конфигурация, фабрика, топология, runtime-валидация, реестр физических привязок и отслеживание предоставления [общих портов](../../core/resource-port-system.md) используются непосредственно без изменения ресурсной семантики; общая сериализация режимов остаётся целевой.
 
 ## EnergyPortId и EnergyPortMode
 
@@ -216,7 +216,7 @@ private final PortPolicy<EnergyPortId, EnergyPortMode> portPolicy;
 private final @Nullable PortConfiguration<EnergyPortId, EnergyPortMode> portConfiguration;
 private @Nullable Map<EnergyPortId, EnergyPortHandler> portHandlers;
 private final PortEndpointRegistry<EnergyPortId, EnergyHandler> endpointRegistry;
-private Map<EnergyPortId, WorldPortPoint> exposedPorts;
+private final PortExposureTracker<EnergyPortId> exposureTracker;
 private boolean runtimePrepared = false;
 ```
 
@@ -317,7 +317,7 @@ EnergyRuntimeParticipant:
 |---|---|
 | portHandlers | Неизменяемая карта логических EnergyPortHandler после bind; один на известный ID, общий policy и operations |
 | endpointRegistry | `PortEndpointRegistry<EnergyPortId, EnergyHandler>`: ленивые привязки одного энергетического контура |
-| exposedPorts | Неизменяемый снимок предоставляемых точек, первоначально пустой; заменяется при согласовании |
+| exposureTracker | `PortExposureTracker<EnergyPortId>`: последний согласованный неизменяемый снимок и накопление изменений предоставления |
 
 Участник непосредственно использует [PortEndpointRegistry](../../core/resource-port-system.md#portendpointregistry). EnergyEndpointHandler остаётся самостоятельным FE-декоратором и использует validity конкретной привязки. Реестр проверяет runtime-допуск и идентичность записи, участник — ownerPresent, актуальную мировую пару и endpointPresent.
 
@@ -342,7 +342,7 @@ getHandlerAt проверяет ненулевую worldPos до ready, зате
 
 ## Инвалидация capabilities
 
-Снимок exposedPorts отличен от карты созданных handler и не является источником права передачи. Включение порта должно инвалидировать cached null даже если физический handler ещё не создавался. Сравнение WorldPortPoint формирует обе категории по [MachineResourceChanges](../../core/machine-lifecycle.md#machineresourcechanges). Явная замена при неизменной экспозиции — только capability change; фактическая смена активного режима при неизменной экспозиции — только neighbor change. При обычном событии новый снимок сохранён до публикации; lifecycle передаёт накопитель координатору. Инвалидация не уничтожает удерживаемые ссылки: validity и живая policy блокируют их операции. Изменения запаса, бюджета и одинаковый режим не публикуются. Правила ошибок, порядка и закрытия — [общий lifecycle](../../core/machine-lifecycle.md#поворот-и-централизованная-инвалидация).
+[PortExposureTracker](../../core/resource-port-system.md#portexposuretracker) хранит снимок отдельно от реестра созданных handler; снимок не является источником права передачи. Включение порта должно инвалидировать cached null даже если физический handler ещё не создавался. Участник вычисляет текущий полный снимок, tracker сравнивает WorldPortPoint и формирует обе категории по [MachineResourceChanges](../../core/machine-lifecycle.md#machineresourcechanges). Явная замена при неизменной экспозиции — только capability change; фактическая смена активного режима при неизменной экспозиции — только neighbor change. При обычном событии новый снимок сохранён до публикации; lifecycle передаёт накопитель координатору. Инвалидация не уничтожает удерживаемые ссылки: validity и живая policy блокируют их операции. Изменения запаса, бюджета и одинаковый режим не публикуются. Правила ошибок, порядка и закрытия — [общий lifecycle](../../core/machine-lifecycle.md#поворот-и-централизованная-инвалидация).
 
 ## Границы проверки физических подключений
 

@@ -1,6 +1,6 @@
 # Общая инфраструктура ресурсных портов
 
-**Статус:** PortId, PortMode, PortIdValidator, PortRule, PortRules, PortPolicy, FixedPortPolicy, ConfigurablePortPolicy, PortConfiguration, PortPolicyFactory, PortPoint, PortTopology и PortRuntimeValidator реализованы и непосредственно используются Energy, Item и Fluid; `ResourceEndpointHandler<R>` реализован и непосредственно используется Item и Fluid; `PortEndpointRegistry<I,H>` реализован и непосредственно используется всеми тремя участниками; остальные общие компоненты описывают согласованные целевые контракты.  
+**Статус:** PortId, PortMode, PortIdValidator, PortRule, PortRules, PortPolicy, FixedPortPolicy, ConfigurablePortPolicy, PortConfiguration, PortPolicyFactory, PortPoint, PortTopology и PortRuntimeValidator реализованы и непосредственно используются Energy, Item и Fluid; `ResourceEndpointHandler<R>` реализован и непосредственно используется Item и Fluid; `PortEndpointRegistry<I,H>` и `PortExposureTracker<I>` реализованы и непосредственно используются всеми тремя участниками; `PortConfigurationSerializer` описывает согласованный целевой контракт.  
 **Область:** common.machine.port.  
 **Связанные решения:** [AS-MACHINE-029](../decisions/AS-MACHINE-029.md), [AS-MACHINE-030](../decisions/AS-MACHINE-030.md).  
 **Проверки:** [матрица тестирования](../test-matrix.md#общая-инфраструктура-ресурсных-портов).
@@ -325,6 +325,8 @@ public final class PortEndpointRegistry<I extends PortId<?>, H> {
 **Граница участника.** getHandlerAt сохраняет прежний порядок: обязательная worldPos, проверка runtime, null side → null, поиск типизированного ID по точной паре, проверка предоставления через policy, только затем getOrCreate. Не проверять физическое присутствие раньше существующего live validity. При повороте участник вызывает revokeMoved до синхронизации предоставляемых точек; при явной физической замене известного порта — revoke даже если порт DISABLED; при закрытии — clear с сохранением гарантий [общего lifecycle](machine-lifecycle.md#открытие-закрытие-исключения). Участник сохраняет свои проверки применимости callbacks, порядок публикации, специальную синхронизацию энергетической передачи и обработку ошибок. Реестр не меняет момент вызова этих операций.
 
 ## PortExposureTracker
+
+Реализован в `common.machine.port`. Каждый ресурсный участник создаёт собственный экземпляр по ID правил и использует его непосредственно для хранения снимка и накопления изменений. При закрытии Item/Fluid отзывают привязки в finally, FE сохраняет отдельное накопление ошибок для последующей синхронизации передачи.
 
 ```java
 public final class PortExposureTracker<I extends PortId<?>> {
