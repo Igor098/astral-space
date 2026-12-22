@@ -71,6 +71,7 @@ import java.util.function.Predicate;
  * @see ItemPortHandler
  * @see ResourceEndpointHandler
  * @see MachineResourceChanges
+ * @see PortEndpointRegistry
  */
 public final class ItemRuntimeParticipant implements MachineRuntimeParticipant {
     private static final String ITEM_STORAGE_KEY = "item_storage";
@@ -86,7 +87,7 @@ public final class ItemRuntimeParticipant implements MachineRuntimeParticipant {
     private final @Nullable PortConfiguration<ItemPortId, ItemPortMode> portConfiguration;
 
     private final Map<ItemPortId, ItemPortHandler> portHandlers;
-    private final Map<ItemPortId, ItemEndpointBinding> endpointBindings = new HashMap<>();
+    private final PortEndpointRegistry<ItemPortId, ResourceHandler<ItemResource>> endpointRegistry;
     private Map<ItemPortId, WorldPortPoint> exposedPorts = Collections.emptyMap();
 
     private boolean runtimePrepared = false;
@@ -95,77 +96,6 @@ public final class ItemRuntimeParticipant implements MachineRuntimeParticipant {
     private final Predicate<PortPoint<ItemPortId>> portPhysicallyAvailable;
     private final BiPredicate<ItemPortId, WorldPortPoint> endpointPresent;
     private final Consumer<ItemPortId> onConfigurationChanged;
-
-    /**
-     * Представляет конкретную физическую привязку
-     * логического предметного порта.
-     *
-     * <p>Связывает стабильный идентификатор порта,
-     * мировую точку подключения и внешний
-     * предметный обработчик.</p>
-     *
-     * <p>Действительность привязки определяется
-     * не только её геометрией, но и идентичностью
-     * объекта в карте зарегистрированных привязок
-     * предметного участника.</p>
-     *
-     * <p>Удаление или замена зарегистрированной
-     * привязки необратимо отзывает связанный
-     * с ней внешний обработчик.</p>
-     */
-    private final class ItemEndpointBinding {
-        /**
-         * Стабильный идентификатор логического
-         * предметного порта.
-         */
-        private final ItemPortId portId;
-        /**
-         * Мировая позиция и внешняя сторона порта,
-         * к которым относится данная физическая привязка.
-         */
-        private final WorldPortPoint worldPoint;
-        /**
-         * Внешний предметный обработчик,
-         * проверяющий актуальность данной привязки
-         * перед делегированием предметных операций.
-         */
-        private final ResourceEndpointHandler<ItemResource> handler;
-
-        /**
-         * Создаёт физическую привязку
-         * предметного порта.
-         *
-         * <p>Формирует внешний обработчик, делегирующий
-         * предметные операции логическому обработчику
-         * порта после проверки актуальности
-         * создаваемой привязки.</p>
-         *
-         * <p>Создание объекта самостоятельно
-         * не регистрирует привязку в карте владельца
-         * и не делает её действительной.</p>
-         *
-         * @param portId     идентификатор логического порта
-         * @param worldPoint мировая точка подключения порта
-         * @param delegate   логический предметный
-         *                   обработчик порта
-         * @throws NullPointerException если любой аргумент
-         *                              равен {@code null}
-         */
-        private ItemEndpointBinding(
-            @NonNull ItemPortId portId,
-            @NonNull WorldPortPoint worldPoint,
-            @NonNull ItemPortHandler delegate
-        )
-        {
-            this.portId = Objects.requireNonNull(portId, "portId cannot be null");
-            this.worldPoint = Objects.requireNonNull(worldPoint, "worldPoint cannot be null");
-            this.handler = new ResourceEndpointHandler<>(
-                delegate,
-                () -> ItemRuntimeParticipant.this.isItemEndpointValid(this),
-                ItemResource.EMPTY
-            );
-        }
-    }
 
     /**
      * Создаёт самостоятельного участника жизненного цикла
@@ -273,6 +203,16 @@ public final class ItemRuntimeParticipant implements MachineRuntimeParticipant {
         this.portConfiguration = policyConfig.configuration();
 
         this.portHandlers = this.createItemPortHandlers();
+        this.endpointRegistry = new PortEndpointRegistry<>(
+            this::getItemPortHandler,
+            (delegate, validity) -> new ResourceEndpointHandler<>(
+                delegate,
+                validity,
+                ItemResource.EMPTY
+            ),
+            this::isRuntimeReady,
+            this::isItemEndpointValid
+        );
     }
 
     /**
@@ -351,7 +291,7 @@ public final class ItemRuntimeParticipant implements MachineRuntimeParticipant {
         Objects.requireNonNull(currentFacing, "currentFacing cannot be null");
         Objects.requireNonNull(changes, "changes cannot be null");
 
-        this.revokeMovedItemEndpointBindings();
+        this.endpointRegistry.revokeMoved(this::resolvePort);
         this.synchronizeExposedItemPorts(Collections.emptySet(), changes);
     }
 
@@ -416,7 +356,7 @@ public final class ItemRuntimeParticipant implements MachineRuntimeParticipant {
             }
         }
 
-        this.endpointBindings.clear();
+        this.endpointRegistry.clear();
         this.exposedPorts = Map.of();
 
         throwIfFailed(failure);
@@ -566,7 +506,7 @@ public final class ItemRuntimeParticipant implements MachineRuntimeParticipant {
 
         WorldPortPoint point = new WorldPortPoint(worldPos, side);
 
-        return this.getOrCreateItemEndpointHandler(portId, point);
+        return this.endpointRegistry.getOrCreate(portId, point);
     }
 
     /**
@@ -683,7 +623,7 @@ public final class ItemRuntimeParticipant implements MachineRuntimeParticipant {
             return;
         }
 
-        this.endpointBindings.remove(portId);
+        this.endpointRegistry.revoke(portId);
 
         WorldPortPoint previousPoint = this.exposedPorts.get(portId);
         Set<BlockPos> additionalPositions = previousPoint == null ? Collections.emptySet() : Set.of(
@@ -844,61 +784,40 @@ public final class ItemRuntimeParticipant implements MachineRuntimeParticipant {
     }
 
     /**
-     * Проверяет актуальность конкретной физической
-     * привязки предметного порта.
+     * Проверяет физическую действительность
+     * точки подключения предметного порта.
      *
-     * <p>Требует полной готовности runtime,
-     * сохранения идентичности зарегистрированной
-     * привязки и присутствия владельца механизма.</p>
+     * <p>Проверяет присутствие владельца,
+     * соответствие актуальной мировой точки
+     * и наличие физической точки подключения.</p>
      *
-     * <p>Проверяет соответствие сохранённой мировой
-     * точки актуальной физической топологии,
-     * а также принадлежность точки подключения
-     * механизму через переданный предикат.</p>
+     * <p>Проверки runtime-допуска и идентичности
+     * зарегистрированной привязки выполняются
+     * реестром физических привязок.</p>
      *
-     * <p>Идентичность привязки проверяется
-     * по ссылке на объект, а мировая точка
-     * сравнивается по значению.</p>
+     * <p>Не проверяет текущий режим порта, готовность
+     * конструкции и доступность операций передачи.</p>
      *
-     * <p>Не проверяет текущий режим порта,
-     * готовность структуры и физическую
-     * доступность логического порта.
-     * Эти проверки относятся к политике портов.</p>
-     *
-     * <p>Не изменяет зарегистрированные привязки
-     * и не выполняет принудительную загрузку
-     * мировых чанков.</p>
-     *
-     * @param binding проверяемая физическая привязка
-     * @return {@code true}, если привязка
-     * остаётся действительной
-     * @throws NullPointerException если привязка
-     *                              равна {@code null}
+     * @param portId     идентификатор предметного порта
+     * @param worldPoint проверяемая мировая точка
+     * @return true, если физическая точка действительна
+     * @see PortEndpointRegistry
      */
     private boolean isItemEndpointValid(
-        @NonNull ItemEndpointBinding binding
+        @NonNull ItemPortId portId,
+        @NonNull WorldPortPoint worldPoint
     )
     {
-        Objects.requireNonNull(binding, "binding cannot be null");
-
-        if (!this.isRuntimeReady()) {
-            return false;
-        }
-
-        if (this.endpointBindings.get(binding.portId) != binding) {
-            return false;
-        }
-
         if (!this.context.ownerPresent().getAsBoolean()) {
             return false;
         }
 
-        Optional<WorldPortPoint> point = this.resolvePort(binding.portId);
-        if (point.isEmpty() || !point.get().equals(binding.worldPoint)) {
+        Optional<WorldPortPoint> point = this.resolvePort(portId);
+        if (point.isEmpty() || !point.get().equals(worldPoint)) {
             return false;
         }
 
-        return this.endpointPresent.test(binding.portId, binding.worldPoint);
+        return this.endpointPresent.test(portId, worldPoint);
     }
 
     /**
@@ -1121,57 +1040,24 @@ public final class ItemRuntimeParticipant implements MachineRuntimeParticipant {
     }
 
     /**
-     * Возвращает существующий или создаёт
-     * новый физический обработчик указанного
-     * предметного порта.
+     * Возвращает логический обработчик
+     * указанного предметного порта.
      *
-     * <p>Переиспользует зарегистрированную привязку,
-     * если её мировая точка совпадает
-     * с переданной точкой подключения.</p>
-     *
-     * <p>При отсутствии соответствующей привязки
-     * получает постоянный логический обработчик
-     * порта и создаёт новую физическую привязку.</p>
-     *
-     * <p>Замена записи в карте зарегистрированных
-     * привязок необратимо отзывает ранее
-     * связанный с ней физический обработчик.</p>
-     *
-     * <p>Не проверяет режим или доступность порта.
-     * Не изменяет снимок предоставления
-     * и не инвалидирует capabilities.</p>
-     *
-     * @param portId     идентификатор предметного порта
-     * @param worldPoint актуальная мировая точка
-     *                   физического подключения
-     * @return физический обработчик предметного порта
-     * @throws NullPointerException  если любой обязательный
-     *                               аргумент равен {@code null}
-     * @throws IllegalStateException если отсутствует ожидаемый
-     *                               логический обработчик порта
+     * @param portId идентификатор предметного порта
+     * @return логический предметный обработчик
+     * @throws IllegalStateException если логический
+     *                               обработчик отсутствует
      */
-    private @NonNull ResourceEndpointHandler<ItemResource> getOrCreateItemEndpointHandler(
-        @NonNull ItemPortId portId,
-        @NonNull WorldPortPoint worldPoint
+    private @NonNull ItemPortHandler getItemPortHandler(
+        @NonNull ItemPortId portId
     )
     {
-        Objects.requireNonNull(portId, "portId cannot be null");
-        Objects.requireNonNull(worldPoint, "worldPoint cannot be null");
-
-        ItemEndpointBinding binding = this.endpointBindings.get(portId);
-        if (binding != null && binding.worldPoint.equals(worldPoint)) {
-            return binding.handler;
-        }
-
         ItemPortHandler handler = this.portHandlers.get(portId);
         if (handler == null) {
             throw new IllegalStateException("Item port handler is missing for port: " + portId);
         }
 
-        ItemEndpointBinding newBinding = new ItemEndpointBinding(portId, worldPoint, handler);
-        this.endpointBindings.put(portId, newBinding);
-
-        return newBinding.handler;
+        return handler;
     }
 
     /**
@@ -1275,42 +1161,6 @@ public final class ItemRuntimeParticipant implements MachineRuntimeParticipant {
         }
 
         this.context.resourceChangesPublisher().accept(changes);
-    }
-
-    /**
-     * Отзывает зарегистрированные физические
-     * привязки предметных портов, мировые точки
-     * которых больше не соответствуют
-     * актуальной физической топологии.
-     *
-     * <p>Для каждой зарегистрированной привязки
-     * вычисляет текущую мировую точку
-     * соответствующего логического порта.</p>
-     *
-     * <p>Удаляет привязку при отсутствии
-     * актуальной точки или несовпадении
-     * её позиции и внешней грани
-     * с сохранённой мировой точкой.</p>
-     *
-     * <p>Привязки с неизменившейся геометрией
-     * сохраняются. Режим и доступность
-     * соответствующих портов не учитываются.</p>
-     *
-     * <p>Удаление привязки необратимо отзывает
-     * связанный с ней внешний обработчик.</p>
-     *
-     * <p>Не изменяет снимок предоставления
-     * и не публикует инвалидации самостоятельно.</p>
-     */
-    private void revokeMovedItemEndpointBindings() {
-        this.endpointBindings.entrySet().removeIf(entry -> {
-            ItemPortId portId = entry.getKey();
-            ItemEndpointBinding binding = entry.getValue();
-
-            Optional<WorldPortPoint> currentPoint = this.resolvePort(portId);
-
-            return currentPoint.filter(binding.worldPoint::equals).isEmpty();
-        });
     }
 
     /**

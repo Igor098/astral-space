@@ -71,6 +71,7 @@ import java.util.function.Predicate;
  * @see FluidPortHandler
  * @see ResourceEndpointHandler
  * @see MachineResourceChanges
+ * @see PortEndpointRegistry
  */
 public final class FluidRuntimeParticipant implements MachineRuntimeParticipant {
     private static final String FLUID_STORAGE_KEY = "fluid_storage";
@@ -90,81 +91,11 @@ public final class FluidRuntimeParticipant implements MachineRuntimeParticipant 
     private final BiPredicate<FluidPortId, WorldPortPoint> endpointPresent;
     private final Consumer<FluidPortId> onConfigurationChanged;
 
-    private final Map<FluidPortId, FluidEndpointBinding> endpointBindings = new HashMap<>();
+    private final PortEndpointRegistry<FluidPortId, ResourceHandler<FluidResource>>
+        endpointRegistry;
 
     private Map<FluidPortId, WorldPortPoint> exposedPorts = Map.of();
     private boolean runtimePrepared = false;
-
-    /**
-     * Представляет конкретную физическую привязку
-     * логического жидкостного порта.
-     *
-     * <p>Связывает стабильный идентификатор порта,
-     * мировую точку подключения и внешний
-     * жидкостный обработчик.</p>
-     *
-     * <p>Действительность привязки определяется
-     * не только её геометрией, но и идентичностью
-     * объекта в карте зарегистрированных привязок
-     * жидкостного участника.</p>
-     *
-     * <p>Удаление или замена зарегистрированной
-     * привязки необратимо отзывает связанный
-     * с ней внешний обработчик.</p>
-     */
-    private final class FluidEndpointBinding {
-        /**
-         * Стабильный идентификатор логического
-         * жидкостного порта.
-         */
-        private final FluidPortId portId;
-        /**
-         * Мировая позиция и внешняя сторона порта,
-         * к которым относится данная физическая привязка.
-         */
-        private final WorldPortPoint worldPoint;
-        /**
-         * Внешний жидкостный обработчик,
-         * проверяющий актуальность данной привязки
-         * перед делегированием операций c жидкостями.
-         */
-        private final ResourceEndpointHandler<FluidResource> handler;
-
-        /**
-         * Создаёт физическую привязку
-         * жидкостного порта.
-         *
-         * <p>Формирует внешний обработчик, делегирующий
-         * операции с жидкостями логическому обработчику
-         * порта после проверки актуальности
-         * создаваемой привязки.</p>
-         *
-         * <p>Создание объекта самостоятельно
-         * не регистрирует привязку в карте владельца
-         * и не делает её действительной.</p>
-         *
-         * @param portId     идентификатор жидкостного порта
-         * @param worldPoint мировая точка подключения порта
-         * @param delegate   логический жидкостный
-         *                   обработчик порта
-         * @throws NullPointerException если любой аргумент
-         *                              равен {@code null}
-         */
-        private FluidEndpointBinding(
-            @NonNull FluidPortId portId,
-            @NonNull WorldPortPoint worldPoint,
-            @NonNull FluidPortHandler delegate
-        )
-        {
-            this.portId = Objects.requireNonNull(portId, "portId cannot be null");
-            this.worldPoint = Objects.requireNonNull(worldPoint, "worldPoint cannot be null");
-            this.handler = new ResourceEndpointHandler<>(
-                delegate,
-                () -> FluidRuntimeParticipant.this.isFluidEndpointValid(this),
-                FluidResource.EMPTY
-            );
-        }
-    }
 
     /**
      * Создаёт самостоятельного участника жизненного цикла
@@ -273,6 +204,16 @@ public final class FluidRuntimeParticipant implements MachineRuntimeParticipant 
         this.portConfiguration = policyConfig.configuration();
 
         this.portHandlers = this.createFluidPortHandlers();
+        this.endpointRegistry = new PortEndpointRegistry<>(
+            this::getFluidPortHandler,
+            (delegate, validity) -> new ResourceEndpointHandler<>(
+                delegate,
+                validity,
+                FluidResource.EMPTY
+            ),
+            this::isRuntimeReady,
+            this::isFluidEndpointValid
+        );
     }
 
     /**
@@ -351,7 +292,7 @@ public final class FluidRuntimeParticipant implements MachineRuntimeParticipant 
         Objects.requireNonNull(currentFacing, "currentFacing cannot be null");
         Objects.requireNonNull(changes, "changes cannot be null");
 
-        this.revokeMovedFluidEndpointBindings();
+        this.endpointRegistry.revokeMoved(this::resolvePort);
         this.synchronizeExposedFluidPorts(Collections.emptySet(), changes);
     }
 
@@ -416,7 +357,7 @@ public final class FluidRuntimeParticipant implements MachineRuntimeParticipant 
             }
         }
 
-        this.endpointBindings.clear();
+        this.endpointRegistry.clear();
         this.exposedPorts = Map.of();
 
         throwIfFailed(failure);
@@ -567,7 +508,7 @@ public final class FluidRuntimeParticipant implements MachineRuntimeParticipant 
 
         WorldPortPoint point = new WorldPortPoint(worldPos, side);
 
-        return this.getOrCreateFluidEndpointHandler(portId, point);
+        return this.endpointRegistry.getOrCreate(portId, point);
     }
 
     /**
@@ -684,7 +625,7 @@ public final class FluidRuntimeParticipant implements MachineRuntimeParticipant 
             return;
         }
 
-        this.endpointBindings.remove(portId);
+        this.endpointRegistry.revoke(portId);
 
         WorldPortPoint previousPoint = this.exposedPorts.get(portId);
         Set<BlockPos> additionalPositions = previousPoint == null ? Collections.emptySet() : Set.of(
@@ -792,59 +733,40 @@ public final class FluidRuntimeParticipant implements MachineRuntimeParticipant 
     }
 
     /**
-     * Проверяет действительность физической привязки
-     * жидкостного порта.
+     * Проверяет физическую действительность
+     * точки подключения жидкостного порта.
      *
-     * <p>Привязка считается действительной, если:</p>
+     * <p>Проверяет присутствие владельца,
+     * соответствие актуальной мировой точки
+     * и наличие физической точки подключения.</p>
      *
-     * <ul>
-     *     <li>жидкостный участник готов к работе;</li>
-     *     <li>привязка является текущей зарегистрированной
-     *         привязкой указанного порта;</li>
-     *     <li>владелец механизма присутствует в мире;</li>
-     *     <li>текущая мировая точка порта совпадает
-     *         с мировой точкой привязки;</li>
-     *     <li>физическая конечная точка порта
-     *         присутствует в мире.</li>
-     * </ul>
+     * <p>Проверки runtime-допуска и идентичности
+     * зарегистрированной привязки выполняются
+     * реестром физических привязок.</p>
      *
-     * <p>Проверка не зависит от текущего режима порта.
-     * Допустимость отдельных операций определяется
-     * политикой логического обработчика.</p>
+     * <p>Не проверяет текущий режим порта, готовность
+     * конструкции и доступность операций передачи.</p>
      *
-     * <p>Удалённая или заменённая привязка не может
-     * повторно стать действительной, даже если
-     * геометрия порта была восстановлена.</p>
-     *
-     * @param binding проверяемая физическая привязка
-     * @return {@code true}, если привязка действительна
-     * @throws NullPointerException если привязка
-     *                              равна {@code null}
+     * @param portId     идентификатор жидкостного порта
+     * @param worldPoint проверяемая мировая точка
+     * @return true, если физическая точка действительна
+     * @see PortEndpointRegistry
      */
     private boolean isFluidEndpointValid(
-        @NonNull FluidEndpointBinding binding
+        @NonNull FluidPortId portId,
+        @NonNull WorldPortPoint worldPoint
     )
     {
-        Objects.requireNonNull(binding, "binding cannot be null");
-
-        if (!this.isRuntimeReady()) {
-            return false;
-        }
-
-        if (this.endpointBindings.get(binding.portId) != binding) {
-            return false;
-        }
-
         if (!this.context.ownerPresent().getAsBoolean()) {
             return false;
         }
 
-        Optional<WorldPortPoint> point = this.resolvePort(binding.portId);
-        if (point.isEmpty() || !point.get().equals(binding.worldPoint)) {
+        Optional<WorldPortPoint> point = this.resolvePort(portId);
+        if (point.isEmpty() || !point.get().equals(worldPoint)) {
             return false;
         }
 
-        return this.endpointPresent.test(binding.portId, binding.worldPoint);
+        return this.endpointPresent.test(portId, worldPoint);
     }
 
     /**
@@ -1044,52 +966,24 @@ public final class FluidRuntimeParticipant implements MachineRuntimeParticipant 
     }
 
     /**
-     * Возвращает внешний жидкостный обработчик
-     * для указанной физической точки порта.
+     * Возвращает логический обработчик
+     * указанного жидкостного порта.
      *
-     * <p>Если для порта уже зарегистрирована привязка
-     * к указанной мировой точке, возвращается
-     * существующий обработчик.</p>
-     *
-     * <p>В противном случае создаётся и регистрируется
-     * новая физическая привязка, использующая
-     * соответствующий логический обработчик порта.</p>
-     *
-     * <p>Замена зарегистрированной привязки необратимо
-     * отзывает ранее предоставленный внешний
-     * обработчик.</p>
-     *
-     * @param portId     идентификатор жидкостного порта
-     * @param worldPoint мировая точка подключения порта
-     * @return внешний жидкостный обработчик
-     * @throws NullPointerException  если любой аргумент
-     *                               равен {@code null}
+     * @param portId идентификатор жидкостного порта
+     * @return логический жидкостный обработчик
      * @throws IllegalStateException если логический
-     *                               обработчик порта
-     *                               отсутствует
+     *                               обработчик отсутствует
      */
-    private @NonNull ResourceEndpointHandler<FluidResource> getOrCreateFluidEndpointHandler(
-        @NonNull FluidPortId portId,
-        @NonNull WorldPortPoint worldPoint
+    private @NonNull FluidPortHandler getFluidPortHandler(
+        @NonNull FluidPortId portId
     )
     {
-        Objects.requireNonNull(portId, "portId cannot be null");
-        Objects.requireNonNull(worldPoint, "worldPoint cannot be null");
-
-        FluidEndpointBinding binding = this.endpointBindings.get(portId);
-        if (binding != null && binding.worldPoint.equals(worldPoint)) {
-            return binding.handler;
-        }
-
         FluidPortHandler handler = this.portHandlers.get(portId);
         if (handler == null) {
             throw new IllegalStateException("Fluid port handler is missing for port: " + portId);
         }
 
-        FluidEndpointBinding newBinding = new FluidEndpointBinding(portId, worldPoint, handler);
-        this.endpointBindings.put(portId, newBinding);
-
-        return newBinding.handler;
+        return handler;
     }
 
     /**
@@ -1185,34 +1079,6 @@ public final class FluidRuntimeParticipant implements MachineRuntimeParticipant 
         }
 
         this.context.resourceChangesPublisher().accept(changes);
-    }
-
-    /**
-     * Отзывает физические привязки жидкостных портов,
-     * мировые точки которых изменились.
-     *
-     * <p>Для каждой зарегистрированной привязки
-     * определяется текущая мировая точка
-     * соответствующего логического порта.</p>
-     *
-     * <p>Если точка отсутствует или не совпадает
-     * с точкой зарегистрированной привязки,
-     * привязка удаляется.</p>
-     *
-     * <p>Удаление привязки необратимо отзывает
-     * связанный с ней внешний обработчик.
-     * Привязки с неизменившимися мировыми точками
-     * сохраняются.</p>
-     */
-    private void revokeMovedFluidEndpointBindings() {
-        this.endpointBindings.entrySet().removeIf(entry -> {
-            FluidPortId portId = entry.getKey();
-            FluidEndpointBinding binding = entry.getValue();
-
-            Optional<WorldPortPoint> currentPoint = this.resolvePort(portId);
-
-            return currentPoint.filter(binding.worldPoint::equals).isEmpty();
-        });
     }
 
     /**

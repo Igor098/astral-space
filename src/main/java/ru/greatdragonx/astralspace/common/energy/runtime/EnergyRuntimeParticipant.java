@@ -67,6 +67,7 @@ import java.util.function.Predicate;
  * @see EnergyComponent
  * @see PortPolicy
  * @see MachineResourceChanges
+ * @see PortEndpointRegistry
  */
 public final class EnergyRuntimeParticipant implements MachineRuntimeParticipant {
     private static final String ENERGY_KEY = "energy";
@@ -82,7 +83,7 @@ public final class EnergyRuntimeParticipant implements MachineRuntimeParticipant
     private final @Nullable PortConfiguration<EnergyPortId, EnergyPortMode> portConfiguration;
 
     private @Nullable Map<EnergyPortId, EnergyPortHandler> portHandlers;
-    private final Map<EnergyPortId, EnergyEndpointBinding> endpointBindings = new HashMap<>();
+    private final PortEndpointRegistry<EnergyPortId, EnergyHandler> endpointRegistry;
     private Map<EnergyPortId, WorldPortPoint> exposedPorts = Collections.emptyMap();
 
     private boolean runtimePrepared = false;
@@ -94,59 +95,6 @@ public final class EnergyRuntimeParticipant implements MachineRuntimeParticipant
     private final Runnable onEnergyChanged;
     private final Consumer<EnergyPortId> onConfigurationChanged;
     private final Runnable synchronizeTransferPorts;
-
-    private final class EnergyEndpointBinding {
-        /**
-         * Стабильный идентификатор логического
-         * энергетического порта.
-         */
-        private final EnergyPortId portId;
-        /**
-         * Мировая позиция и внешняя сторона порта,
-         * к которым относится данная физическая привязка.
-         */
-        private final WorldPortPoint worldPoint;
-        /**
-         * Внешний энергетический обработчик,
-         * проверяющий актуальность данной привязки
-         * перед делегированием энергетических операций.
-         */
-        private final EnergyEndpointHandler handler;
-
-        /**
-         * Создаёт физическую привязку
-         * энергетического порта.
-         *
-         * <p>Формирует внешний обработчик, делегирующий
-         * энергетические операции логическому обработчику
-         * порта после проверки актуальности
-         * создаваемой привязки.</p>
-         *
-         * <p>Создание объекта самостоятельно
-         * не регистрирует привязку в карте владельца
-         * и не делает её действительной.</p>
-         *
-         * @param portId     идентификатор логического порта
-         * @param worldPoint мировая точка подключения порта
-         * @param delegate   логический энергетический
-         *                   обработчик порта
-         * @throws NullPointerException если любой аргумент
-         *                              равен {@code null}
-         */
-        private EnergyEndpointBinding(
-            @NonNull EnergyPortId portId,
-            @NonNull WorldPortPoint worldPoint,
-            @NonNull EnergyPortHandler delegate
-        )
-        {
-            this.portId = Objects.requireNonNull(portId, "portId cannot be null");
-            this.worldPoint = Objects.requireNonNull(worldPoint, "worldPoint cannot be null");
-            this.handler = new EnergyEndpointHandler(
-                delegate,
-                () -> EnergyRuntimeParticipant.this.isEnergyEndpointValid(this)
-            );
-        }
-    }
 
     /**
      * Создаёт энергетического участника жизненного цикла
@@ -253,6 +201,12 @@ public final class EnergyRuntimeParticipant implements MachineRuntimeParticipant
         this.portPolicy = policyConfig.policy();
         this.portConfiguration = policyConfig.configuration();
         this.portHandlers = this.portRules.portIds().isEmpty() ? Map.of() : null;
+        this.endpointRegistry = new PortEndpointRegistry<>(
+            this::getEnergyPortHandler,
+            EnergyEndpointHandler::new,
+            this::isRuntimeReady,
+            this::isEnergyEndpointValid
+        );
     }
 
     /**
@@ -325,7 +279,7 @@ public final class EnergyRuntimeParticipant implements MachineRuntimeParticipant
         Objects.requireNonNull(currentFacing, "currentFacing cannot be null");
         Objects.requireNonNull(changes, "changes cannot be null");
 
-        this.revokeMovedEnergyEndpointBindings();
+        this.endpointRegistry.revokeMoved(this::resolvePort);
         this.synchronizeTransferPorts.run();
         this.synchronizeExposedEnergyPorts(Collections.emptySet(), changes);
     }
@@ -384,7 +338,7 @@ public final class EnergyRuntimeParticipant implements MachineRuntimeParticipant
             }
         }
 
-        this.endpointBindings.clear();
+        this.endpointRegistry.clear();
         this.exposedPorts = Map.of();
 
         try {
@@ -555,7 +509,7 @@ public final class EnergyRuntimeParticipant implements MachineRuntimeParticipant
 
         WorldPortPoint point = new WorldPortPoint(worldPos, side);
 
-        return this.getOrCreateEnergyEndpointHandler(portId, point);
+        return this.endpointRegistry.getOrCreate(portId, point);
     }
 
     /**
@@ -763,7 +717,7 @@ public final class EnergyRuntimeParticipant implements MachineRuntimeParticipant
             return;
         }
 
-        this.endpointBindings.remove(portId);
+        this.endpointRegistry.revoke(portId);
 
         WorldPortPoint previousPoint = this.exposedPorts.get(portId);
         Set<BlockPos> additionalPositions = previousPoint == null ? Collections.emptySet() : Set.of(
@@ -952,65 +906,40 @@ public final class EnergyRuntimeParticipant implements MachineRuntimeParticipant
     }
 
     /**
-     * Проверяет актуальность ранее созданной физической
-     * привязки энергетического порта.
+     * Проверяет физическую действительность
+     * точки подключения энергетического порта.
      *
-     * <p>Привязка считается действительной при соблюдении
-     * всех следующих условий:</p>
+     * <p>Проверяет присутствие владельца,
+     * соответствие актуальной мировой точки
+     * и наличие физической точки подключения.</p>
      *
-     * <ul>
-     *     <li>серверная энергетическая подсистема готова
-     *     к внешнему взаимодействию;</li>
-     *     <li>привязка является текущим экземпляром,
-     *     зарегистрированным для логического порта;</li>
-     *     <li>владелец энергетической подсистемы
-     *     по-прежнему присутствует в игровом мире;</li>
-     *     <li>актуальная мировая точка подключения
-     *     совпадает с сохранённой точкой привязки;</li>
-     *     <li>физический endpoint присутствует
-     *     и соответствует требованиям владельца.</li>
-     * </ul>
+     * <p>Проверки runtime-допуска и идентичности
+     * зарегистрированной привязки выполняются
+     * реестром физических привязок.</p>
      *
      * <p>Не проверяет текущий режим порта, готовность
      * конструкции и доступность операций передачи.</p>
      *
-     * <p>Временно отключённый или недоступный порт
-     * может сохранять действительную физическую
-     * привязку. Допустимость конкретных операций
-     * определяется актуальной политикой порта.</p>
-     *
-     * <p>Проверка не изменяет состояние подсистемы,
-     * не создаёт новые привязки и не инициирует
-     * загрузку чанков.</p>
-     *
-     * @param binding проверяемая физическая привязка
-     * @return true, если привязка остаётся действительной
-     * @throws NullPointerException если binding равен null
+     * @param portId     идентификатор энергетического порта
+     * @param worldPoint проверяемая мировая точка
+     * @return true, если физическая точка действительна
+     * @see PortEndpointRegistry
      */
     private boolean isEnergyEndpointValid(
-        @NonNull EnergyEndpointBinding binding
+        @NonNull EnergyPortId portId,
+        @NonNull WorldPortPoint worldPoint
     )
     {
-        Objects.requireNonNull(binding, "binding cannot be null");
-
-        if (!isRuntimeReady()) {
-            return false;
-        }
-
-        if (this.endpointBindings.get(binding.portId) != binding) {
-            return false;
-        }
-
         if (!this.context.ownerPresent().getAsBoolean()) {
             return false;
         }
 
-        Optional<WorldPortPoint> point = this.resolvePort(binding.portId);
-        if (point.isEmpty() || !point.get().equals(binding.worldPoint)) {
+        Optional<WorldPortPoint> point = this.resolvePort(portId);
+        if (point.isEmpty() || !point.get().equals(worldPoint)) {
             return false;
         }
 
-        return this.endpointPresent.test(binding.portId, binding.worldPoint);
+        return this.endpointPresent.test(portId, worldPoint);
     }
 
     /**
@@ -1085,48 +1014,19 @@ public final class EnergyRuntimeParticipant implements MachineRuntimeParticipant
     }
 
     /**
-     * Возвращает существующий или создаёт новый физический
-     * обработчик указанной точки подключения.
+     * Возвращает логический обработчик
+     * указанного энергетического порта.
      *
-     * <p>При наличии текущей привязки с совпадающей
-     * мировой точкой возвращает существующий обработчик.</p>
-     *
-     * <p>В противном случае создаёт новую привязку
-     * на основании логического обработчика порта
-     * и регистрирует её как текущую.</p>
-     *
-     * <p>Замена записи окончательно отзывает предыдущую
-     * физическую привязку соответствующего порта.</p>
-     *
-     * <p>Не пересоздаёт логические обработчики
-     * и энергетическое хранилище.</p>
-     *
-     * <p>Предназначен для использования после проверки
-     * допустимости предоставления capability.</p>
-     *
-     * @param portId     логический идентификатор порта
-     * @param worldPoint мировая точка подключения
-     * @return физический энергетический обработчик
-     * @throws NullPointerException  если любой аргумент
-     *                               равен null
+     * @param portId идентификатор энергетического порта
+     * @return логический энергетический обработчик
      * @throws IllegalStateException если операции портов
      *                               не привязаны или
-     *                               логический обработчик
-     *                               отсутствует
+     *                               обработчик отсутствует
      */
-    private @NonNull EnergyEndpointHandler getOrCreateEnergyEndpointHandler(
-        @NonNull EnergyPortId portId,
-        @NonNull WorldPortPoint worldPoint
+    private @NonNull EnergyPortHandler getEnergyPortHandler(
+        @NonNull EnergyPortId portId
     )
     {
-        Objects.requireNonNull(portId, "portId cannot be null");
-        Objects.requireNonNull(worldPoint, "worldPoint cannot be null");
-
-        EnergyEndpointBinding binding = this.endpointBindings.get(portId);
-        if (binding != null && binding.worldPoint.equals(worldPoint)) {
-            return binding.handler;
-        }
-
         if (this.portHandlers == null) {
             throw new IllegalStateException("Energy port operations are not bound");
         }
@@ -1136,10 +1036,7 @@ public final class EnergyRuntimeParticipant implements MachineRuntimeParticipant
             throw new IllegalStateException("Energy port handler is missing for port: " + portId);
         }
 
-        EnergyEndpointBinding newBinding = new EnergyEndpointBinding(portId, worldPoint, handler);
-        this.endpointBindings.put(portId, newBinding);
-
-        return newBinding.handler;
+        return handler;
     }
 
     /**
@@ -1269,38 +1166,6 @@ public final class EnergyRuntimeParticipant implements MachineRuntimeParticipant
     private void handleEnergyChanged() {
         this.context.markDirty().run();
         this.onEnergyChanged.run();
-    }
-
-    /**
-     * Отзывает физические привязки энергетических портов,
-     * мировые точки подключения которых изменились.
-     *
-     * <p>Повторно разрешает каждый связанный логический
-     * порт в актуальную мировую точку подключения.</p>
-     *
-     * <p>Удаляет привязку, если мировая точка отсутствует
-     * или отличается от сохранённой по позиции
-     * либо внешней стороне.</p>
-     *
-     * <p>Сохраняет привязки неизменившихся точек
-     * независимо от текущего режима и доступности порта.</p>
-     *
-     * <p>Отозванные привязки не восстанавливают
-     * действительность при последующем возвращении
-     * порта в прежнюю мировую точку.</p>
-     *
-     * <p>Не создаёт новые привязки и самостоятельно
-     * не инвалидирует capabilities.</p>
-     */
-    private void revokeMovedEnergyEndpointBindings() {
-        this.endpointBindings.entrySet().removeIf(entry -> {
-            EnergyPortId portId = entry.getKey();
-            EnergyEndpointBinding binding = entry.getValue();
-
-            Optional<WorldPortPoint> currentPoint = this.resolvePort(portId);
-
-            return currentPoint.filter(binding.worldPoint::equals).isEmpty();
-        });
     }
 
     /**
