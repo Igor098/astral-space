@@ -69,7 +69,7 @@ import java.util.function.Predicate;
  * @see MachineRuntimeContext
  * @see MachineItemStorage
  * @see ItemPortHandler
- * @see ItemEndpointHandler
+ * @see ResourceEndpointHandler
  * @see MachineResourceChanges
  */
 public final class ItemRuntimeParticipant implements MachineRuntimeParticipant {
@@ -129,7 +129,7 @@ public final class ItemRuntimeParticipant implements MachineRuntimeParticipant {
          * проверяющий актуальность данной привязки
          * перед делегированием предметных операций.
          */
-        private final ItemEndpointHandler handler;
+        private final ResourceEndpointHandler<ItemResource> handler;
 
         /**
          * Создаёт физическую привязку
@@ -159,9 +159,10 @@ public final class ItemRuntimeParticipant implements MachineRuntimeParticipant {
         {
             this.portId = Objects.requireNonNull(portId, "portId cannot be null");
             this.worldPoint = Objects.requireNonNull(worldPoint, "worldPoint cannot be null");
-            this.handler = new ItemEndpointHandler(
+            this.handler = new ResourceEndpointHandler<>(
                 delegate,
-                () -> ItemRuntimeParticipant.this.isItemEndpointValid(this)
+                () -> ItemRuntimeParticipant.this.isItemEndpointValid(this),
+                ItemResource.EMPTY
             );
         }
     }
@@ -1149,7 +1150,7 @@ public final class ItemRuntimeParticipant implements MachineRuntimeParticipant {
      * @throws IllegalStateException если отсутствует ожидаемый
      *                               логический обработчик порта
      */
-    private @NonNull ItemEndpointHandler getOrCreateItemEndpointHandler(
+    private @NonNull ResourceEndpointHandler<ItemResource> getOrCreateItemEndpointHandler(
         @NonNull ItemPortId portId,
         @NonNull WorldPortPoint worldPoint
     )

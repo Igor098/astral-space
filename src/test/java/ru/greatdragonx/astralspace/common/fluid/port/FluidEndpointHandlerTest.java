@@ -19,6 +19,7 @@ import ru.greatdragonx.astralspace.common.machine.port.ConfigurablePortPolicy;
 import ru.greatdragonx.astralspace.common.machine.port.PortPolicy;
 import ru.greatdragonx.astralspace.common.machine.port.PortRule;
 import ru.greatdragonx.astralspace.common.machine.port.PortRules;
+import ru.greatdragonx.astralspace.common.machine.port.ResourceEndpointHandler;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -44,11 +45,11 @@ class FluidEndpointHandlerTest {
         assertAll(
             () -> assertThrows(
                 NullPointerException.class,
-                () -> new FluidEndpointHandler(null, f.validity)
+                () -> new ResourceEndpointHandler<>(null, f.validity, FluidResource.EMPTY)
             ),
             () -> assertThrows(
                 NullPointerException.class,
-                () -> new FluidEndpointHandler(f.delegate, null)
+                () -> new ResourceEndpointHandler<>(f.delegate, null, FluidResource.EMPTY)
             )
         );
         f.assertNoInteractions();
@@ -626,7 +627,11 @@ class FluidEndpointHandlerTest {
     private static final class Fixture {
         final RecordingHandler delegate = new RecordingHandler();
         final RecordingValidity validity = new RecordingValidity();
-        final FluidEndpointHandler handler = new FluidEndpointHandler(delegate, validity);
+        final ResourceEndpointHandler<FluidResource> handler = new ResourceEndpointHandler<>(
+            delegate,
+            validity,
+            FluidResource.EMPTY
+        );
 
         void assertNoInteractions() {
             assertEquals(0, validity.calls);
@@ -761,7 +766,7 @@ class FluidEndpointHandlerTest {
         final AtomicBoolean validity = new AtomicBoolean(true);
         final AtomicReference<FluidPortMode> mode = new AtomicReference<>(INPUT);
         final MachineFluidStorage storage;
-        final FluidEndpointHandler handler;
+        final ResourceEndpointHandler<FluidResource> handler;
 
         StorageFixture() {
             FluidPortId port = new FluidPortId("test.port");
@@ -788,9 +793,10 @@ class FluidEndpointHandlerTest {
                 id -> mode.get(),
                 id -> true
             );
-            handler = new FluidEndpointHandler(
+            handler = new ResourceEndpointHandler<>(
                 new FluidPortHandler(port, policy, routing, storage),
-                validity::get
+                validity::get,
+                FluidResource.EMPTY
             );
         }
     }

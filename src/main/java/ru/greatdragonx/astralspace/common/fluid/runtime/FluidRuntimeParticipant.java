@@ -69,7 +69,7 @@ import java.util.function.Predicate;
  * @see MachineRuntimeContext
  * @see MachineFluidStorage
  * @see FluidPortHandler
- * @see FluidEndpointHandler
+ * @see ResourceEndpointHandler
  * @see MachineResourceChanges
  */
 public final class FluidRuntimeParticipant implements MachineRuntimeParticipant {
@@ -128,7 +128,7 @@ public final class FluidRuntimeParticipant implements MachineRuntimeParticipant 
          * проверяющий актуальность данной привязки
          * перед делегированием операций c жидкостями.
          */
-        private final FluidEndpointHandler handler;
+        private final ResourceEndpointHandler<FluidResource> handler;
 
         /**
          * Создаёт физическую привязку
@@ -158,9 +158,10 @@ public final class FluidRuntimeParticipant implements MachineRuntimeParticipant 
         {
             this.portId = Objects.requireNonNull(portId, "portId cannot be null");
             this.worldPoint = Objects.requireNonNull(worldPoint, "worldPoint cannot be null");
-            this.handler = new FluidEndpointHandler(
+            this.handler = new ResourceEndpointHandler<>(
                 delegate,
-                () -> FluidRuntimeParticipant.this.isFluidEndpointValid(this)
+                () -> FluidRuntimeParticipant.this.isFluidEndpointValid(this),
+                FluidResource.EMPTY
             );
         }
     }
@@ -1067,7 +1068,7 @@ public final class FluidRuntimeParticipant implements MachineRuntimeParticipant 
      *                               обработчик порта
      *                               отсутствует
      */
-    private @NonNull FluidEndpointHandler getOrCreateFluidEndpointHandler(
+    private @NonNull ResourceEndpointHandler<FluidResource> getOrCreateFluidEndpointHandler(
         @NonNull FluidPortId portId,
         @NonNull WorldPortPoint worldPoint
     )

@@ -22,6 +22,7 @@ import ru.greatdragonx.astralspace.common.machine.port.PortPoint;
 import ru.greatdragonx.astralspace.common.machine.port.PortRule;
 import ru.greatdragonx.astralspace.common.machine.port.PortRules;
 import ru.greatdragonx.astralspace.common.machine.port.PortTopology;
+import ru.greatdragonx.astralspace.common.machine.port.ResourceEndpointHandler;
 
 import java.util.*;
 
@@ -457,8 +458,10 @@ class ItemRuntimeParticipantTest {
         assertNull(f.participant.getHandlerForSide(SOUTH));
         assertNull(f.participant.getHandlerAt(BACK_POS, NORTH));
         assertNull(f.participant.getHandlerAt(BACK_POS.relative(SOUTH), SOUTH));
-        var back = assertInstanceOf(ItemEndpointHandler.class, f.handler(BACK));
-        var top = assertInstanceOf(ItemEndpointHandler.class, f.participant.getHandlerForSide(UP));
+        ResourceHandler<ItemResource> back = f.handler(BACK);
+        assertInstanceOf(ResourceEndpointHandler.class, back);
+        ResourceHandler<ItemResource> top = f.participant.getHandlerForSide(UP);
+        assertInstanceOf(ResourceEndpointHandler.class, top);
         assertSame(top, f.handler(TOP));
         assertSame(back, f.handler(BACK));
         assertNotSame(back, top);

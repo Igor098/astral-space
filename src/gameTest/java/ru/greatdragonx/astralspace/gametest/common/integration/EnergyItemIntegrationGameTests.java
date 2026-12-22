@@ -51,7 +51,6 @@ import ru.greatdragonx.astralspace.common.energy.blockentities.AbstractEnergyMac
 import ru.greatdragonx.astralspace.common.energy.port.EnergyPortId;
 import ru.greatdragonx.astralspace.common.energy.port.EnergyPortMode;
 import ru.greatdragonx.astralspace.common.energy.port.EnergyPortOperations;
-import ru.greatdragonx.astralspace.common.item.port.ItemEndpointHandler;
 import ru.greatdragonx.astralspace.common.item.port.ItemPortId;
 import ru.greatdragonx.astralspace.common.item.port.ItemPortMode;
 import ru.greatdragonx.astralspace.common.item.port.ItemPortRoute;
@@ -65,6 +64,7 @@ import ru.greatdragonx.astralspace.common.machine.port.PortPoint;
 import ru.greatdragonx.astralspace.common.machine.port.PortRule;
 import ru.greatdragonx.astralspace.common.machine.port.PortRules;
 import ru.greatdragonx.astralspace.common.machine.port.PortTopology;
+import ru.greatdragonx.astralspace.common.machine.port.ResourceEndpointHandler;
 import ru.greatdragonx.astralspace.gametest.AstralSpaceGameTestMod;
 
 import java.lang.ref.Reference;
@@ -611,7 +611,7 @@ public final class EnergyItemIntegrationGameTests {
                 var fe = requireFe(h, NORTH);
                 var item = requireItem(h, NORTH);
                 check(h, item != g.item.getStorage(), "Raw storage exposed");
-                check(h, item instanceof ItemEndpointHandler, "Not a physical Item endpoint");
+                check(h, item instanceof ResourceEndpointHandler<?>, "Not a physical Item endpoint");
                 check(
                     h,
                     g.itemChecks.stream().anyMatch(o -> o.state() == OPENING && !o.open()),

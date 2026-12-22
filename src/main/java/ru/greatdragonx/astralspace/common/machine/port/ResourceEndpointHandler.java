@@ -1,8 +1,8 @@
-package ru.greatdragonx.astralspace.common.fluid.port;
+package ru.greatdragonx.astralspace.common.machine.port;
 
 import net.neoforged.neoforge.transfer.ResourceHandler;
 import net.neoforged.neoforge.transfer.TransferPreconditions;
-import net.neoforged.neoforge.transfer.fluid.FluidResource;
+import net.neoforged.neoforge.transfer.resource.Resource;
 import net.neoforged.neoforge.transfer.transaction.TransactionContext;
 import org.jspecify.annotations.NonNull;
 
@@ -10,7 +10,7 @@ import java.util.Objects;
 import java.util.function.BooleanSupplier;
 
 /**
- * Декоратор жидкостного обработчика,
+ * Декоратор ресурсного обработчика,
  * контролирующий актуальность физической
  * точки подключения механизма.
  *
@@ -19,61 +19,68 @@ import java.util.function.BooleanSupplier;
  * через переданный {@link BooleanSupplier}.</p>
  *
  * <p>При недействительной привязке возвращает
- * нейтральные значения без обращения к делегату.
- * Количество доступных внешних резервуаров
- * в этом случае равно нулю.</p>
+ * нейтральные значения без обращения к делегату.</p>
  *
  * <p>Не кэширует результат проверки актуальности.
  * Управление жизненным циклом физической привязки
  * является ответственностью владельца обработчика.</p>
  *
- * <p>Не содержит собственного жидкостного
- * хранилища, политики портов, маршрутизации
- * и логики управления транзакциями.</p>
+ * <p>Не содержит собственного хранилища,
+ * политики портов, маршрутизации и логики
+ * управления транзакциями.</p>
  *
+ * @param <R> тип передаваемого ресурса
  * @see ResourceHandler
- * @see FluidPortHandler
  */
-public final class FluidEndpointHandler implements ResourceHandler<FluidResource> {
-    private final ResourceHandler<FluidResource> delegate;
+public final class ResourceEndpointHandler<R extends Resource> implements ResourceHandler<R> {
+    private final ResourceHandler<R> delegate;
     private final BooleanSupplier validity;
+    private final R emptyResource;
 
     /**
-     * Создаёт декоратор жидкостного обработчика
+     * Создаёт декоратор ресурсного обработчика
      * с динамической проверкой физической привязки.
      *
      * <p>Конструктор не обращается к делегату
      * и не выполняет проверку актуальности.</p>
      *
-     * @param delegate обработчик, которому делегируются
-     *                 жидкостные операции
-     * @param validity источник актуального состояния
-     *                 физической привязки
-     * @throws NullPointerException если любой аргумент
-     *                              равен {@code null}
+     * @param delegate      обработчик, которому делегируются
+     *                      ресурсные операции
+     * @param validity      источник актуального состояния
+     *                      физической привязки
+     * @param emptyResource пустой ресурс, возвращаемый
+     *                      при недействительной привязке
+     * @throws NullPointerException     если любой аргумент
+     *                                  равен {@code null}
+     * @throws IllegalArgumentException если переданный
+     *                                  ресурс не является пустым
      */
-    public FluidEndpointHandler(
-        @NonNull ResourceHandler<FluidResource> delegate,
-        @NonNull BooleanSupplier validity
+    public ResourceEndpointHandler(
+        @NonNull ResourceHandler<R> delegate,
+        @NonNull BooleanSupplier validity,
+        @NonNull R emptyResource
     )
     {
         this.delegate = Objects.requireNonNull(delegate, "delegate cannot be null");
         this.validity = Objects.requireNonNull(validity, "validity cannot be null");
+        this.emptyResource = Objects.requireNonNull(emptyResource, "emptyResource cannot be null");
+
+        if (!emptyResource.isEmpty()) {
+            throw new IllegalArgumentException("emptyResource must be empty");
+        }
     }
 
     /**
      * {@inheritDoc}
      *
      * <p>При действительной физической привязке
-     * возвращает количество внешних резервуаров
-     * делегата.</p>
+     * возвращает количество доступных индексов делегата.</p>
      *
      * <p>При недействительной привязке возвращает
      * {@code 0} без обращения к делегату.</p>
      *
-     * <p>Количество доступных резервуаров может
-     * изменяться при изменении действительности
-     * физической привязки.</p>
+     * <p>Количество доступных индексов может изменяться
+     * при изменении действительности физической привязки.</p>
      */
     @Override
     public int size() {
@@ -88,17 +95,17 @@ public final class FluidEndpointHandler implements ResourceHandler<FluidResource
      * {@inheritDoc}
      *
      * <p>При действительной физической привязке
-     * возвращает жидкостный ресурс делегата
+     * возвращает ресурс делегата
      * по указанному индексу.</p>
      *
      * <p>При недействительной привязке возвращает
-     * {@link FluidResource#EMPTY} без обращения
+     * {@code emptyResource} без обращения
      * к делегату и проверки индекса.</p>
      */
     @Override
-    public @NonNull FluidResource getResource(int index) {
+    public @NonNull R getResource(int index) {
         if (!this.validity.getAsBoolean()) {
-            return FluidResource.EMPTY;
+            return this.emptyResource;
         }
 
         return this.delegate.getResource(index);
@@ -108,7 +115,7 @@ public final class FluidEndpointHandler implements ResourceHandler<FluidResource
      * {@inheritDoc}
      *
      * <p>При действительной физической привязке
-     * возвращает количество жидкости делегата
+     * возвращает количество ресурса делегата
      * по указанному индексу.</p>
      *
      * <p>При недействительной привязке возвращает
@@ -127,22 +134,21 @@ public final class FluidEndpointHandler implements ResourceHandler<FluidResource
     /**
      * {@inheritDoc}
      *
-     * <p>Проверяет обязательность жидкостного ресурса
+     * <p>Проверяет обязательность ресурса
      * независимо от действительности физической привязки.</p>
      *
      * <p>При действительной привязке возвращает
-     * вместимость соответствующего резервуара делегата
-     * для указанного жидкостного ресурса.</p>
+     * вместимость по указанному индексу
+     * для ресурса.</p>
      *
      * <p>При недействительной привязке возвращает
      * {@code 0L} без обращения к делегату
      * и проверки индекса.</p>
      *
-     * @throws NullPointerException если жидкостный
-     *                              ресурс равен {@code null}
+     * @throws NullPointerException если ресурс равен {@code null}
      */
     @Override
-    public long getCapacityAsLong(int index, @NonNull FluidResource resource) {
+    public long getCapacityAsLong(int index, @NonNull R resource) {
         Objects.requireNonNull(resource, "resource cannot be null");
 
         if (!this.validity.getAsBoolean()) {
@@ -155,7 +161,7 @@ public final class FluidEndpointHandler implements ResourceHandler<FluidResource
     /**
      * {@inheritDoc}
      *
-     * <p>Проверяет обязательность жидкостного ресурса
+     * <p>Проверяет обязательность ресурса
      * независимо от действительности физической привязки.</p>
      *
      * <p>При действительной привязке делегирует
@@ -166,11 +172,10 @@ public final class FluidEndpointHandler implements ResourceHandler<FluidResource
      * {@code false} без обращения к делегату
      * и проверки индекса.</p>
      *
-     * @throws NullPointerException если жидкостный
-     *                              ресурс равен {@code null}
+     * @throws NullPointerException если ресурс равен {@code null}
      */
     @Override
-    public boolean isValid(int index, @NonNull FluidResource resource) {
+    public boolean isValid(int index, @NonNull R resource) {
         Objects.requireNonNull(resource, "resource cannot be null");
 
         if (!this.validity.getAsBoolean()) {
@@ -196,7 +201,7 @@ public final class FluidEndpointHandler implements ResourceHandler<FluidResource
      * и проверки индекса.</p>
      *
      * <p>При действительной привязке передаёт
-     * делегату исходный индекс, жидкостный ресурс,
+     * делегату исходный индекс, ресурс,
      * количество и транзакционный контекст,
      * возвращая полученный результат без изменений.</p>
      *
@@ -204,7 +209,7 @@ public final class FluidEndpointHandler implements ResourceHandler<FluidResource
      * допустимости ресурса и доступной вместимости
      * является ответственностью делегата.</p>
      *
-     * @throws NullPointerException     если жидкостный ресурс
+     * @throws NullPointerException     если ресурс
      *                                  или транзакционный контекст
      *                                  равен {@code null}
      * @throws IllegalArgumentException если ресурс пуст
@@ -213,7 +218,7 @@ public final class FluidEndpointHandler implements ResourceHandler<FluidResource
     @Override
     public int insert(
         int index,
-        @NonNull FluidResource resource,
+        @NonNull R resource,
         int amount,
         @NonNull TransactionContext transaction
     )
@@ -249,7 +254,7 @@ public final class FluidEndpointHandler implements ResourceHandler<FluidResource
      * и проверки индекса.</p>
      *
      * <p>При действительной привязке передаёт
-     * делегату исходный индекс, жидкостный ресурс,
+     * делегату исходный индекс, ресурс,
      * количество и транзакционный контекст,
      * возвращая полученный результат без изменений.</p>
      *
@@ -257,7 +262,7 @@ public final class FluidEndpointHandler implements ResourceHandler<FluidResource
      * совместимости ресурса и доступного количества
      * является ответственностью делегата.</p>
      *
-     * @throws NullPointerException     если жидкостный ресурс
+     * @throws NullPointerException     если ресурс
      *                                  или транзакционный контекст
      *                                  равен {@code null}
      * @throws IllegalArgumentException если ресурс пуст
@@ -266,7 +271,7 @@ public final class FluidEndpointHandler implements ResourceHandler<FluidResource
     @Override
     public int extract(
         int index,
-        @NonNull FluidResource resource,
+        @NonNull R resource,
         int amount,
         @NonNull TransactionContext transaction
     )

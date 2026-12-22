@@ -53,7 +53,6 @@ import ru.greatdragonx.astralspace.common.energy.blockentities.AbstractEnergyMac
 import ru.greatdragonx.astralspace.common.energy.port.EnergyPortId;
 import ru.greatdragonx.astralspace.common.energy.port.EnergyPortMode;
 import ru.greatdragonx.astralspace.common.energy.port.EnergyPortOperations;
-import ru.greatdragonx.astralspace.common.fluid.port.FluidEndpointHandler;
 import ru.greatdragonx.astralspace.common.fluid.port.FluidPortId;
 import ru.greatdragonx.astralspace.common.fluid.port.FluidPortMode;
 import ru.greatdragonx.astralspace.common.fluid.port.FluidPortRoute;
@@ -74,6 +73,7 @@ import ru.greatdragonx.astralspace.common.machine.port.PortPoint;
 import ru.greatdragonx.astralspace.common.machine.port.PortRule;
 import ru.greatdragonx.astralspace.common.machine.port.PortRules;
 import ru.greatdragonx.astralspace.common.machine.port.PortTopology;
+import ru.greatdragonx.astralspace.common.machine.port.ResourceEndpointHandler;
 import ru.greatdragonx.astralspace.gametest.AstralSpaceGameTestMod;
 import ru.greatdragonx.astralspace.gametest.support.world.GameTestNeighborObserverBlock;
 
@@ -811,7 +811,7 @@ public final class EnergyItemFluidIntegrationGameTests {
                 var liquids = requireFluid(h, NORTH);
                 check(
                     h,
-                    liquids instanceof FluidEndpointHandler && liquids != g.fluid.getStorage(),
+                    liquids instanceof ResourceEndpointHandler<?> && liquids != g.fluid.getStorage(),
                     "Raw Fluid storage exposed"
                 );
                 check(
